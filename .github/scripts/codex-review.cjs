@@ -21,8 +21,14 @@ function evaluate(head, reviews, requests) {
 
 async function run({ github, context, core }) {
   const { owner, repo } = context.repo;
-  const number = context.payload.pull_request?.number || context.payload.issue?.number ||
+  let number = context.payload.pull_request?.number || context.payload.issue?.number ||
     Number(context.payload.inputs?.pull_request);
+  if (context.payload.workflow_run) {
+    const associated = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit,
+      { owner, repo, commit_sha: context.payload.workflow_run.head_sha, per_page: 100 });
+    number = associated.find(pr => pr.state === 'open' &&
+      pr.head.sha === context.payload.workflow_run.head_sha)?.number;
+  }
   if (!number || (context.payload.issue && !context.payload.issue.pull_request)) return;
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
   if (pr.state !== 'open') return;

@@ -49,7 +49,12 @@ Additional local validation: four Node review-gate tests passed; Python/PostgreS
 stale/dismissed/spoofed/in-progress responses do not pass. Hosted PR results are tracked separately.
 
 ## Not completed / not verified
-- Hosted CI and Codex review are pending the foundation PR; branch protection is verified active.
+- Hosted CI passed on foundation PR #1 (both push and pull-request runs): three platform/Python
+  jobs and secret scan. Codex acknowledged the review and is running; merge remains blocked pending
+  a completed current-head review. Branch protection is verified active.
+- The bootstrap PR-open trigger was rejected by GitHub's public-repository policy. Working
+  comment/review/manual paths enforce the gate; the PR replaces the rejected trigger with trusted
+  CI-completion metadata handling. No platform policy was relaxed.
 - ARM64 and Python 3.11 CI definitions exist but were not executed locally; no Orin contacted.
 - No versioned migrations, job claiming/leases, automated crash reconciliation, scheduler,
   standing responsibilities, conversations, FastAPI, SvelteKit or phone UI.

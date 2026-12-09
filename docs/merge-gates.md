@@ -26,7 +26,7 @@ Codex review gate → Run workflow, enter the PR number, and select **main**, or
 gh workflow run codex-review.yml --ref main -f pull_request=PR_NUMBER
 ```
 
-The workflow also rechecks on PR updates, submitted reviews and PR conversation comments. A
+The workflow also rechecks after foundation CI, submitted reviews and PR conversation comments. A
 Codex response must come from the genuine connector bot (verified GitHub numeric ID and login).
 Enable repository access/code review in [Codex settings](https://chatgpt.com/codex/settings/code-review)
 if the connector says it is not configured. This is subscription-backed GitHub review, not a secret
@@ -36,3 +36,10 @@ the gate enforces completion even when review is requested manually.
 Bootstrap exception: the previously empty remote needs one trusted gate-only initial commit on main
 before a PR can exist. Application foundation changes remain on their own reviewable PR; no automatic
 merge is authorized. Repository admins retain GitHub's ability to edit protection settings, not a merge bypass.
+
+The initial bootstrap's PR-open trigger was refused by GitHub's public-repository
+`pull_request_target` policy. Its comment/review/manual paths work and enforce the gate now.
+This PR replaces the refused trigger with `workflow_run` for completed foundation CI; it still
+checks out only the trusted default branch and never uses CI artifacts or PR source. Until that
+change merges, new heads acquire their pending gate when review is requested (or manually rechecked);
+an absent required status also blocks merges. The platform policy was not weakened.
