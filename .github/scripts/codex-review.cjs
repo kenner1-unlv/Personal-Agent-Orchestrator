@@ -4,6 +4,11 @@ const BOT_LOGIN = 'chatgpt-codex-connector[bot]';
 const isCodex = user => user?.id === BOT_ID && user?.login === BOT_LOGIN && user?.type === 'Bot';
 
 function evaluate(head, reviews, requests, comments = []) {
+  const current = reviews.filter(r => isCodex(r.user) && r.commit_id === head);
+  if (current.some(r => r.state === 'CHANGES_REQUESTED')) {
+    return { state: 'failure', description: 'Codex requested changes on the current head.' };
+  }
+  let cleanSummary = false;
   // The connector's live summary includes a full SHA; do not infer success from prose.
   for (const comment of comments.filter(c => isCodex(c.user))) {
     const match = comment.body?.match(/<!-- codex-review-state:v1 (\{[^\n]*\}) -->/);
@@ -15,12 +20,11 @@ function evaluate(head, reviews, requests, comments = []) {
       return { state: 'failure', description: 'Codex has unresolved findings on this head.' };
     }
     if (state.has_unresolved_findings === false) {
-      return { state: 'success', description: 'Codex completed review of this head; no unresolved findings.' };
+      cleanSummary = true;
     }
   }
-  const current = reviews.filter(r => isCodex(r.user) && r.commit_id === head);
-  if (current.some(r => r.state === 'CHANGES_REQUESTED')) {
-    return { state: 'failure', description: 'Codex requested changes on the current head.' };
+  if (cleanSummary) {
+    return { state: 'success', description: 'Codex completed review of this head; no unresolved findings.' };
   }
   if (current.some(r => ['APPROVED', 'COMMENTED'].includes(r.state))) {
     return { state: 'success', description: 'Codex reviewed this head; resolve all review threads.' };

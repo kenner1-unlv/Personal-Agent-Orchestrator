@@ -44,12 +44,16 @@ No extra human approval is required; the requested minimum is Codex review plus 
 Foundation/application changes are submitted separately for review, not merged automatically.
 See [merge gates](merge-gates.md) for exact-head requests and the reaction-only recheck procedure.
 
-Additional local validation: five Node review-gate tests passed; Python/PostgreSQL tests remain
+Additional local validation: six Node review-gate tests passed; Python/PostgreSQL tests remain
 23 passed. The gate checks verified connector bot identity, exact head SHA and completed review;
 stale/dismissed/spoofed/in-progress responses do not pass. Hosted PR results are tracked separately.
 The connected Codex integration is already configured to review opened PRs; this was observed on
 PR #1. Its live structured completion summary includes the full reviewed SHA and unresolved-finding
 state; the gate supports that authenticated summary in addition to formal reviews and reactions.
+Codex's review of a subsequent gate revision identified a P1 conflicting-evidence precedence bug.
+A regression test reproduced failure before the fix and passed afterward: current blocking reviews
+and unresolved summaries now take precedence over every clean summary regardless of order.
+That correction is submitted for fresh Codex review; it is not self-certified as independently reviewed.
 
 ## Not completed / not verified
 - Hosted CI passed on foundation PR #1 (both push and pull-request runs): three platform/Python

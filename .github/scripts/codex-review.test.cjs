@@ -17,6 +17,17 @@ test('current genuine review passes; stale, dismissed and spoofed reviews do not
 test('changes requested blocks', () => {
   assert.equal(evaluate(head, [{...review, state: 'CHANGES_REQUESTED'}], []).state, 'failure');
 });
+test('blocking evidence always wins over a clean summary regardless of ordering', () => {
+  const summary = unresolved => ({user: bot, body: '<!-- codex-review-state:v1 ' +
+    JSON.stringify({code_review: {commit_sha: head, status: 'completed',
+      has_unresolved_findings: unresolved}}) + ' -->'});
+  const clean = summary(false);
+  const blocked = summary(true);
+  assert.equal(evaluate(head, [{...review, state: 'CHANGES_REQUESTED'}], [], [clean]).state, 'failure');
+  for (const comments of [[clean, blocked], [blocked, clean]]) {
+    assert.equal(evaluate(head, [review], [], comments).state, 'failure');
+  }
+});
 test('verified summary needs exact SHA, completed status and explicit resolution state', () => {
   const summary = patch => ({user: bot, body: '<!-- codex-review-state:v1 ' +
     JSON.stringify({code_review: {commit_sha: head, status: 'completed',
