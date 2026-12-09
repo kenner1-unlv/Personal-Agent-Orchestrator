@@ -1,0 +1,30 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { evaluate } = require('./codex-review.cjs');
+const head = 'a'.repeat(40);
+const bot = { id: 199175422, login: 'chatgpt-codex-connector[bot]', type: 'Bot' };
+const review = { user: bot, commit_id: head, state: 'COMMENTED' };
+test('no review and requested-only stay pending', () => {
+  assert.equal(evaluate(head, [], []).state, 'pending');
+});
+test('current genuine review passes; stale, dismissed and spoofed reviews do not', () => {
+  assert.equal(evaluate(head, [review], []).state, 'success');
+  for (const patch of [{commit_id: 'b'.repeat(40)}, {state: 'DISMISSED'},
+    {user: {...bot, id: 1}}, {user: {...bot, type: 'User'}}]) {
+    assert.equal(evaluate(head, [{...review, ...patch}], []).state, 'pending');
+  }
+});
+test('changes requested blocks', () => {
+  assert.equal(evaluate(head, [{...review, state: 'CHANGES_REQUESTED'}], []).state, 'failure');
+});
+test('thumbs-up needs exact head, trusted request author and real Codex identity', () => {
+  const request = { body: `@codex review\n\nReview-Head: ${head}`,
+    author_association: 'OWNER', reactions: [{user: bot, content: '+1'}] };
+  assert.equal(evaluate(head, [], [request]).state, 'success');
+  for (const patch of [{body: '@codex review'}, {author_association: 'NONE'},
+    {reactions: [{user: bot, content: 'eyes'}]},
+    {reactions: [{user: {...bot, id: 1}, content: '+1'}]}]) {
+    assert.equal(evaluate(head, [], [{...request, ...patch}]).state, 'pending');
+  }
+  assert.equal(evaluate('b'.repeat(40), [], [request]).state, 'pending');
+});
