@@ -1,0 +1,52 @@
+name: Foundation checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: tests (${{ matrix.os }}, ${{ matrix.python }})
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: '3.11'}
+          - {os: ubuntu-24.04-arm, python: '3.11'}
+          - {os: ubuntu-latest, python: '3.14'}
+    runs-on: ${{ matrix.os }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pao_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: pao_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pao_test -d pao_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PAO_TEST_DATABASE_URL: postgresql://pao_test:synthetic-ci-only@localhost:5432/pao_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install uv
+      - run: uv sync --frozen --extra dev
+      - run: uv run --frozen --extra dev ruff check .
+      - run: uv run --frozen --extra dev ruff format --check .
+      - run: uv run --frozen --extra dev pytest -q
+  secrets:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: pip install pre-commit
+      - run: pre-commit run --all-files
+      # The staged-only hook is not sufficient on a clean CI checkout: scan all history too.
+      - name: Scan Git history
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro"
+          zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner --log-opts=--all

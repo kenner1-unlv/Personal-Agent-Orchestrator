@@ -1,0 +1,41 @@
+# Prioritized tasks and dependencies
+
+## Setup / public-safe foundation (US1, P1)
+- [x] T001 Establish owner scope, constitution, durable agent instructions and architecture.
+- [x] T002 Add ignore rules, placeholder env, secrets/incident guidance, scanner hook and CI.
+- [x] T003 Initialize existing Spec Kit and capture plan, contracts, assumptions and status.
+- [x] T004 Configure remote required checks/branch protections after owner authorization.
+
+## Foundational task core (US2, P1; depends T001–T003)
+- [x] T005 Implement strict task/evaluation contracts and completion state guard.
+- [x] T006 Implement PostgreSQL idempotency, transactional history and versioned updates.
+- [x] T007 Test reconnect persistence, duplicate requests, stale/concurrent updates and rollback.
+- [ ] T008 Add versioned migrations, durable backups/restore tests and schema compatibility checks.
+- [ ] T009 Add lease/fencing-based job claiming, restart reconciliation and bounded retries.
+
+## Authorized synthetic review (US3, P1; depends T005–T007)
+- [x] T010 Implement fail-closed mock dispatcher and strict argument/result validation.
+- [x] T011 Add allowlisted safe diagnostics and outside-source runtime path guard.
+- [x] T012 Add synthetic review driver and rerun-idempotency integration test.
+- [ ] T013 Add tool metadata registry and objective-specific artifact/evidence verification.
+- [ ] T014 Add resource-scoped policies and exact-action expiring approval lifecycle.
+
+## Complete Phase 1 (P1; depends T008–T014)
+- [ ] T015 Persist conversations, responsibility proposals, schedules, pause controls and cursors.
+- [ ] T016 Implement authenticated private FastAPI endpoints and owner identity boundary.
+- [ ] T017 Implement bounded local inference with official compatibility/licensing research and mocks.
+- [ ] T018 Test scheduled synthetic task across process/database restart; no cloud fallback.
+
+## Later slices
+- [ ] T019 Phase 2 worker enrollment/heartbeat/cancellation, transfers and interactive locks; depends T018.
+- [ ] T020 Phase 3 mock email/attachment archive and original retrieval; depends T013/T018.
+- [ ] T021 Demonstrate every section-28 scenario step including distinct incomplete/failure states;
+  depends T020. Only then authorize a real-service integration separately.
+- [ ] T022 Phase 4 official Codex adapter, budgets, isolation and independent verification; depends T019.
+- [ ] T023 Phase 5 responsive SvelteKit/phone UI and controlled procedural learning; depends T014/T016.
+- [ ] T024 Phase 6 MCP/additional nodes/providers and public release gates; depends prior slice evidence.
+
+Independent work after the core: deployment research and CI review can proceed independently;
+frontend and worker work must not bypass API identity/permission prerequisites. These are task
+dependencies, not an instruction to launch parallel agents. Checkboxes reflect implemented local
+artifacts, not hosted CI, deployment or full roadmap completion.
