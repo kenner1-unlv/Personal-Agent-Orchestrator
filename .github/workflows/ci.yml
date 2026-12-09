@@ -36,6 +36,9 @@ jobs:
       - run: uv run --frozen --extra dev ruff check .
       - run: uv run --frozen --extra dev ruff format --check .
       - run: uv run --frozen --extra dev pytest -q
+      - name: Test review gate decisions
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: node --test .github/scripts/codex-review.test.cjs
   secrets:
     timeout-minutes: 10
     runs-on: ubuntu-latest

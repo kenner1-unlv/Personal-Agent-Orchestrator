@@ -44,14 +44,18 @@ No extra human approval is required; the requested minimum is Codex review plus 
 Foundation/application changes are submitted separately for review, not merged automatically.
 See [merge gates](merge-gates.md) for exact-head requests and the reaction-only recheck procedure.
 
-Additional local validation: four Node review-gate tests passed; Python/PostgreSQL tests remain
+Additional local validation: five Node review-gate tests passed; Python/PostgreSQL tests remain
 23 passed. The gate checks verified connector bot identity, exact head SHA and completed review;
 stale/dismissed/spoofed/in-progress responses do not pass. Hosted PR results are tracked separately.
+The connected Codex integration is already configured to review opened PRs; this was observed on
+PR #1. Its live structured completion summary includes the full reviewed SHA and unresolved-finding
+state; the gate supports that authenticated summary in addition to formal reviews and reactions.
 
 ## Not completed / not verified
 - Hosted CI passed on foundation PR #1 (both push and pull-request runs): three platform/Python
-  jobs and secret scan. Codex acknowledged the review and is running; merge remains blocked pending
-  a completed current-head review. Branch protection is verified active.
+  jobs and secret scan. Codex completed the initial head review with no major findings; subsequent
+  gate refinements require fresh review. Use PR #1's live statuses for the latest head rather than
+  treating an earlier review as transferable. Branch protection is verified active.
 - The bootstrap PR-open trigger was rejected by GitHub's public-repository policy. Working
   comment/review/manual paths enforce the gate; the PR replaces the rejected trigger with trusted
   CI-completion metadata handling. No platform policy was relaxed.
