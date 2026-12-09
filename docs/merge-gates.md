@@ -13,7 +13,9 @@ Request review on each new head using an owner/collaborator GitHub comment:
 Review-Head: FULL_40_CHARACTER_PR_HEAD_SHA
 ```
 
-The gate accepts a submitted Codex COMMENTED/APPROVED review whose commit_id matches the
+The gate accepts a genuine connector summary with `code_review.commit_sha` matching the full
+current head, status `completed` and `has_unresolved_findings: false`; a submitted Codex
+COMMENTED/APPROVED review whose commit_id matches the
 current PR head, or Codex's thumbs-up on that exact head-bound owner/collaborator request.
 It rejects stale/dismissed reviews, lookalike bot identities, requests with no completed response,
 and eyes/in-progress reactions. A CHANGES_REQUESTED review fails the gate conservatively.
@@ -43,3 +45,8 @@ This PR replaces the refused trigger with `workflow_run` for completed foundatio
 checks out only the trusted default branch and never uses CI artifacts or PR source. Until that
 change merges, new heads acquire their pending gate when review is requested (or manually rechecked);
 an absent required status also blocks merges. The platform policy was not weakened.
+
+Automatic runs execute the default branch gate. A maintainer can explicitly dispatch a reviewed
+gate revision before it merges (the bootstrap-repair case); manual runs use the exact selected
+revision, not a moving PR ref. Only write-authorized maintainers can dispatch. This is trusted
+metadata-gate code, not application execution. Do not dispatch an unreviewed or untrusted revision.

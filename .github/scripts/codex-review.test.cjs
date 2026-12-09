@@ -17,6 +17,20 @@ test('current genuine review passes; stale, dismissed and spoofed reviews do not
 test('changes requested blocks', () => {
   assert.equal(evaluate(head, [{...review, state: 'CHANGES_REQUESTED'}], []).state, 'failure');
 });
+test('verified summary needs exact SHA, completed status and explicit resolution state', () => {
+  const summary = patch => ({user: bot, body: '<!-- codex-review-state:v1 ' +
+    JSON.stringify({code_review: {commit_sha: head, status: 'completed',
+      has_unresolved_findings: false, ...patch}}) + ' -->'});
+  assert.equal(evaluate(head, [], [], [summary({})]).state, 'success');
+  assert.equal(evaluate(head, [], [], [summary({has_unresolved_findings: true})]).state, 'failure');
+  for (const patch of [{commit_sha: 'b'.repeat(40)}, {status: 'running'},
+    {has_unresolved_findings: null}]) {
+    assert.equal(evaluate(head, [], [], [summary(patch)]).state, 'pending');
+  }
+  assert.equal(evaluate(head, [], [], [{...summary({}), user: {...bot, id: 1}}]).state, 'pending');
+  assert.equal(evaluate(head, [], [], [{user: bot, body: '<!-- codex-review-state:v1 {bad} -->'}]).state,
+    'pending');
+});
 test('thumbs-up needs exact head, trusted request author and real Codex identity', () => {
   const request = { body: `@codex review\n\nReview-Head: ${head}`,
     author_association: 'OWNER', reactions: [{user: bot, content: '+1'}] };

@@ -3,7 +3,21 @@ const BOT_ID = 199175422;
 const BOT_LOGIN = 'chatgpt-codex-connector[bot]';
 const isCodex = user => user?.id === BOT_ID && user?.login === BOT_LOGIN && user?.type === 'Bot';
 
-function evaluate(head, reviews, requests) {
+function evaluate(head, reviews, requests, comments = []) {
+  // The connector's live summary includes a full SHA; do not infer success from prose.
+  for (const comment of comments.filter(c => isCodex(c.user))) {
+    const match = comment.body?.match(/<!-- codex-review-state:v1 (\{[^\n]*\}) -->/);
+    if (!match) continue;
+    let state;
+    try { state = JSON.parse(match[1]).code_review; } catch { continue; }
+    if (state?.commit_sha !== head || state.status !== 'completed') continue;
+    if (state.has_unresolved_findings === true) {
+      return { state: 'failure', description: 'Codex has unresolved findings on this head.' };
+    }
+    if (state.has_unresolved_findings === false) {
+      return { state: 'success', description: 'Codex completed review of this head; no unresolved findings.' };
+    }
+  }
   const current = reviews.filter(r => isCodex(r.user) && r.commit_id === head);
   if (current.some(r => r.state === 'CHANGES_REQUESTED')) {
     return { state: 'failure', description: 'Codex requested changes on the current head.' };
@@ -43,7 +57,7 @@ async function run({ github, context, core }) {
       { owner, repo, comment_id: comment.id, per_page: 100 });
     requests.push({ ...comment, reactions });
   }
-  const result = evaluate(head, reviews, requests);
+  const result = evaluate(head, reviews, requests, comments);
   // Re-read head before publishing: never attach an old review to a newer commit.
   const { data: latest } = await github.rest.pulls.get({ owner, repo, pull_number: number });
   if (latest.head.sha !== head) throw new Error('PR changed during review evaluation; rerun gate.');
