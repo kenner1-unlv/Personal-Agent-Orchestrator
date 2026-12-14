@@ -11,6 +11,8 @@
 - [x] T006 Implement PostgreSQL idempotency, transactional history and versioned updates.
 - [x] T007 Test reconnect persistence, duplicate requests, stale/concurrent updates and rollback.
 - [ ] T008 Add versioned migrations, durable backups/restore tests and schema compatibility checks.
+  - Draft [contracts and acceptance cases](../002-durable-persistence/contracts/README.md) exist;
+    issue [#9](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/9) remains open.
 - [ ] T009 Add lease/fencing-based job claiming, restart reconciliation and bounded retries.
 
 ## Authorized synthetic review (US3, P1; depends T005–T007)
@@ -24,9 +26,24 @@
 - [ ] T015 Persist conversations, responsibility proposals, schedules, pause controls and cursors.
 - [ ] T016 Implement authenticated private FastAPI endpoints and owner identity boundary.
 - [ ] T017 Implement bounded local inference with official compatibility/licensing research and mocks.
+  - [Qwen/Devstral synthetic smoke trial](../../docs/qwen-trial-2026-12-14.md) verified local
+    GPU execution; provider implementation and broader evaluation are still outstanding.
+  - [Bolt E4B trial](../../docs/bolt-trial-2026-12-14.md) passed the same five cases on an
+    isolated newer runtime; persistent provider routing remains unimplemented.
 - [ ] T018 Test scheduled synthetic task across process/database restart; no cloud fallback.
 
 ## Later slices
+
+### Early Phase 1 messaging (owner reprioritization)
+- [ ] T025 Deliver owner-only Telegram messaging with bounded local Bolt, durable conversation
+  receipt/cursors, deterministic /status and /pause, and mocked transport tests.
+  - Issue [#27](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/27).
+    Depends on T008/T017 and conversation/identity subsets of T015/T016, not the entire Phase 5 UI.
+    Real tool actions still require T013/T014. See [next slices](../../docs/next-roadmap-slice.md).
+  - Local implementation and mocked tests exist; [provisioning/rollout](../../docs/telegram-setup.md)
+    remain pending. No real bot connection, pairing or service is active.
+
+### Remaining later phases
 - [ ] T019 Phase 2 worker enrollment/heartbeat/cancellation, transfers and interactive locks; depends T018.
 - [ ] T020 Phase 3 mock email/attachment archive and original retrieval; depends T013/T018.
 - [ ] T021 Demonstrate every section-28 scenario step including distinct incomplete/failure states;

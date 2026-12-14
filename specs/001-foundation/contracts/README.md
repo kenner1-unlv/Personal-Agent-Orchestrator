@@ -1,5 +1,9 @@
 # Initial interfaces
 
+Draft next-step [durable persistence contracts](../../002-durable-persistence/contracts/README.md)
+define proposed migration, backup and disposable-restore boundaries for T008 / issue #9.
+They are not implemented interfaces yet.
+
 Executable contracts are in [models](../../../pao/models.py), [store](../../../pao/store.py),
 [dispatcher](../../../pao/permissions.py) and [lifecycle](../../../pao/lifecycle.py).
 

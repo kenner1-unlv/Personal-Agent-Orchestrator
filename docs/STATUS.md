@@ -1,5 +1,99 @@
 # Implementation status — 2026-12-09
 
+## Telegram implementation checkpoint — 2026-12-14
+
+Local initial implementation added owner identity filtering, bounded loopback Bolt transport,
+PostgreSQL chat namespace/checksum migration, durable receipt/cursor, conversation history,
+outbox/uncertain delivery handling, deterministic commands and one-time pairing. See
+[private setup and remaining rollout gates](telegram-setup.md). Prepared only the external secrets
+directory on the Orin; no bot token/phone number/owner IDs were copied to source or model context.
+No real Bot API call, Telegram message, account pairing, chat database or chat service deployment
+has occurred. T008/T017/T025 remain incomplete; mocked/local slice is not production readiness.
+
+Verification: 61 local tests passed against disposable PostgreSQL (no skips), plus six Node gate
+tests; Ruff lint/format passed. New Bolt adapter also returned the expected synthetic marker through
+an SSH-local tunnel to the real Orin endpoint; no Telegram traffic was involved. The tunnel was
+closed afterward. This is local/live-inference evidence, not hosted CI or deployed-bot evidence.
+
+The chat-schema migration does not adopt the legacy task tables or implement the pending
+general backup/restore contract. No acceptance case in that contract is silently marked complete.
+
+## Managed Bolt and early Telegram direction — 2026-12-14
+
+Owner authorized updating existing Ollama and selecting Bolt. The enabled user model service and
+operator runtime symlink now use 0.40.22 with JetPack 6 GPU libraries on loopback 11434. Existing
+model store retains Devstral/Qwen and now Bolt; external PAO config selects Bolt with tighter
+bounds. Managed-endpoint synthetic warmup passed. Bolt remains loaded; no PAO adapter exists yet.
+See [service state and rollback](orin-service-setup.md).
+
+The owner also requested removing unused startup workloads: persistent-worker.service was
+stopped/disabled. ROS was already stopped with container restart=no; no active ROS/Unitree
+service/process was found. House V identity relay was left active. No reboot test was performed.
+
+Telegram, not a web/PWA, is the first planned messaging interface. Added issue #27/T025 and a
+[draft contract](telegram-first.md). No bot/token was provisioned or message sent. The
+[next delivery slices](next-roadmap-slice.md) prioritize #9 persistence, #18 bounded Bolt provider,
+then owner-only Telegram conversations before full scheduling/actions. All implementation tasks
+remain unchecked; this update records operations and planning, not completed roadmap features.
+
+## Bolt E4B trial — 2026-12-14
+
+Owner-authorized Bolt E4B Q4_K_M trial completed: five strict synthetic cases passed; warm short
+responses took 0.60–0.70 s. A longer synthetic briefing generated 143 tokens in 3.28 s end to end
+(49.45 reported decode tokens/s), with active CUDA/DFlash and GPU telemetry verified. This is
+model-plus-runtime evidence, not a controlled isolated speedup over Qwen. See
+[Bolt trial and limitations](bolt-trial-2026-12-14.md).
+
+Original Ollama 0.32.15 could not load Bolt's manifest and was left unchanged. Used separately
+installed, checksum-verified Ollama 0.40.22 plus JetPack 6 libraries, private model storage and a
+temporary loopback server. Bolt was unloaded and that server stopped after testing; its weights
+and runtime remain installed externally. No default routing, service startup, JetPack, production
+data or external tools changed. T017 still lacks a PAO provider adapter and extended validation.
+
+## Bounded local-model trial — 2026-12-14
+
+After the owner authorized trying the smaller Qwen, installed Qwen3.8-27B Q4_K_M alongside
+Devstral through the existing Ollama server. Both passed five common-prompt synthetic smoke
+checks (four schema-constrained classifications and one exact tool proposal). Qwen ran with
+full GPU residency reported at 4K context; measured pooled decoding was 10.96 tokens/s, warm
+responses 4.61–6.04 s, and cold load 14.80 s. Devstral's revised-prompt trial also passed five
+checks, with 7.00 tokens/s reported decoding. This is not a broad quality or speedup claim.
+See [full method, initial prompt issues and limitations](qwen-trial-2026-12-14.md).
+No actual tool execution, private data or cloud inference was involved. Existing models/server
+settings were preserved. Both trial models were unloaded after testing; both remain installed.
+T017 remains incomplete: no PAO provider adapter, extended evaluation or real workflow is enabled.
+
+This authorized installation/trial supersedes the earlier read-only-audit statement below that
+no Qwen model was installed or generation had been executed.
+
+## Model-readiness checkpoint — 2026-12-14
+
+Read-only SSH audit confirmed a healthy loopback Ollama 0.32.15 server with one registered model,
+Devstral Small 2 24B Q4_K_M; no Qwen manifest was present in its active store and no model was loaded.
+The device had about 59 GiB available RAM and 1.6 TiB SSD space. GPU telemetry works; inference,
+GPU offload, structured outputs and tool calling remain untested. Official Qwen3.8-27B and
+Qwen4-35B-A3B packaging/model cards were checked as candidate challengers, not validated upgrades.
+See [model-readiness audit](model-readiness-audit.md). No downloads, generation or changes were
+made on the Orin. Existing persistence contract drafts remain local; T008/T017 stay incomplete.
+
+## Current checkpoint — merge, Orin setup and persistence contracts
+
+- PR #1 merged at `799301aad0f12bc3cc855164686d3cbf16f64e02` after all required CI and
+  current-head Codex review passed. Its ten delivered task issues plus Phase 0 tracker closed.
+  Main's post-merge foundation CI also passed; protection was not bypassed.
+- Authenticated SSH access and target model/architecture were verified. The operator can connect
+  using the local `pao-orin` alias; private endpoint/authentication details were not copied to source.
+- The merged source was cloned separately from an owner-only SSD runtime structure. See
+  [Orin layout and measured environment](orin-layout.md). No PAO services, database, inference,
+  private data or credentials were installed or initialized; existing workloads remain unchanged.
+- Drafted [T008 persistence contracts](../specs/002-durable-persistence/contracts/README.md) and
+  [acceptance cases](../specs/002-durable-persistence/contracts/acceptance.md) for schema inspection,
+  migration ledgers/legacy adoption, candidate backups and verified disposable restores.
+- T008 remains open/unchecked: contracts are proposed, not implemented or recovery-tested.
+
+The foundation-era sections below are historical evidence. The current checkpoint supersedes their
+earlier statements that no merge or Orin contact had yet occurred.
+
 ## Resume here
 Owner baseline: [PROJECT_SCOPE.md](../PROJECT_SCOPE.md). Governance:
 [constitution](../.specify/memory/constitution.md). Current feature:
