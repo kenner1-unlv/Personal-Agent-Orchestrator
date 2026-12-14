@@ -1,0 +1,46 @@
+"""Initial owner-only conversation engine. No tool execution or approval bypass."""
+
+from pao.chat_store import ChatStore
+from pao.chat_transport import BoltProvider, BoundaryError, RetryLater, TelegramTransport
+
+
+class Conversation:
+    def __init__(self, store: ChatStore, provider: BoltProvider, telegram: TelegramTransport):
+        self.store, self.provider, self.telegram = store, provider, telegram
+
+    def poll_once(self):
+        updates = self.telegram.updates(self.store.offset())
+        # Telegram update IDs are monotonic within the returned batch; do not trust wire ordering.
+        valid = [
+            u
+            for u in updates
+            if type(u.get("update_id")) is int and 0 <= u["update_id"] < 2**63 - 1
+        ]
+        for update in sorted(valid, key=lambda u: u["update_id"]):
+            self.store.receive(update)
+
+    def generate_once(self) -> bool:
+        job = self.store.claim()
+        if job is None:
+            return False
+        try:
+            answer = self.provider.reply(self.store.history(job["update_id"]))
+        except BoundaryError:
+            answer = "The local model could not complete this message. No actions were performed."
+        # A pause during inference changes the state so this result cannot become an outgoing reply.
+        return self.store.finish(job["update_id"], answer, attempt=job["model_attempts"])
+
+    def send_once(self) -> bool:
+        message = self.store.outgoing()
+        if message is None:
+            return False
+        try:
+            receipt = self.telegram.send(self.store.owner.chat_id, message["reply"])
+        except RetryLater as exc:
+            # A valid 429 explicitly means not accepted; only this path permits bounded retry.
+            self.store.rate_limited(message["update_id"], exc.seconds)
+        except BoundaryError:
+            self.store.delivered(message["update_id"], None)
+        else:
+            self.store.delivered(message["update_id"], receipt)
+        return True
