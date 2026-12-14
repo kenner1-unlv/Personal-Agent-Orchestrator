@@ -1,5 +1,27 @@
 # Implementation status — 2026-12-09
 
+## Recovery/deployment implementation in progress — 2026-12-14
+
+The owner privately provisioned the token and completed interactive pairing using reviewed PR #28
+source at `fb8218d2e4da9e46c115d7025c7e0fc97e8736fd`. Verification inspected only owner-file
+presence/mode/ownership, not identifiers or token contents. No live bot service has started yet.
+Private native Python 3.11.16 and a reviewed wheel installation exist on the Orin; system Python
+was not replaced. The current recovery/deployment source is a separate candidate, not installed
+over that reviewed runtime until its own CI/Codex gates pass.
+
+Added task-schema migration/write gates, candidate backups, disposable restores with content
+fingerprints, explicit operator CLIs, restricted DB roles, and profile-gated Compose definitions.
+The full Python/PostgreSQL-17 tools container passed 94 tests with zero skips; ordinary Windows
+checks explicitly skip dump-client cases that are enforced by the dedicated recovery job.
+See [recovery deployment procedure and limitations](recovery-deployment.md). T008 remains open
+pending reviewed deployment and Orin-specific verification. No tool execution or cloud fallback
+has been enabled; no token, actual owner identifiers or message bodies were copied to source/output.
+
+Candidate 6850fe1 also passed all 94 tests on the actual ARM64 Orin in isolated containers with
+no token/runtime settings mounted. Codex identified a TLS-option propagation issue; the fix
+preserves explicit libpq TLS/certificate/environment policy for subprocesses and rejects unknown
+connection options rather than dropping them. Fresh tests/review are required for that new head.
+
 ## PR #28 review fixes — 2026-12-14
 
 Reproduced both Codex findings with failing PostgreSQL regressions: stale inference completion

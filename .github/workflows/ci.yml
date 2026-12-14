@@ -3,6 +3,29 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  recovery:
+    name: recovery (PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pao_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: pao_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pao_test -d pao_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target test -t pao-recovery-test .
+      - run: >-
+          docker run --rm --network host
+          --env PAO_TEST_DATABASE_URL=postgresql://pao_test:synthetic-ci-only@127.0.0.1:5432/pao_test
+          --env PAO_REQUIRE_RECOVERY=1 --entrypoint /opt/pao-venv/bin/python
+          pao-recovery-test -m pytest -q
   tests:
     name: tests (${{ matrix.os }}, ${{ matrix.python }})
     timeout-minutes: 15

@@ -1,0 +1,43 @@
+name: pao
+services:
+  database:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+      POSTGRES_INITDB_ARGS: --data-checksums
+    secrets:
+      - postgres-password
+    ports:
+      - "127.0.0.1:${PAO_PG_PORT:-15432}:5432"
+    volumes:
+      - "${PAO_DATA_ROOT:-/data/pao}/postgres:/var/lib/postgresql/data"
+    command: [postgres, -c, log_statement=none, -c, log_min_error_statement=panic,
+              -c, log_parameter_max_length=0, -c, log_parameter_max_length_on_error=0]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d postgres]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  chat:
+    profiles: [chat]
+    image: "${PAO_APP_IMAGE:?Set the reviewed local image}"
+    pull_policy: never
+    restart: "no"
+    network_mode: host
+    user: "${PAO_UID:-1000}:${PAO_GID:-1000}"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=16m"]
+    stop_grace_period: 90s
+    command: [--settings, /run/pao/settings.toml, --run]
+    volumes:
+      - "${PAO_CHAT_SETTINGS:?Private settings file}:/run/pao/settings.toml:ro"
+      - "${PAO_TOKEN_FILE:?Private token file}:/run/pao/telegram-token:ro"
+      - "${PAO_RUNTIME_DB_FILE:?Private runtime connection file}:/run/pao/database-url:ro"
+      - "${PAO_OWNER_DIR:?Private paired owner directory}:/var/lib/pao-owner"
+secrets:
+  postgres-password:
+    file: "${PAO_PG_PASSWORD_FILE:?Private PostgreSQL password file}"
