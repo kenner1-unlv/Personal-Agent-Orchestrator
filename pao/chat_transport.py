@@ -187,7 +187,12 @@ class TelegramTransport:
         if (
             not isinstance(result, list)
             or len(result) > 20
-            or any(not isinstance(item, dict) for item in result)
+            or any(
+                not isinstance(item, dict)
+                or type(item.get("update_id")) is not int
+                or not 0 <= item["update_id"] < 2**63 - 1
+                for item in result
+            )
         ):
             raise BoundaryError("invalid_updates")
         return result

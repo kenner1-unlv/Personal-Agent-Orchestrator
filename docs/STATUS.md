@@ -10,7 +10,7 @@ directory on the Orin; no bot token/phone number/owner IDs were copied to source
 No real Bot API call, Telegram message, account pairing, chat database or chat service deployment
 has occurred. T008/T017/T025 remain incomplete; mocked/local slice is not production readiness.
 
-Verification: 61 local tests passed against disposable PostgreSQL (no skips), plus six Node gate
+Verification: 65 local tests passed against disposable PostgreSQL (no skips), plus six Node gate
 tests; Ruff lint/format passed. New Bolt adapter also returned the expected synthetic marker through
 an SSH-local tunnel to the real Orin endpoint; no Telegram traffic was involved. The tunnel was
 closed afterward. This is local/live-inference evidence, not hosted CI or deployed-bot evidence.

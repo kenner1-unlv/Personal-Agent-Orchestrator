@@ -66,6 +66,7 @@ def pair(config: ChatConfig, telegram: TelegramTransport):
 
 def serve(store: ChatStore, provider: BoltProvider, telegram: TelegramTransport):
     stopped = threading.Event()
+    worker_failed = threading.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stopped.set())
     conversation = Conversation(store, provider, telegram)
@@ -80,6 +81,7 @@ def serve(store: ChatStore, provider: BoltProvider, telegram: TelegramTransport)
                 stopped.wait(1)  # Bound outgoing chat rate; no tight retry loops.
         except (psycopg.Error, ValueError, BoundaryError):
             print("chat_worker_failed", flush=True)
+            worker_failed.set()
             stopped.set()
 
     with store.single_poller() as leadership:
@@ -102,6 +104,8 @@ def serve(store: ChatStore, provider: BoltProvider, telegram: TelegramTransport)
         finally:
             stopped.set()
             worker.join(timeout=65)
+    if worker_failed.is_set() or worker.is_alive():
+        raise ValueError("chat_worker_failed")
 
 
 def main():

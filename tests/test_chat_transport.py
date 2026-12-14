@@ -185,3 +185,17 @@ def test_rate_limit_requires_explicit_bounded_retry_after():
     with pytest.raises(RetryLater) as exc:
         telegram.send(202, "synthetic")
     assert exc.value.seconds == 2
+
+
+@pytest.mark.parametrize("updates", [[{}], [{"update_id": True}], [{"update_id": -1}]])
+def test_malformed_update_ids_fail_poll_instead_of_spinning(updates):
+    telegram = TelegramTransport(
+        SecretStr("synthetic"),
+        httpx.Client(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"ok": True, "result": updates})
+            )
+        ),
+    )
+    with pytest.raises(BoundaryError, match="invalid_updates"):
+        telegram.updates(0)
