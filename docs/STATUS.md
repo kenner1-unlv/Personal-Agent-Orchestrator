@@ -1,5 +1,21 @@
 # Implementation status — 2026-12-09
 
+## Current live Telegram acceptance complete — 2026-12-14
+
+The paired owner confirmed real replies from PAO/Bolt on the Orin. /status, /pause and /resume
+worked. One original uncertain send was reconciled only after the owner explicitly reported no
+reply: one saved reply was retried once (not regenerated), then the queued follow-up completed.
+The historical failure cause remains unknown; new safe diagnostic categories do not retroactively
+prove a cause. Final counters showed four chat deliveries with zero pending/uncertain outcomes.
+
+Confirmed history/send-counter fingerprints survived controlled chat/database restart without
+duplicate receipts. Both containers now use the reviewed unless-stopped service policy; Docker
+startup is enabled. Token, IDs and bodies stayed out of operator/model output. Actual source is
+`c98c54f550abd0a6079480ea341ab1ffb5849229`; no whole-host reboot test is claimed.
+See [full live acceptance evidence](live-chat-validation.md). Issues #9 and #27 are completed;
+the broader roadmap is not. Tool execution and cloud inference fallback remain disabled.
+This checkpoint supersedes earlier supervised-only/blocked-delivery notes below.
+
 ## Supervised delivery investigation — 2026-12-14
 
 Real control replies succeeded, but one generated chat reply entered uncertain delivery and a
