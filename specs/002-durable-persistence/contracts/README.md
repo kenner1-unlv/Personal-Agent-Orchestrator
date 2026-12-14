@@ -2,8 +2,9 @@
 
 Issue: [T008 / #9](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/9).
 Scope: next-step item 2 (migrations and backup/restore), **not** Phase 2 distributed workers.
-Status: proposed contracts only; no migration runner, backup command or restore implementation exists.
-This document does not mark T008 complete. See [acceptance cases](acceptance.md).
+Status: implemented candidate under review in `pao.schema`, `pao.recovery` and operator CLIs;
+see [deployment/evidence boundary](../../../docs/recovery-deployment.md). T008 stays open until
+reviewed installation and the deployment recovery gate are verified. See [acceptance cases](acceptance.md).
 
 ## 1. Boundaries and invariants
 
@@ -64,9 +65,9 @@ grant permissions. A later model-facing tool needs its own policy/approval bound
    re-read the ledger and revalidate the exact plan digest. A stale plan is rejected, not amended silently.
    Use a fixed project lock identity and a dedicated session held through the full operation; callers
    cannot choose a different lock key to evade serialization or backup coordination.
-4. Apply each migration and its ledger insertion in one transaction. Default migrations are entirely
+4. Apply the requested migration batch and its ledger insertions in one transaction. Default migrations are entirely
    transactional; reject nontransactional operations rather than introducing partial-success semantics.
-5. On failure/cancellation, roll back the current migration and its ledger entry. Previously committed
+5. On failure/cancellation, roll back that requested batch and its ledger entries. Previously committed
    migrations remain recorded; return the actual resulting version, not an all-or-nothing fiction.
 6. Reapplication is a no-op only when the target version and immutable ledger checksums match.
    A version ahead of this application, checksum drift or unknown baseline blocks all task writes.

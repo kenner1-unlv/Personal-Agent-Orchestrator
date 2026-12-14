@@ -1,0 +1,4 @@
+# Apply only after supervised message/restart validation; chat remains profile-gated.
+services:
+  chat:
+    restart: unless-stopped

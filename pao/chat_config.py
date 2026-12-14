@@ -13,12 +13,25 @@ from pao.chat_identity import Owner
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 
 
+def in_source_tree(path: Path) -> bool:
+    resolved = path.resolve()
+    if resolved == SOURCE_ROOT or SOURCE_ROOT in resolved.parents:
+        return True
+    # Installed wheels live in site-packages, not the original checkout. Detect source ancestry
+    # as well so packaging cannot accidentally make a checkout a permissible secrets location.
+    return any(
+        (parent / ".git").exists()
+        or ((parent / "pyproject.toml").is_file() and (parent / "pao").is_dir())
+        for parent in (resolved, *resolved.parents)
+    )
+
+
 def private_text(path: Path) -> str:
     path = path.expanduser()
     if not path.is_absolute() or path.is_symlink():
         raise ValueError("private_file_required")
     resolved = path.resolve()
-    if SOURCE_ROOT == resolved or SOURCE_ROOT in resolved.parents:
+    if in_source_tree(resolved):
         raise ValueError("private_file_outside_source_required")
     # Validate the descriptor we read, not a separate path stat susceptible to replacement.
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
@@ -62,7 +75,7 @@ class ChatConfig:
         if (
             not self.owner_file.is_absolute()
             or self.owner_file.is_symlink()
-            or SOURCE_ROOT in self.owner_file.resolve().parents
+            or in_source_tree(self.owner_file)
         ):
             raise ValueError("invalid_owner_file")
         self.base_url, self.model = data["base_url"], data["model"]

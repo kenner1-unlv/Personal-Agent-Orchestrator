@@ -54,6 +54,17 @@ def test_private_file_size_is_bounded(tmp_path):
         private_text(private)
 
 
+def test_packaged_code_still_rejects_private_files_inside_another_checkout(tmp_path):
+    checkout = tmp_path / "source"
+    checkout.mkdir()
+    (checkout / ".git").mkdir()
+    private = checkout / "synthetic.txt"
+    private.write_text("synthetic value")
+    private.chmod(0o600)
+    with pytest.raises(ValueError, match="outside_source"):
+        private_text(private)
+
+
 def test_worker_failure_is_not_a_successful_service_exit(monkeypatch):
     monkeypatch.setattr("pao.chat_runner.signal.signal", lambda *_: None)
 

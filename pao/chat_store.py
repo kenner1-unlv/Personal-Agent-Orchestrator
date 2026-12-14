@@ -7,6 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from pao.chat_identity import Owner
+from pao.schema import SCHEMA_LOCK, verify_chat_shape
 
 DDL = """
 CREATE SCHEMA pao_chat;
@@ -43,6 +44,7 @@ class ChatStore:
     def install(self):
         """Explicit operator operation, never automatic schema reset/adoption."""
         with self.connect() as c:
+            c.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK,))
             c.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
             if c.execute("SELECT to_regnamespace('pao_chat') AS ns").fetchone()["ns"] is None:
                 c.execute(DDL)
@@ -54,6 +56,7 @@ class ChatStore:
             self._verify(c)
 
     def _verify(self, c):
+        verify_chat_shape(c)
         rows = c.execute(
             "SELECT version,checksum FROM pao_chat.migrations ORDER BY version"
         ).fetchall()
