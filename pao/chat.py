@@ -1,7 +1,13 @@
 """Initial owner-only conversation engine. No tool execution or approval bypass."""
 
 from pao.chat_store import ChatStore
-from pao.chat_transport import BoltProvider, BoundaryError, RetryLater, TelegramTransport
+from pao.chat_transport import (
+    BoltProvider,
+    BoundaryError,
+    RetryLater,
+    TelegramTransport,
+    diagnostic_code,
+)
 
 
 class Conversation:
@@ -39,7 +45,8 @@ class Conversation:
         except RetryLater as exc:
             # A valid 429 explicitly means not accepted; only this path permits bounded retry.
             self.store.rate_limited(message["update_id"], exc.seconds)
-        except BoundaryError:
+        except BoundaryError as error:
+            print("chat_send_uncertain code=" + diagnostic_code(error), flush=True)
             self.store.delivered(message["update_id"], None)
         else:
             self.store.delivered(message["update_id"], receipt)

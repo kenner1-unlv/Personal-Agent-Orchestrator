@@ -1,5 +1,13 @@
 # Implementation status — 2026-12-09
 
+## Supervised delivery investigation — 2026-12-14
+
+Real control replies succeeded, but one generated chat reply entered uncertain delivery and a
+following message remained queued behind the safety barrier. Historical code did not retain a
+failure category. No automatic replay is authorized from that uncertainty. Adding only allowlisted
+failure-code diagnostics, without exception URLs, tokens, IDs or message bodies. Automatic startup
+remains disabled pending reconciliation and successful live conversation acceptance.
+
 ## Deployment validation correction — 2026-12-14
 
 Recovery PR #29 was merged after required checks and clean review; its final head passed 99
