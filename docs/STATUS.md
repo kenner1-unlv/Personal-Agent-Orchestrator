@@ -7,6 +7,8 @@ following message remained queued behind the safety barrier. Historical code did
 failure category. No automatic replay is authorized from that uncertainty. Adding only allowlisted
 failure-code diagnostics, without exception URLs, tokens, IDs or message bodies. Automatic startup
 remains disabled pending reconciliation and successful live conversation acceptance.
+Status now labels uncertain-delivery barriers as blocked rather than ready, without granting any
+automatic retry or changing the outbox reconciliation policy.
 
 ## Deployment validation correction — 2026-12-14
 

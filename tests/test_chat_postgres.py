@@ -139,6 +139,9 @@ def test_model_and_send_roundtrip_history_and_ambiguous_delivery(store):
     assert row(store)["state"] == "uncertain"
     assert not engine.send_once()
     assert telegram.calls == 1
+    store.receive(update(2, "/status"))
+    assert row(store, 2)["reply"].startswith("Chat blocked.")
+    assert "operator delivery reconciliation" in row(store, 2)["reply"]
 
 
 def test_successful_reply_is_available_to_next_turn(store):

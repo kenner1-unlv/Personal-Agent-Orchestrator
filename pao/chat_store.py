@@ -127,7 +127,11 @@ class ChatStore:
                         uncertain = c.execute(
                             "SELECT count(*) AS n FROM pao_chat.inbox WHERE state='uncertain'"
                         ).fetchone()["n"]
-                        mode = "paused" if settings["paused"] else "ready"
+                        mode = (
+                            "paused"
+                            if settings["paused"]
+                            else ("blocked" if uncertain else "ready")
+                        )
                         failed = c.execute(
                             "SELECT count(*) AS n FROM pao_chat.inbox WHERE state='failed'"
                         ).fetchone()["n"]
@@ -135,6 +139,8 @@ class ChatStore:
                             f"Chat {mode}. Uncertain deliveries: {uncertain}. "
                             f"Failed/rejected: {failed}. Tool actions disabled."
                         )
+                        if uncertain:
+                            reply += " New chat waits for operator delivery reconciliation."
                     elif command == "/start":
                         reply = "Local PAO chat. /status /pause /resume. No external tool actions enabled."
                     else:
