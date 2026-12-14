@@ -1,5 +1,14 @@
 # Implementation status — 2026-12-09
 
+## Deployment validation correction — 2026-12-14
+
+Recovery PR #29 was merged after required checks and clean review; its final head passed 99
+tests with zero skips on the actual Orin. The reviewed image and private PostgreSQL container
+were prepared, but non-root operator launch failed before consuming any credentials: public
+Python sources inherited restrictive build-checkout permissions. The bot remains stopped.
+A follow-up image-only permission correction and non-root import gate are required before
+continuing. No token was mounted in the failing database-provisioning operation.
+
 ## Recovery/deployment implementation in progress — 2026-12-14
 
 The owner privately provisioned the token and completed interactive pairing using reviewed PR #28
