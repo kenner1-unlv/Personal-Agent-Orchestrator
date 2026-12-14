@@ -28,8 +28,7 @@ class Conversation:
         except BoundaryError:
             answer = "The local model could not complete this message. No actions were performed."
         # A pause during inference changes the state so this result cannot become an outgoing reply.
-        self.store.finish(job["update_id"], answer)
-        return True
+        return self.store.finish(job["update_id"], answer, attempt=job["model_attempts"])
 
     def send_once(self) -> bool:
         message = self.store.outgoing()

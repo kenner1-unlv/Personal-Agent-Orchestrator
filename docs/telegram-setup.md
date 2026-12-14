@@ -13,6 +13,10 @@ reviewed deployment, recovery gates and a real owner-only exchange. No token was
   transactional receipt/cursor, duplicate suppression, persisted pause and outbox states.
 - Single-poller session lock; bounded model retry after interrupted processing; uncertain sends
   never automatically replay. Only explicit bounded Telegram 429 retry-after permits resend.
+- Model completion is fenced by the claimed attempt number, including after leader loss/recovery.
+  Later chat generation waits until preceding replies resolve, so follow-ups retain delivered
+  conversation context. Uncertain delivery requires operator reconciliation before subsequent chat
+  generation; /status and /pause receipt remain available. /resume does not resolve an uncertain send.
 - Commands /start, /status, /pause and /resume, interpreted deterministically. Polling remains
   separate from generation so commands can stop queued work while inference is running. An
   in-flight send cannot be undone. Paused in-flight model output is discarded, not delivered later.

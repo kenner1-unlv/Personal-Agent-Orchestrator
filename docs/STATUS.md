@@ -1,5 +1,16 @@
 # Implementation status — 2026-12-09
 
+## PR #28 review fixes — 2026-12-14
+
+Reproduced both Codex findings with failing PostgreSQL regressions: stale inference completion
+after recovery/reclaim, and follow-up generation skipping a preceding reply still awaiting delivery.
+Completion now requires the claimed attempt; generation selects only the oldest unresolved chat
+turn, without blocking independent control-command receipt. Additional tests cover processing,
+ready, sending and uncertain barriers plus stale completion through the conversation engine.
+All 72 local tests passed against disposable PostgreSQL, six Node gate tests passed, and Ruff
+lint/format passed. Fresh hosted checks and current-head Codex re-review are required after push.
+No Telegram rollout or service change was performed as part of this fix.
+
 ## Telegram implementation checkpoint — 2026-12-14
 
 Local initial implementation added owner identity filtering, bounded loopback Bolt transport,

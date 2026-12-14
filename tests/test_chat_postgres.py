@@ -77,7 +77,7 @@ def test_single_poller_lock_and_restart_states(store):
     store.recover()
     assert row(store)["state"] == "queued"
     store.claim()
-    store.finish(1, "Synthetic answer")
+    store.finish(1, "Synthetic answer", attempt=2)
     store.outgoing()
     store.recover()
     assert row(store)["state"] == "uncertain"
@@ -88,7 +88,7 @@ def test_pause_cancels_inflight_generation_and_resume_does_not_replay(store):
     store.receive(update())
     store.claim()
     store.receive(update(2, "/pause"))
-    store.finish(1, "Must not be sent")
+    store.finish(1, "Must not be sent", attempt=1)
     assert row(store)["state"] == "cancelled"
     assert store.claim() is None
     store.receive(update(3, "/resume"))
@@ -98,7 +98,7 @@ def test_pause_cancels_inflight_generation_and_resume_does_not_replay(store):
 def test_pending_rate_limit_is_cancelled_by_pause(store):
     store.receive(update())
     store.claim()
-    store.finish(1, "synthetic answer")
+    store.finish(1, "synthetic answer", attempt=1)
     store.outgoing()
     store.receive(update(2, "/pause"))
     store.rate_limited(1, 1)
@@ -144,7 +144,7 @@ def test_model_and_send_roundtrip_history_and_ambiguous_delivery(store):
 def test_successful_reply_is_available_to_next_turn(store):
     store.receive(update())
     store.claim()
-    store.finish(1, "Confirmed answer")
+    store.finish(1, "Confirmed answer", attempt=1)
     store.outgoing()
     store.delivered(1, 19)
     store.receive(update(2, "next question"))
@@ -153,3 +153,75 @@ def test_successful_reply_is_available_to_next_turn(store):
         {"role": "assistant", "content": "Confirmed answer"},
         {"role": "user", "content": "next question"},
     ]
+
+
+def test_recovery_must_not_accept_stale_inference_completion(store):
+    store.receive(update())
+    original = store.claim()
+    store.recover()  # Original leader disappeared while inference was in flight.
+    replacement = store.claim()
+    assert original["update_id"] == replacement["update_id"]
+    # A result belonging to the displaced worker must never become deliverable.
+    assert not store.finish(
+        original["update_id"], "stale answer", attempt=original["model_attempts"]
+    )
+    assert row(store)["state"] == "processing"
+    assert row(store)["reply"] is None
+    assert store.finish(
+        replacement["update_id"], "replacement answer", attempt=replacement["model_attempts"]
+    )
+    assert row(store)["reply"] == "replacement answer"
+
+
+def test_control_reply_cannot_cause_followup_to_lose_preceding_chat(store):
+    store.receive(update(1, "/status"))
+    store.receive(update(2, "My name is Ada"))
+    store.receive(update(3, "What is my name?"))
+    first = store.claim()
+    assert first["update_id"] == 2
+    store.finish(2, "Your name is Ada", attempt=first["model_attempts"])
+    control = store.outgoing()
+    assert control["update_id"] == 1
+    store.delivered(1, 100)
+    assert store.claim() is None  # First chat reply is still ready, not delivered.
+    chat = store.outgoing()
+    store.delivered(chat["update_id"], 101)
+    assert store.claim()["update_id"] == 3
+    assert store.history(3) == [
+        {"role": "user", "content": "My name is Ada"},
+        {"role": "assistant", "content": "Your name is Ada"},
+        {"role": "user", "content": "What is my name?"},
+    ]
+
+
+@pytest.mark.parametrize("state", ["processing", "ready", "sending", "uncertain"])
+def test_unresolved_chat_delivery_blocks_generation_but_not_control_receipt(store, state):
+    store.receive(update(1, "first turn"))
+    first = store.claim()
+    if state != "processing":
+        store.finish(1, "first answer", attempt=first["model_attempts"])
+    if state in {"sending", "uncertain"}:
+        store.outgoing()
+    if state == "uncertain":
+        store.delivered(1, None)
+    store.receive(update(2, "follow-up"))
+    assert store.claim() is None
+    assert row(store, 2)["state"] == "queued"
+    store.receive(update(3, "/pause"))
+    assert row(store, 3)["state"] == "ready"
+    assert store.offset() == 4
+
+
+def test_conversation_discards_result_from_a_displaced_attempt(store):
+    store.receive(update())
+
+    class DisplacedProvider:
+        def reply(self, messages):
+            store.recover()
+            assert store.claim()["model_attempts"] == 2
+            return "stale result"
+
+    engine = Conversation(store, DisplacedProvider(), None)
+    assert not engine.generate_once()
+    assert row(store)["state"] == "processing"
+    assert row(store)["reply"] is None

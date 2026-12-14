@@ -170,6 +170,8 @@ class ChatStore:
         return text is not None
 
     def claim(self) -> dict | None:
+        # One owner conversation: never skip an earlier unresolved chat turn. Control receipt
+        # uses independent transactions and remains available while delivery is blocked.
         with self.connect() as c:
             if c.execute("SELECT paused FROM pao_chat.settings WHERE id=1 FOR UPDATE").fetchone()[
                 "paused"
@@ -178,8 +180,10 @@ class ChatStore:
             return c.execute(
                 "UPDATE pao_chat.inbox SET state='processing', "
                 "model_attempts=model_attempts+1 WHERE update_id=(SELECT update_id "
-                "FROM pao_chat.inbox WHERE state='queued' ORDER BY update_id "
-                "FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING update_id,content"
+                "FROM pao_chat.inbox WHERE kind='chat' "
+                "AND state IN ('queued','processing','ready','sending','uncertain') "
+                "ORDER BY update_id FOR UPDATE LIMIT 1) AND state='queued' "
+                "RETURNING update_id,content,model_attempts"
             ).fetchone()
 
     def history(self, update_id: int) -> list[dict]:
@@ -203,18 +207,23 @@ class ChatStore:
                 messages.pop(0)
         return messages
 
-    def finish(self, update_id: int, reply: str):
+    def finish(self, update_id: int, reply: str, *, attempt: int) -> bool:
+        # Recovery can requeue/reclaim the same update while an old model call is still alive.
+        # The monotonic attempt is the completion fence; stale workers cannot overwrite it.
+        if type(attempt) is not int or attempt < 1:
+            raise ValueError("invalid_attempt")
         if not 0 < len(reply) <= 3500:
             raise ValueError("invalid_reply")
         with self.connect() as c:
             paused = c.execute(
                 "SELECT paused FROM pao_chat.settings WHERE id=1 FOR UPDATE"
             ).fetchone()["paused"]
-            c.execute(
+            changed = c.execute(
                 "UPDATE pao_chat.inbox SET reply=%s,state=%s WHERE update_id=%s "
-                "AND state='processing'",
-                (reply, "cancelled" if paused else "ready", update_id),
+                "AND state='processing' AND model_attempts=%s",
+                (reply, "cancelled" if paused else "ready", update_id, attempt),
             )
+            return changed.rowcount == 1
 
     def outgoing(self) -> dict | None:
         with self.connect() as c:
