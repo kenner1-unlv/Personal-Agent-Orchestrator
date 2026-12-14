@@ -318,3 +318,36 @@ def test_existing_source_cannot_be_control_spool(tmp_path):
     cfg = config(tmp_path).model_copy(update={"export_source": str(tmp_path)})
     with pytest.raises(ExportGateError, match="export_source_spool_overlap"):
         existing_exports(cfg)
+
+
+def test_wire_loads_revoked_policy_after_delayed_stdin(monkeypatch, tmp_path, capsys):
+    import sys
+    from types import SimpleNamespace
+
+    from pao import export_wire
+
+    state = {"enabled": True}
+    events = []
+
+    class Input:
+        def read(self, size):
+            events.append("input")
+            state["enabled"] = False  # owner revokes while SSH peer delays sending a request
+            return b'{"action":"claim"}'
+
+    class Store:
+        def claim(self, policy):
+            if not policy.enabled:
+                raise ExportGateError("export_not_authorized")
+            return None
+
+    def load(path):
+        events.append("policy")
+        return Store(), SimpleNamespace(enabled=state["enabled"])
+
+    monkeypatch.setattr(export_wire, "load_server", load)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=Input()))
+    monkeypatch.setattr(sys, "argv", ["wire", "--settings", str(tmp_path / "unused"), "wire"])
+    assert export_wire.main() == 1
+    assert events == ["input", "policy"]
+    assert capsys.readouterr().out == '{"code":"export_request_rejected"}'

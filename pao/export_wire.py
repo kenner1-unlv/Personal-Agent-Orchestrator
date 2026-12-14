@@ -70,6 +70,14 @@ def main():
     status.add_argument("--job-id", type=UUID, required=True)
     args = parser.parse_args()
     try:
+        data = None
+        if args.command == "wire":
+            raw = sys.stdin.buffer.read(WIRE_LIMIT + 1)
+            if len(raw) > WIRE_LIMIT:
+                raise ExportGateError("export_quota_exceeded")
+            data = json.loads(raw)
+        # An authenticated SSH peer may delay stdin indefinitely. Never snapshot policy
+        # before that wait: a later revoke/config replacement must apply to this request.
         store, policy = load_server(args.settings)
         if args.command == "init":
             store.initialize()
@@ -83,10 +91,7 @@ def main():
         elif args.command == "status":
             result = store.status(args.job_id, policy.binding.worker_id)
         else:
-            raw = sys.stdin.buffer.read(WIRE_LIMIT + 1)
-            if len(raw) > WIRE_LIMIT:
-                raise ExportGateError("export_quota_exceeded")
-            result = dispatch(store, policy, json.loads(raw))
+            result = dispatch(store, policy, data)
         sys.stdout.write(json.dumps(result))
         return 0
     except Exception:  # noqa: BLE001 -- credential-safe CLI boundary, exits nonzero
