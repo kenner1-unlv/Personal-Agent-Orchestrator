@@ -115,6 +115,9 @@ def publish(root, manifest, payloads):
                 raise ExportGateError("export_archive_conflict")
             if path.read_bytes() != content:
                 raise ExportGateError("export_archive_conflict")
+        # A prior process may have died after rename but before syncing this entry.
+        # Reconciliation must establish durability, not just observe readable files.
+        sync_directory(root)
         return
     staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=root))
     for name, content in {

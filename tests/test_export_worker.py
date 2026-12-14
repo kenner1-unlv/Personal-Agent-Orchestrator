@@ -350,3 +350,29 @@ def test_wire_loads_revoked_policy_after_delayed_stdin(monkeypatch, tmp_path, ca
     assert export_wire.main() == 1
     assert events == ["input", "policy"]
     assert capsys.readouterr().out == '{"code":"export_request_rejected"}'
+
+
+def test_recovered_publication_syncs_root_before_return(monkeypatch, tmp_path):
+    from pao import export_store
+
+    tmp_path.chmod(0o700)
+    client = FakeClient(config(tmp_path))
+    payloads = {"original.msg": b"synthetic original"}
+    manifest = make_manifest(client.request, payloads)
+    root_syncs = 0
+    original_sync = export_store.sync_directory
+
+    def interrupted_sync(path):
+        nonlocal root_syncs
+        if path == tmp_path:
+            root_syncs += 1
+            if root_syncs == 1:
+                raise OSError("synthetic interruption after rename")
+        original_sync(path)
+
+    monkeypatch.setattr(export_store, "sync_directory", interrupted_sync)
+    with pytest.raises(OSError, match="synthetic interruption"):
+        export_store.publish(tmp_path, manifest, payloads)
+    assert (tmp_path / str(client.request.batch_id)).is_dir()
+    export_store.publish(tmp_path, manifest, payloads)
+    assert root_syncs == 2
