@@ -124,13 +124,16 @@ class ChatStore:
                         c.execute("UPDATE pao_chat.settings SET paused=false WHERE id=1")
                         reply = "Resumed. Cancelled work will not replay automatically."
                     elif command == "/status":
-                        uncertain = c.execute(
-                            "SELECT count(*) AS n FROM pao_chat.inbox WHERE state='uncertain'"
-                        ).fetchone()["n"]
+                        uncertain_counts = c.execute(
+                            "SELECT count(*) AS n, count(*) FILTER (WHERE kind='chat') AS blocking "
+                            "FROM pao_chat.inbox WHERE state='uncertain'"
+                        ).fetchone()
+                        uncertain = uncertain_counts["n"]
+                        chat_blocked = uncertain_counts["blocking"] > 0
                         mode = (
                             "paused"
                             if settings["paused"]
-                            else ("blocked" if uncertain else "ready")
+                            else ("blocked" if chat_blocked else "ready")
                         )
                         failed = c.execute(
                             "SELECT count(*) AS n FROM pao_chat.inbox WHERE state='failed'"
@@ -139,7 +142,7 @@ class ChatStore:
                             f"Chat {mode}. Uncertain deliveries: {uncertain}. "
                             f"Failed/rejected: {failed}. Tool actions disabled."
                         )
-                        if uncertain:
+                        if chat_blocked:
                             reply += " New chat waits for operator delivery reconciliation."
                     elif command == "/start":
                         reply = "Local PAO chat. /status /pause /resume. No external tool actions enabled."

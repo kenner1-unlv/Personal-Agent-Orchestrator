@@ -228,3 +228,15 @@ def test_conversation_discards_result_from_a_displaced_attempt(store):
     assert not engine.generate_once()
     assert row(store)["state"] == "processing"
     assert row(store)["reply"] is None
+
+
+def test_uncertain_control_reply_is_reported_but_does_not_claim_chat_is_blocked(store):
+    store.receive(update(1, "/start"))
+    store.outgoing()
+    store.delivered(1, None)
+    store.receive(update(2, "/status"))
+    reply = row(store, 2)["reply"]
+    assert reply.startswith("Chat ready. Uncertain deliveries: 1.")
+    assert "operator delivery reconciliation" not in reply
+    store.receive(update(3, "Synthetic conversation"))
+    assert store.claim()["update_id"] == 3
