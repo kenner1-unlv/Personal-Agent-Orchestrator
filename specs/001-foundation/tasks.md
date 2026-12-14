@@ -10,9 +10,10 @@
 - [x] T005 Implement strict task/evaluation contracts and completion state guard.
 - [x] T006 Implement PostgreSQL idempotency, transactional history and versioned updates.
 - [x] T007 Test reconnect persistence, duplicate requests, stale/concurrent updates and rollback.
-- [ ] T008 Add versioned migrations, durable backups/restore tests and schema compatibility checks.
+- [x] T008 Add versioned migrations, durable backups/restore tests and schema compatibility checks.
   - Draft [contracts and acceptance cases](../002-durable-persistence/contracts/README.md) exist;
-    issue [#9](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/9) remains open.
+    issue [#9](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/9) is complete;
+    [deployment/recovery evidence](../../docs/live-deployment-checkpoint.md) is recorded separately.
 - [ ] T009 Add lease/fencing-based job claiming, restart reconciliation and bounded retries.
 
 ## Authorized synthetic review (US3, P1; depends T005–T007)
@@ -41,7 +42,8 @@
     Depends on T008/T017 and conversation/identity subsets of T015/T016, not the entire Phase 5 UI.
     Real tool actions still require T013/T014. See [next slices](../../docs/next-roadmap-slice.md).
   - Local implementation and mocked tests exist; [provisioning/rollout](../../docs/telegram-setup.md)
-    remain pending. No real bot connection, pairing or service is active.
+    are implemented through supervised deployment. Owner pairing and a fixed delivery succeeded;
+    actual owner/control exchanges are still pending, and automatic chat startup stays disabled.
 
 ### Remaining later phases
 - [ ] T019 Phase 2 worker enrollment/heartbeat/cancellation, transfers and interactive locks; depends T018.

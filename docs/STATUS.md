@@ -1,5 +1,19 @@
 # Implementation status — 2026-12-09
 
+## Current paired deployment checkpoint — 2026-12-14
+
+Reviewed PRs #28/#29/#30 are merged and installed. The actual Orin passed 99 tests with matching
+PostgreSQL-17 clients; private runtime DB/roles/schemas, recovery drill and actual initial database
+restore verification are complete. Issue #9 is closed. Container Python compatibility, non-root
+imports, readonly secret mounts and source revision labels are verified. Token/owner identifiers
+were consumed only by deterministic application code and never printed into model/tool output.
+
+The fixed Telegram connection note was acknowledged, and the bot is running in supervised mode.
+Controlled DB/chat restart retained schema/state. No owner test messages had arrived at the last
+counter check; automatic chat restart is deliberately still disabled pending actual owner exchange
+and control/restart acceptance. See [live deployment checkpoint](live-deployment-checkpoint.md).
+Tool execution and cloud fallback remain disabled. This supersedes historical not-deployed notes below.
+
 ## Deployment validation correction — 2026-12-14
 
 Recovery PR #29 was merged after required checks and clean review; its final head passed 99

@@ -2,9 +2,10 @@
 
 Issue: [T008 / #9](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/9).
 Scope: next-step item 2 (migrations and backup/restore), **not** Phase 2 distributed workers.
-Status: implemented candidate under review in `pao.schema`, `pao.recovery` and operator CLIs;
-see [deployment/evidence boundary](../../../docs/recovery-deployment.md). T008 stays open until
-reviewed installation and the deployment recovery gate are verified. See [acceptance cases](acceptance.md).
+Status: implemented and reviewed through PRs #29/#30, installed and recovery-verified on the
+actual Orin; T008 / issue #9 is complete. See the [current checkpoint](../../../docs/live-deployment-checkpoint.md)
+and [deployment/evidence boundary](../../../docs/recovery-deployment.md). The original
+[acceptance matrix](acceptance.md) remains the detailed contract, not a whole-system recovery claim.
 
 ## 1. Boundaries and invariants
 
