@@ -16,6 +16,41 @@ class BoundaryError(Exception):
     """A safe fixed code, never the underlying HTTP error or credential-bearing URL."""
 
 
+HTTP_CODES = {
+    400: "http_bad_request",
+    401: "http_unauthorized",
+    403: "http_forbidden",
+    404: "http_not_found",
+    409: "http_conflict",
+    429: "http_rate_limited",
+    500: "http_server_error",
+    502: "http_gateway_error",
+    503: "http_unavailable",
+    504: "http_gateway_timeout",
+}
+SAFE_CODES = frozenset(
+    {
+        "response_deadline",
+        "response_too_large",
+        "invalid_response",
+        "remote_rejected",
+        "transport_failed",
+        "telegram_rejected",
+        "invalid_send_receipt",
+        "invalid_outgoing",
+        "rate_limited",
+        "network_timeout",
+        *HTTP_CODES.values(),
+    }
+)
+
+
+def diagnostic_code(error: BoundaryError) -> str:
+    # Do not serialize arbitrary exception text, even if supplied by an internal/test adapter.
+    code = error.args[0] if len(error.args) == 1 else None
+    return code if isinstance(code, str) and code in SAFE_CODES else "unclassified_error"
+
+
 class RetryLater(BoundaryError):
     def __init__(self, seconds: int):
         self.seconds = seconds
@@ -42,8 +77,10 @@ def post(client: httpx.Client, url: str, payload: dict, timeout: float) -> dict:
                 if type(retry) is int and 1 <= retry <= 120:
                     raise RetryLater(retry)
             if r.status_code != 200 or "error" in value:
-                raise BoundaryError("remote_rejected")
+                raise BoundaryError(HTTP_CODES.get(r.status_code, "remote_rejected"))
             return value
+    except httpx.TimeoutException:
+        raise BoundaryError("network_timeout") from None
     except (httpx.HTTPError, ValueError, TypeError, AttributeError):
         raise BoundaryError("transport_failed") from None
 
@@ -170,7 +207,12 @@ class TelegramTransport:
     def _call(self, method: str, payload: dict, timeout: float) -> object:
         response = post(self._client, self._root + method, payload, timeout)
         if response.get("ok") is not True:
-            raise BoundaryError("telegram_rejected")
+            code = response.get("error_code")
+            raise BoundaryError(
+                HTTP_CODES.get(code, "telegram_rejected")
+                if type(code) is int
+                else "telegram_rejected"
+            )
         return response.get("result")
 
     def updates(self, offset: int) -> list[dict]:

@@ -5,8 +5,22 @@ import pytest
 from pydantic import SecretStr
 
 from pao.chat_identity import Owner
-from pao.chat_transport import BoltProvider, BoundaryError, RetryLater, TelegramTransport
+from pao.chat_transport import (
+    BoltProvider,
+    BoundaryError,
+    RetryLater,
+    TelegramTransport,
+    diagnostic_code,
+)
 from pao.models import InferenceRequest
+
+
+def test_delivery_diagnostic_never_serializes_arbitrary_exception_text():
+    assert diagnostic_code(BoundaryError("transport_failed")) == "transport_failed"
+    assert (
+        diagnostic_code(BoundaryError("synthetic-sensitive-url-or-message")) == "unclassified_error"
+    )
+    assert diagnostic_code(BoundaryError({"private": "synthetic"})) == "unclassified_error"
 
 
 def test_provider_implements_existing_inference_contract():
@@ -136,7 +150,7 @@ def test_telegram_url_token_never_survives_transport_exception():
     with pytest.raises(BoundaryError) as exc:
         telegram.send(202, "synthetic")
     assert secret not in str(exc.value)
-    assert str(exc.value) == "transport_failed"
+    assert str(exc.value) == "network_timeout"
 
 
 def test_telegram_requests_fixed_api_plain_text_and_limits():
