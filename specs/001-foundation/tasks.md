@@ -10,9 +10,10 @@
 - [x] T005 Implement strict task/evaluation contracts and completion state guard.
 - [x] T006 Implement PostgreSQL idempotency, transactional history and versioned updates.
 - [x] T007 Test reconnect persistence, duplicate requests, stale/concurrent updates and rollback.
-- [ ] T008 Add versioned migrations, durable backups/restore tests and schema compatibility checks.
+- [x] T008 Add versioned migrations, durable backups/restore tests and schema compatibility checks.
   - Draft [contracts and acceptance cases](../002-durable-persistence/contracts/README.md) exist;
-    issue [#9](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/9) remains open.
+    issue [#9](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/9) is complete;
+    [recovery/live validation evidence](../../docs/live-chat-validation.md) records actual deployment.
 - [ ] T009 Add lease/fencing-based job claiming, restart reconciliation and bounded retries.
 
 ## Authorized synthetic review (US3, P1; depends T005–T007)
@@ -35,15 +36,29 @@
 ## Later slices
 
 ### Early Phase 1 messaging (owner reprioritization)
-- [ ] T025 Deliver owner-only Telegram messaging with bounded local Bolt, durable conversation
+- [x] T025 Deliver owner-only Telegram messaging with bounded local Bolt, durable conversation
   receipt/cursors, deterministic /status and /pause, and mocked transport tests.
   - Issue [#27](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/27).
     Depends on T008/T017 and conversation/identity subsets of T015/T016, not the entire Phase 5 UI.
     Real tool actions still require T013/T014. See [next slices](../../docs/next-roadmap-slice.md).
   - Local implementation and mocked tests exist; [provisioning/rollout](../../docs/telegram-setup.md)
-    remain pending. No real bot connection, pairing or service is active.
+    passed reviewed deployment and actual owner/control/restart acceptance. Chat/database startup
+    is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T026 Automate the existing classic-Outlook export via a scoped Windows worker.
+  - Owner confirmed the Filebot reuse direction; [issue #34](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/34)
+    and [draft contract](../../docs/outlook-worker-contract.md) record the local-spool to Orin path.
+    Deliver T013/T014 and T009/T019 authorization/worker subsets before any live action;
+    use T020 for archive/retrieval. No worker or unattended export enabled.
+  - [x] Pure exact-binding export policy and byte-manifest integrity gate; 39 synthetic tests.
+  - [x] Synthetic one-job lease/receipt/archive and outbound SSH worker implementation;
+        PostgreSQL crash/backup/restore tests and Windows adapter parsing verified locally.
+  - [x] Runtime commit c9a59c7 passed CI/Codex review, restricted enrollment and separate installation.
+  - [x] Supervised live SSH worker, lost-ack/process-restart reconciliation and one existing-export
+        read-only import. See [live evidence](../../docs/windows-worker-live-validation.md).
+  - [ ] Automatic server synchronization, incremental/full-corpus ingestion, retrieval and scheduling;
+        these are not implied by the supervised trial. See [trial gates](../../docs/export-worker-trial.md).
 - [ ] T019 Phase 2 worker enrollment/heartbeat/cancellation, transfers and interactive locks; depends T018.
 - [ ] T020 Phase 3 mock email/attachment archive and original retrieval; depends T013/T018.
 - [ ] T021 Demonstrate every section-28 scenario step including distinct incomplete/failure states;

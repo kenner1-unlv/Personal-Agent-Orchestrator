@@ -295,6 +295,51 @@ def test_real_backup_restore_exact_history_and_new_process_idempotency(
         recovery.drop_target(admin, target)
 
 
+def test_export_job_receipt_real_database_backup_restore(database, recovery, tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from pao.export_gate import ExportBinding, ExportPolicy
+    from pao.export_store import ExportStore
+    from pao.export_worker import make_manifest
+
+    dsn, admin = database
+    populated(dsn)
+    archive = tmp_path / "synthetic-archive"
+    archive.mkdir(mode=0o700)
+    store = ExportStore(dsn, archive)
+    store.initialize()
+    policy = ExportPolicy(
+        binding=ExportBinding(
+            worker_id="synthetic",
+            profile_id="synthetic",
+            scope_id="synthetic",
+            exporter_sha256="a" * 64,
+            configuration_sha256="b" * 64,
+        ),
+        version=1,
+        enabled=True,
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        max_files=10,
+        max_bytes=1024,
+    )
+    job = store.enqueue(policy, "synthetic-backup")
+    store.claim(policy)
+    payloads = {"original.msg": b"synthetic archived original"}
+    receipt = store.accept(make_manifest(job, payloads), payloads, policy)
+    folder = recovery.backup(dsn)
+    target = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, target)["status"] == "verified"
+        restored = ExportStore(target.connection.get_secret_value(), archive)
+        assert restored.receipt(job.job_id, "synthetic") == receipt
+        # Filesystem archive is intentionally separate: DB restore does not recreate originals.
+        assert (archive / str(job.batch_id) / "files/original.msg").read_bytes() == payloads[
+            "original.msg"
+        ]
+    finally:
+        recovery.drop_target(admin, target)
+
+
 @pytest.mark.parametrize(
     "bad", ["corrupt", "manifest", "nonempty", "fake_target", "path", "symlink"]
 )

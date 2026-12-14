@@ -1,5 +1,15 @@
 # Next roadmap slice: durable state → Bolt provider → Telegram
 
+## Update after live chat acceptance — 2026-12-14
+
+The sequence below is historical planning; recovery and owner Telegram acceptance are now
+recorded in [current status](STATUS.md) and [live evidence](live-chat-validation.md).
+Next owner-confirmed workflow is [T026 Outlook/Filebot export](outlook-worker-contract.md),
+issue #34. Implement the tool/evidence and scoped-policy gates, then recoverable worker and
+synthetic export/transfer/receipt slices before supervised real ingestion. Reuse the approved
+Windows export workflow; no direct mailbox API or general desktop shell is required. Tools
+and cloud fallback remain disabled. A draft contract is not an implemented integration.
+
 Owner direction, 2026-12-14: use the Orin as always-on authority with lightweight local inference;
 Telegram is the preferred early messaging interface. A web/PWA interface is deferred, not a
 prerequisite. The [scope](../PROJECT_SCOPE.md) security/evidence boundaries still apply.

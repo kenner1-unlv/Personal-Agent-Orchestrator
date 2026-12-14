@@ -3,6 +3,25 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  windows-worker:
+    name: worker (windows-latest, 3.11)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install uv
+      - run: uv sync --frozen --extra dev
+      - run: uv run --frozen --extra dev pytest tests/test_export_gate.py tests/test_export_worker.py -q
+      - name: Parse adapter without opening Outlook
+        shell: powershell
+        run: |
+          $parseErrors = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/pao/outlook_snapshot.ps1", [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -ne 0) { throw 'adapter_parse_failed' }
   recovery:
     name: recovery (PostgreSQL 17)
     runs-on: ubuntu-latest

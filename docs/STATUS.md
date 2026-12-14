@@ -1,5 +1,80 @@
 # Implementation status — 2026-12-09
 
+## Supervised Windows existing-export trial verified — 2026-12-14
+
+Reviewed application commit `c9a59c7e279c9158c6a289e8f0a4122433b9df64` passed current-head CI
+and Codex review before separate installation. Dedicated restricted SSH, least-privilege export
+database, two live synthetic transfers (including injected lost-ack/process-restart reconciliation)
+and one read-only existing-message import passed. Selected source bytes and completed-message
+count were unchanged; archived hashes were independently reverified. No Outlook launch, re-export
+or new download folder occurred. Trial policy is disabled; chat remains on its prior image.
+See [precise live evidence and limitations](windows-worker-live-validation.md). Full T026, full
+corpus ingestion/RAG, automatic synchronization and unattended execution remain incomplete.
+The following candidate checkpoints are historical; they do not override this measured outcome.
+
+## Next capability: existing Outlook/Filebot export — 2026-12-14
+
+Owner explicitly selected reuse of the already-populated export directory. Added a read-only
+`existing_exports` adapter: bounded recently completed message subset, marker/attachment checks,
+opaque transfer names and private provenance, with no Outlook launch/exporter invocation and
+no new download folder. Synthetic tests verify source bytes unchanged, quotas/path escapes/hash
+failure and no export spool creation. The first real-data trial is one completed message, not
+the whole corpus, automatic synchronization or RAG completion. Shortcut discovery inspected only
+safe metadata, never mailbox arguments or exported contents in coding-agent context.
+
+Extended the candidate with PostgreSQL one-job leases/cancellation, durable idempotent archive
+receipts, fixed-command outbound SSH protocol, supervised Windows worker and a pinned legacy
+exporter adapter. The adapter compares local Inbox inventories/download states before/after
+export; it deliberately does not send/sync mail and cannot establish server freshness. Archives
+are marked `local_snapshot_only`, not ingestion/RAG completion. See [trial procedure and limits](export-worker-trial.md).
+
+Candidate verification: 169 passed, one Windows-only junction test skipped in the Linux Python
+3.11/PostgreSQL-17 tools container, including a real export-schema backup/restore and crash after
+file publication before receipt commit. On Windows, targeted gate/worker tests: 57 passed, one
+symlink-privilege skip (junction regression passed). PowerShell AST parse and packaged non-root
+imports passed without opening Outlook. Ruff passed. Hosted CI/review, restricted SSH enrollment,
+private reviewed installation and real worker/application acceptance are still pending.
+No credentials/mail were inspected or transferred, no chat deployment was changed, and no
+worker schedule, bot tool execution or cloud fallback was enabled.
+
+First executable synthetic slice: `pao/export_gate.py` provides strict immutable contracts,
+default-disabled exact-action policy checks (worker/profile/scope/script and private configuration
+digests/version/expiry/deadline/fence), portable manifest path/collision checks, quotas, exact
+inventory and per-file byte/hash verification. It returns integrity evidence only, never a durable
+archive receipt or mailbox freshness assertion. It is not wired to chat or any executor.
+39 new synthetic boundary tests passed; full local suite: 99 passed, 41 skipped without disposable
+PostgreSQL. Ruff and diff whitespace checks passed. No database/hosted/hardware proof is claimed.
+This earlier pure-gate checkpoint is superseded by the candidate described above. General tool
+registry, persisted interactive approvals, automatic server sync, retrieval and deployment remain
+incomplete; the scoped worker is owner-invoked, not a newly available model tool.
+
+Owner confirmed reuse of the existing Windows classic-Outlook exporter, not a new mailbox
+API integration. Added [T026 draft contract](outlook-worker-contract.md) and backlog linkage to
+issue #34: scoped outbound user-session worker, bounded sync readiness, approved one-shot
+export, private local spool, verified transfer and Orin-owned archive/receipts before indexing.
+The draft identifies existing sync/changed-item gaps and synthetic failure/restart acceptance
+gates. No executable implementation, real export, transfer, scheduling, tool activation or cloud
+fallback was added. T026 and its permission/worker/ingestion prerequisites remain incomplete.
+Documentation-only local checks: Ruff and `git diff --check` passed; pytest reported 60 passed,
+41 skipped without a configured disposable PostgreSQL database. No new worker/export behavior,
+hosted review, database integration or hardware acceptance is claimed by these checks.
+
+## Current live Telegram acceptance complete — 2026-12-14
+
+The paired owner confirmed real replies from PAO/Bolt on the Orin. /status, /pause and /resume
+worked. One original uncertain send was reconciled only after the owner explicitly reported no
+reply: one saved reply was retried once (not regenerated), then the queued follow-up completed.
+The historical failure cause remains unknown; new safe diagnostic categories do not retroactively
+prove a cause. Final counters showed four chat deliveries with zero pending/uncertain outcomes.
+
+Confirmed history/send-counter fingerprints survived controlled chat/database restart without
+duplicate receipts. Both containers now use the reviewed unless-stopped service policy; Docker
+startup is enabled. Token, IDs and bodies stayed out of operator/model output. Actual source is
+`c98c54f550abd0a6079480ea341ab1ffb5849229`; no whole-host reboot test is claimed.
+See [full live acceptance evidence](live-chat-validation.md). Issues #9 and #27 are completed;
+the broader roadmap is not. Tool execution and cloud inference fallback remain disabled.
+This checkpoint supersedes earlier supervised-only/blocked-delivery notes below.
+
 ## Supervised delivery investigation — 2026-12-14
 
 Real control replies succeeded, but one generated chat reply entered uncertain delivery and a

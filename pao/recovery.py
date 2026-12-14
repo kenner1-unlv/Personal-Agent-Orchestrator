@@ -19,6 +19,7 @@ from pydantic import Field, SecretStr
 
 from pao.chat_config import in_source_tree
 from pao.chat_store import CHECKSUM as CHAT_CHECKSUM
+from pao.export_store import verify_export_schema
 from pao.models import Contract
 from pao.schema import SCHEMA_LOCK, connect, inspect_schema, validate_task_data, verify_chat_shape
 
@@ -29,6 +30,8 @@ ALLOWED = {
     "pao_chat.migrations",
     "pao_chat.settings",
     "pao_chat.inbox",
+    "pao_export.migrations",
+    "pao_export.jobs",
 }
 CONNECTION_ENV = {
     "hostaddr": "PGHOSTADDR",
@@ -104,6 +107,11 @@ def fingerprints(c):
     if inspect_schema(c).status != "compatible":
         raise RecoveryError("schema_incompatible")
     validate_task_data(c)
+    export_tables = {name for name in found if name.startswith("pao_export.")}
+    if export_tables:
+        if export_tables != {"pao_export.migrations", "pao_export.jobs"}:
+            raise RecoveryError("export_schema_incompatible")
+        verify_export_schema(c)
     if "pao_chat.migrations" in found and c.execute(
         "SELECT version,checksum FROM pao_chat.migrations ORDER BY version"
     ).fetchall() != [(1, CHAT_CHECKSUM)]:
