@@ -46,6 +46,17 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T026 Automate the existing classic-Outlook export via a scoped Windows worker.
+  - Owner confirmed the Filebot reuse direction; [issue #34](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/34)
+    and [draft contract](../../docs/outlook-worker-contract.md) record the local-spool to Orin path.
+    Deliver T013/T014 and T009/T019 authorization/worker subsets before any live action;
+    use T020 for archive/retrieval. No worker or unattended export enabled.
+  - [x] Pure exact-binding export policy and byte-manifest integrity gate; 39 synthetic tests.
+  - [x] Synthetic one-job lease/receipt/archive and outbound SSH worker implementation;
+        PostgreSQL crash/backup/restore tests and Windows adapter parsing verified locally.
+  - [ ] Current-head CI/Codex review, restricted enrollment and reviewed installation.
+  - [ ] Supervised live worker and local-snapshot acceptance; automatic server synchronization,
+        incremental ingestion and retrieval are not claimed. See [trial gates](../../docs/export-worker-trial.md).
 - [ ] T019 Phase 2 worker enrollment/heartbeat/cancellation, transfers and interactive locks; depends T018.
 - [ ] T020 Phase 3 mock email/attachment archive and original retrieval; depends T013/T018.
 - [ ] T021 Demonstrate every section-28 scenario step including distinct incomplete/failure states;

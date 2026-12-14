@@ -1,5 +1,44 @@
 # Implementation status — 2026-12-09
 
+## Next capability: existing Outlook/Filebot export — 2026-12-14
+
+Extended the candidate with PostgreSQL one-job leases/cancellation, durable idempotent archive
+receipts, fixed-command outbound SSH protocol, supervised Windows worker and a pinned legacy
+exporter adapter. The adapter compares local Inbox inventories/download states before/after
+export; it deliberately does not send/sync mail and cannot establish server freshness. Archives
+are marked `local_snapshot_only`, not ingestion/RAG completion. See [trial procedure and limits](export-worker-trial.md).
+
+Candidate verification: 169 passed, one Windows-only junction test skipped in the Linux Python
+3.11/PostgreSQL-17 tools container, including a real export-schema backup/restore and crash after
+file publication before receipt commit. On Windows, targeted gate/worker tests: 57 passed, one
+symlink-privilege skip (junction regression passed). PowerShell AST parse and packaged non-root
+imports passed without opening Outlook. Ruff passed. Hosted CI/review, restricted SSH enrollment,
+private reviewed installation and real worker/application acceptance are still pending.
+No credentials/mail were inspected or transferred, no chat deployment was changed, and no
+worker schedule, bot tool execution or cloud fallback was enabled.
+
+First executable synthetic slice: `pao/export_gate.py` provides strict immutable contracts,
+default-disabled exact-action policy checks (worker/profile/scope/script and private configuration
+digests/version/expiry/deadline/fence), portable manifest path/collision checks, quotas, exact
+inventory and per-file byte/hash verification. It returns integrity evidence only, never a durable
+archive receipt or mailbox freshness assertion. It is not wired to chat or any executor.
+39 new synthetic boundary tests passed; full local suite: 99 passed, 41 skipped without disposable
+PostgreSQL. Ruff and diff whitespace checks passed. No database/hosted/hardware proof is claimed.
+This earlier pure-gate checkpoint is superseded by the candidate described above. General tool
+registry, persisted interactive approvals, automatic server sync, retrieval and deployment remain
+incomplete; the scoped worker is owner-invoked, not a newly available model tool.
+
+Owner confirmed reuse of the existing Windows classic-Outlook exporter, not a new mailbox
+API integration. Added [T026 draft contract](outlook-worker-contract.md) and backlog linkage to
+issue #34: scoped outbound user-session worker, bounded sync readiness, approved one-shot
+export, private local spool, verified transfer and Orin-owned archive/receipts before indexing.
+The draft identifies existing sync/changed-item gaps and synthetic failure/restart acceptance
+gates. No executable implementation, real export, transfer, scheduling, tool activation or cloud
+fallback was added. T026 and its permission/worker/ingestion prerequisites remain incomplete.
+Documentation-only local checks: Ruff and `git diff --check` passed; pytest reported 60 passed,
+41 skipped without a configured disposable PostgreSQL database. No new worker/export behavior,
+hosted review, database integration or hardware acceptance is claimed by these checks.
+
 ## Current live Telegram acceptance complete — 2026-12-14
 
 The paired owner confirmed real replies from PAO/Bolt on the Orin. /status, /pause and /resume

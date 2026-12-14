@@ -1,0 +1,228 @@
+"""Synthetic worker/filesystem/protocol tests; never opens Outlook or personal files."""
+
+import hashlib
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+
+from pao.export_gate import ExportGateError, ExportPolicy, ExportRequest, verify_export
+from pao.export_wire import dispatch
+from pao.export_worker import WorkerConfig, collect_files, make_manifest, run_once
+
+
+def config(root):
+    return WorkerConfig(
+        ssh_alias="synthetic-worker",
+        spool_root=str(root),
+        exporter_path="unused.ps1",
+        exporter_sha256="a" * 64,
+        store_name="synthetic-mailbox",
+        worker_id="synthetic-worker",
+        profile_id="synthetic-profile",
+        scope_id="synthetic-inbox",
+        days_back=1,
+        max_files=100,
+        max_bytes=1024 * 1024,
+        mode="synthetic",
+    )
+
+
+class FakeClient:
+    def __init__(self, cfg, lost_ack=False):
+        now = datetime.now(UTC)
+        self.policy = ExportPolicy(
+            binding=cfg.binding(),
+            version=1,
+            enabled=True,
+            expires_at=now + timedelta(hours=1),
+            max_files=100,
+            max_bytes=1024 * 1024,
+        )
+        self.request = ExportRequest(
+            job_id=uuid4(),
+            batch_id=uuid4(),
+            binding=cfg.binding(),
+            policy_version=1,
+            lease_fence=1,
+            deadline=now + timedelta(minutes=30),
+        )
+        self.accepted = None
+        self.claims = 0
+        self.accepts = 0
+        self.lost_ack = lost_ack
+
+    def call(self, data):
+        if data["action"] == "claim":
+            self.claims += 1
+            return {"request": self.request.model_dump(mode="json")}
+        if data["action"] == "receipt":
+            return {"receipt": self.accepted}
+        if data["action"] == "accept":
+            import base64
+
+            from pao.export_gate import ExportManifest
+
+            self.accepts += 1
+            manifest = ExportManifest.model_validate_json(
+                __import__("json").dumps(data["manifest"])
+            )
+            payloads = {k: base64.b64decode(v) for k, v in data["payloads"].items()}
+            proof = verify_export(
+                manifest,
+                payloads,
+                expected_request=self.request,
+                policy=self.policy,
+                current_fence=1,
+                now=datetime.now(UTC),
+            )
+            self.accepted = {
+                **proof.model_dump(mode="json"),
+                "archive_id": str(self.request.batch_id),
+            }
+            if self.lost_ack:
+                raise ExportGateError("synthetic_lost_ack")
+            return {"receipt": self.accepted}
+        raise AssertionError("Unexpected action")
+
+
+def test_synthetic_worker_accepted_and_preserves_spool(tmp_path):
+    tmp_path.chmod(0o700)
+    cfg = config(tmp_path)
+    client = FakeClient(cfg)
+    result = run_once(cfg, client)
+    assert result["code"] == "export_archive_verified"
+    assert (tmp_path / str(client.request.batch_id) / "export/synthetic.txt").is_file()
+    assert not (tmp_path / "pending.json").exists()
+    assert len(list(tmp_path.glob("ack-*.json"))) == 1
+
+
+def test_lost_ack_restart_reconciles_without_claim_or_export(tmp_path):
+    tmp_path.chmod(0o700)
+    cfg = config(tmp_path)
+    client = FakeClient(cfg, lost_ack=True)
+    with pytest.raises(ExportGateError, match="synthetic_lost_ack"):
+        run_once(cfg, client)
+    assert (tmp_path / "pending.json").exists()
+    assert run_once(cfg, client)["code"] == "export_receipt_reconciled"
+    assert client.claims == client.accepts == 1
+
+
+def test_missing_receipt_stops_without_replay(tmp_path):
+    tmp_path.chmod(0o700)
+    cfg = config(tmp_path)
+    client = FakeClient(cfg, lost_ack=True)
+    with pytest.raises(ExportGateError):
+        run_once(cfg, client)
+    client.accepted = None
+    with pytest.raises(ExportGateError, match="export_reconciliation_required"):
+        run_once(cfg, client)
+    assert client.claims == client.accepts == 1
+
+
+def test_changed_private_configuration_rejected_before_export(tmp_path):
+    tmp_path.chmod(0o700)
+    cfg = config(tmp_path)
+    client = FakeClient(cfg)
+    changed = cfg.model_copy(update={"days_back": 2})
+    with pytest.raises(ExportGateError, match="export_binding_mismatch"):
+        run_once(changed, client)
+    assert not list(tmp_path.glob("*/export"))
+
+
+def test_opaque_names_preserve_unicode_provenance(tmp_path):
+    (tmp_path / "synthetic-ñ.txt").write_bytes(b"synthetic")
+    payloads = collect_files(tmp_path, config(tmp_path))
+    assert payloads["objects/00000000"] == b"synthetic"
+    import json
+
+    assert json.loads(payloads["provenance.json"])["objects/00000000"] == "synthetic-ñ.txt"
+
+
+def test_collection_rejects_byte_and_file_quotas(tmp_path):
+    (tmp_path / "fixture").write_bytes(b"synthetic")
+    for change in ({"max_bytes": 2}, {"max_files": 1}):
+        with pytest.raises(ExportGateError, match="export_quota_exceeded"):
+            collect_files(tmp_path, config(tmp_path).model_copy(update=change))
+
+
+def test_collection_rejects_links(tmp_path):
+    target = tmp_path / "fixture"
+    target.write_bytes(b"synthetic")
+    try:
+        (tmp_path / "link").symlink_to(target)
+    except OSError:
+        pytest.skip("Windows symlink privilege unavailable; Linux CI enforces link test")
+    with pytest.raises(ExportGateError, match="export_link_rejected"):
+        collect_files(tmp_path, config(tmp_path))
+
+
+@pytest.mark.parametrize("alias", ["-oProxyCommand=bad", "name;bad", "host/path"])
+def test_no_shell_alias_injection(tmp_path, alias):
+    with pytest.raises(ValidationError):
+        WorkerConfig(**{**config(tmp_path).model_dump(), "ssh_alias": alias})
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"action": "init"},
+        {"action": "queue"},
+        {"action": "cancel"},
+        {"action": "claim", "worker_id": "other"},
+        {"action": "shell", "command": "anything"},
+        [],
+    ],
+)
+def test_wire_cannot_administer_or_expand_authority(data):
+    with pytest.raises(ExportGateError, match="export_protocol_invalid"):
+        dispatch(None, None, data)
+
+
+def test_manifest_digests_change_with_bytes(tmp_path):
+    client = FakeClient(config(tmp_path))
+    a = make_manifest(client.request, {"a": b"one"})
+    b = make_manifest(client.request, {"a": b"two"})
+    assert (
+        hashlib.sha256(a.model_dump_json().encode()).digest()
+        != hashlib.sha256(b.model_dump_json().encode()).digest()
+    )
+
+
+def test_packaged_adapter_exists_and_has_no_explicit_send_calls():
+    from importlib.resources import files
+
+    adapter = files("pao").joinpath("outlook_snapshot.ps1").read_text()
+    assert "DownloadState" in adapter
+    assert "local_snapshot_only" in adapter
+    assert ".SendAndReceive(" not in adapter
+    assert ".Start(" not in adapter
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows junction regression")
+def test_windows_junction_rejected(tmp_path):
+    import os
+    import subprocess
+
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "synthetic.txt").write_bytes(b"synthetic")
+    subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "New-Item -ItemType Junction -Path $env:PAO_TEST_LINK -Target $env:PAO_TEST_TARGET | Out-Null",
+        ],
+        env={
+            **os.environ,
+            "PAO_TEST_LINK": str(tmp_path / "junction"),
+            "PAO_TEST_TARGET": str(target),
+        },
+        check=True,
+        capture_output=True,
+    )
+    with pytest.raises(ExportGateError, match="export_link_rejected"):
+        collect_files(tmp_path, config(tmp_path))
