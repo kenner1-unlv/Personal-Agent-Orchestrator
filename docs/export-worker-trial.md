@@ -4,6 +4,15 @@ This is a one-job trial, not a scheduled mail/RAG rollout. Never enable the work
 proposal. The owner chooses the profile, destination and approved script in private configuration.
 The bot still has no tool access or cloud fallback. The original exporter is not modified.
 
+Owner correction: the first real-data trial reuses the existing completed exports **read-only**.
+Use `mode=existing_exports`, `export_source` set privately to that existing directory, and
+`max_messages=1`. The worker imports only the most recently completed message (within its byte
+quota), preserving its original/body/metadata/attachments and private path mapping. No Outlook
+launch, exporter invocation, new download directory or duplicate mailbox download is involved.
+Its control directory contains locks/receipt bookkeeping only. `existing_export_subset` provenance
+is not proof that the whole corpus or latest server mail was ingested. The shortcut may continue
+to refresh the same original folder; future delta ingestion is separate work.
+
 ## Review and installation gates
 
 Use a specific commit with current-head CI and completed Codex review, not this branch's moving
@@ -37,7 +46,9 @@ Windows worker settings JSON, stored outside the checkout (for example under Loc
   "max_files": 1000,
   "max_bytes": 33554432,
   "mode": "synthetic",
-  "allow_local_snapshot": false
+  "allow_local_snapshot": false,
+  "export_source": "C:/PRIVATE/existing-exports",
+  "max_messages": 1
 }
 ```
 
@@ -68,7 +79,8 @@ Orin receiver settings JSON has exactly these keys:
 ```
 
 Database provisioning is operator-only. Use the existing PostgreSQL service, not another queue or
-server. Migrate the optional `pao_export` namespace explicitly as its schema owner; create a
+server. For the trial use a separate database in that same service so older chat recovery code
+does not encounter a new namespace it cannot inspect. Migrate the optional `pao_export` namespace explicitly as its schema owner; create a
 separate restricted runtime role with CONNECT to the database, USAGE on `pao_export`, SELECT on
 `pao_export.migrations`, and SELECT/INSERT/UPDATE on `pao_export.jobs`. No DDL, role management,
 chat-table access or task-table access is needed by the wire process. Store its connection string
@@ -135,6 +147,9 @@ job needs operator cancellation/review of the old one. No private paths, excepti
 identities, filenames or contents belong in public issues, CI output or coding-agent context.
 
 ## Following supervised Outlook trial (separate gate)
+
+This optional refresh adapter is **not** needed for the owner's existing-folder trial. Do not
+run it merely because the existing export is missing a few recent emails.
 
 After synthetic SSH acceptance, the owner selects the exact store privately, switches mode to
 `outlook_snapshot`, sets `allow_local_snapshot=true`, and issues a new exact binding/policy for

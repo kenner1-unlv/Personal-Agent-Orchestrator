@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from pao.export_gate import ExportGateError, ExportPolicy, ExportRequest, verify_export
 from pao.export_wire import dispatch
-from pao.export_worker import WorkerConfig, collect_files, make_manifest, run_once
+from pao.export_worker import WorkerConfig, collect_files, existing_exports, make_manifest, run_once
 
 
 def config(root):
@@ -226,3 +226,95 @@ def test_windows_junction_rejected(tmp_path):
     )
     with pytest.raises(ExportGateError, match="export_link_rejected"):
         collect_files(tmp_path, config(tmp_path))
+
+
+def legacy_fixture(source, identity="a" * 64):
+    import json
+
+    directory = source / identity
+    directory.mkdir()
+    (directory / "message.msg").write_bytes(b"synthetic original")
+    (directory / "body.txt").write_bytes(b"synthetic body")
+    (directory / "attachment-001-fixture.txt").write_bytes(b"synthetic attachment")
+    record = {
+        "schemaVersion": 1,
+        "id": identity,
+        "attachments": [
+            {
+                "file": "attachment-001-fixture.txt",
+                "sha256": hashlib.sha256(b"synthetic attachment").hexdigest(),
+            }
+        ],
+    }
+    (directory / "complete.json").write_text(json.dumps(record))
+    return directory
+
+
+def test_existing_exports_trial_does_not_write_or_redownload(tmp_path):
+    import json
+
+    source, spool = tmp_path / "existing", tmp_path / "control"
+    source.mkdir(mode=0o700)
+    spool.mkdir(mode=0o700)
+    legacy_fixture(source)
+    before = {p.relative_to(source): p.read_bytes() for p in source.rglob("*") if p.is_file()}
+    cfg = config(spool).model_copy(
+        update={"mode": "existing_exports", "export_source": str(source)}
+    )
+    client = FakeClient(cfg)
+    assert run_once(cfg, client)["code"] == "export_archive_verified"
+    after = {p.relative_to(source): p.read_bytes() for p in source.rglob("*") if p.is_file()}
+    assert after == before
+    assert not list(spool.glob("*/export"))
+    provenance = json.loads(existing_exports(cfg)["provenance.json"])
+    assert provenance["coverage"] == "existing_export_subset"
+    assert provenance["selected_messages"] == 1
+
+
+def test_existing_exports_only_bounded_complete_messages(tmp_path):
+    import json
+    import os
+
+    source, spool = tmp_path / "existing", tmp_path / "control"
+    source.mkdir(mode=0o700)
+    spool.mkdir(mode=0o700)
+    first = legacy_fixture(source, "a" * 64)
+    latest = legacy_fixture(source, "b" * 64)
+    (source / ("c" * 64)).mkdir()  # incomplete message not imported
+    os.utime(first / "complete.json", (10, 10))
+    os.utime(latest / "complete.json", (20, 20))
+    cfg = config(spool).model_copy(
+        update={"mode": "existing_exports", "export_source": str(source)}
+    )
+    mapping = json.loads(existing_exports(cfg)["provenance.json"])["files"]
+    assert all(value.startswith("b" * 64) for value in mapping.values())
+    with pytest.raises(ExportGateError, match="export_quota_exceeded"):
+        existing_exports(cfg.model_copy(update={"max_bytes": 1}))
+
+
+def test_existing_corrupt_attachment_and_path_escape_rejected(tmp_path):
+    import json
+
+    source, spool = tmp_path / "existing", tmp_path / "control"
+    source.mkdir(mode=0o700)
+    spool.mkdir(mode=0o700)
+    directory = legacy_fixture(source)
+    cfg = config(spool).model_copy(
+        update={"mode": "existing_exports", "export_source": str(source)}
+    )
+    (directory / "attachment-001-fixture.txt").write_bytes(b"corrupted")
+    with pytest.raises(ExportGateError, match="export_hash_mismatch"):
+        existing_exports(cfg)
+    marker = directory / "complete.json"
+    record = json.loads(marker.read_text())
+    record["attachments"][0]["file"] = "../outside"
+    marker.write_text(json.dumps(record))
+    with pytest.raises(ExportGateError, match="export_metadata_invalid"):
+        existing_exports(cfg)
+
+
+def test_existing_source_cannot_be_control_spool(tmp_path):
+    tmp_path.chmod(0o700)
+    cfg = config(tmp_path).model_copy(update={"export_source": str(tmp_path)})
+    with pytest.raises(ExportGateError, match="export_source_spool_overlap"):
+        existing_exports(cfg)

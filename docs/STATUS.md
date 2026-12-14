@@ -2,6 +2,14 @@
 
 ## Next capability: existing Outlook/Filebot export — 2026-12-14
 
+Owner explicitly selected reuse of the already-populated export directory. Added a read-only
+`existing_exports` adapter: bounded recently completed message subset, marker/attachment checks,
+opaque transfer names and private provenance, with no Outlook launch/exporter invocation and
+no new download folder. Synthetic tests verify source bytes unchanged, quotas/path escapes/hash
+failure and no export spool creation. The first real-data trial is one completed message, not
+the whole corpus, automatic synchronization or RAG completion. Shortcut discovery inspected only
+safe metadata, never mailbox arguments or exported contents in coding-agent context.
+
 Extended the candidate with PostgreSQL one-job leases/cancellation, durable idempotent archive
 receipts, fixed-command outbound SSH protocol, supervised Windows worker and a pinned legacy
 exporter adapter. The adapter compares local Inbox inventories/download states before/after

@@ -37,8 +37,10 @@ class WorkerConfig(ExportContract):
     days_back: int = Field(ge=1, le=30)
     max_files: int = Field(ge=1, le=10000)
     max_bytes: int = Field(ge=1, le=32 * 1024 * 1024)
-    mode: str = Field(pattern=r"^(synthetic|outlook_snapshot)$")
+    mode: str = Field(pattern=r"^(synthetic|outlook_snapshot|existing_exports)$")
     allow_local_snapshot: bool = False
+    export_source: str = ""
+    max_messages: int = Field(default=1, ge=1, le=100)
 
     def binding(self):
         return ExportBinding(
@@ -83,6 +85,89 @@ class SSHClient:
         if result.returncode or len(result.stdout) > 16384:
             raise ExportGateError("export_transport_failed")
         return json.loads(result.stdout)
+
+
+def existing_exports(config):
+    """Read selected complete legacy messages without writing to the existing export tree.
+
+    This first supervised import selects the most recently completed messages, not all mail.
+    It never launches Outlook or reruns the exporter; no cursor/freshness claim is made.
+    """
+    source = private_root(Path(config.export_source))
+    spool = Path(config.spool_root).resolve()
+    if source == spool or source in spool.parents or spool in source.parents:
+        raise ExportGateError("export_source_spool_overlap")
+    candidates = []
+    for directory in source.iterdir():
+        if not re.fullmatch(r"[a-f0-9]{64}", directory.name):
+            continue
+        info = directory.lstat()
+        if directory.is_symlink() or getattr(info, "st_file_attributes", 0) & 0x400:
+            raise ExportGateError("export_link_rejected")
+        marker = directory / "complete.json"
+        if marker.is_file() and not marker.is_symlink():
+            candidates.append((marker.stat().st_mtime_ns, directory.name, directory))
+        if len(candidates) > 50000:
+            raise ExportGateError("export_scope_too_large")
+    chosen = sorted(candidates, reverse=True)[: config.max_messages]
+    if not chosen:
+        raise ExportGateError("export_no_completed_messages")
+    payloads, mapping = {}, {}
+    total = 0
+    for _, _, directory in chosen:
+        marker = directory / "complete.json"
+        with marker.open("rb") as handle:
+            marker_bytes = handle.read(65537)
+        if len(marker_bytes) > 65536:
+            raise ExportGateError("export_metadata_too_large")
+        record = json.loads(marker_bytes.decode("utf-8-sig"))
+        if record.get("schemaVersion") != 1 or record.get("id") != directory.name:
+            raise ExportGateError("export_metadata_invalid")
+        attachments = record.get("attachments")
+        if not isinstance(attachments, list) or len(attachments) > config.max_files:
+            raise ExportGateError("export_metadata_invalid")
+        names = {"message.msg": None, "body.txt": None, "complete.json": None}
+        for item in attachments:
+            name, digest = item["file"], item["sha256"]
+            if (
+                not isinstance(name, str)
+                or name in names
+                or any(c in name for c in "/\\:")
+                or not name.startswith("attachment-")
+                or not re.fullmatch(r"[a-f0-9]{64}", digest)
+            ):
+                raise ExportGateError("export_metadata_invalid")
+            names[name] = digest
+        for name, expected_digest in names.items():
+            path = directory / name
+            info = path.lstat()
+            if (
+                path.is_symlink()
+                or getattr(info, "st_file_attributes", 0) & 0x400
+                or info.st_nlink != 1
+            ):
+                raise ExportGateError("export_link_rejected")
+            total += info.st_size
+            if total > config.max_bytes or len(payloads) + 2 > config.max_files:
+                raise ExportGateError("export_quota_exceeded")
+            with path.open("rb") as handle:
+                content = handle.read(config.max_bytes + 1)
+            if len(content) != info.st_size or path.stat().st_mtime_ns != info.st_mtime_ns:
+                raise ExportGateError("export_changed_during_read")
+            if name == "complete.json" and content != marker_bytes:
+                raise ExportGateError("export_changed_during_read")
+            if expected_digest and hashlib.sha256(content).hexdigest() != expected_digest:
+                raise ExportGateError("export_hash_mismatch")
+            opaque = f"objects/{len(payloads):08d}"
+            payloads[opaque] = content
+            mapping[opaque] = directory.name + "/" + name
+    payloads["provenance.json"] = json.dumps(
+        {"coverage": "existing_export_subset", "selected_messages": len(chosen), "files": mapping},
+        sort_keys=True,
+    ).encode()
+    if sum(map(len, payloads.values())) > config.max_bytes:
+        raise ExportGateError("export_quota_exceeded")
+    return payloads
 
 
 def collect_files(root, config):
@@ -192,13 +277,16 @@ def run_once(config, client):
         request = ExportRequest.model_validate_json(json.dumps(response["request"]))
         if request.binding != config.binding():
             raise ExportGateError("export_binding_mismatch")
-        job = root / str(request.batch_id)
-        job.mkdir(mode=0o700)  # never replay a partially executed job into an existing spool
-        exported = job / "export"
-        exported.mkdir(mode=0o700)
+        if config.mode == "existing_exports":
+            payloads = existing_exports(config)
+        else:
+            job = root / str(request.batch_id)
+            job.mkdir(mode=0o700)  # never replay a partially executed job into an existing spool
+            exported = job / "export"
+            exported.mkdir(mode=0o700)
         if config.mode == "synthetic":
             (exported / "synthetic.txt").write_bytes(b"synthetic worker trial; no mailbox access")
-        else:
+        elif config.mode == "outlook_snapshot":
             if os.name != "nt" or not config.allow_local_snapshot:
                 raise ExportGateError("export_snapshot_not_authorized")
             original = Path(config.exporter_path)
@@ -231,7 +319,8 @@ def run_once(config, client):
                 1800,
                 config,
             )
-        payloads = collect_files(exported, config)
+        if config.mode != "existing_exports":
+            payloads = collect_files(exported, config)
         manifest = make_manifest(request, payloads)
         digest = hashlib.sha256(manifest.model_dump_json().encode()).hexdigest()
         # Persist uncertainty BEFORE transfer; a restart looks up receipt, never re-exports.
