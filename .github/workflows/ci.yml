@@ -21,6 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --target test -t pao-recovery-test .
+      - name: Verify non-root reviewed application imports
+        run: >-
+          docker run --rm --user 10001:10001 --read-only
+          --cap-drop ALL --security-opt no-new-privileges:true
+          --entrypoint /opt/pao-venv/bin/python pao-recovery-test
+          -c 'import pao.chat_runner, pao.deploy_admin, pao.recovery_cli; print("nonroot-import-verified")'
       - run: >-
           docker run --rm --network host
           --env PAO_TEST_DATABASE_URL=postgresql://pao_test:synthetic-ci-only@127.0.0.1:5432/pao_test
