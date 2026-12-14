@@ -8,6 +8,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from pathlib import Path
 from uuid import uuid4
 
 import psycopg
@@ -451,3 +452,51 @@ def test_backup_waits_for_migration_before_establishing_snapshot(database, recov
         blocker.commit()
         folder = future.result(timeout=20)
     assert recovery.read_backup(folder)[0].schema_version == 1
+
+
+def test_backup_subprocess_preserves_explicit_tls_policy_and_does_not_export_password(
+    tmp_path, monkeypatch
+):
+    recovery = Recovery(tmp_path / "private")
+    monkeypatch.setenv("PGSSLMODE", "disable")
+    monkeypatch.setenv("PGPASSWORD", "synthetic-inherited-password")
+    dsn = (
+        "host=db.example.invalid port=5432 dbname=synthetic user=synthetic "
+        "password=synthetic-file-password sslmode=verify-full sslrootcert=/synthetic/root.crt "
+        "sslcert=/synthetic/client.crt sslkey=/synthetic/client.key channel_binding=require "
+        "ssl_min_protocol_version=TLSv1.3"
+    )
+    with recovery.credentials(dsn) as env:
+        assert env["PGSSLMODE"] == "verify-full"
+        assert env["PGSSLROOTCERT"] == "/synthetic/root.crt"
+        assert env["PGSSLCERT"] == "/synthetic/client.crt"
+        assert env["PGSSLKEY"] == "/synthetic/client.key"
+        assert env["PGCHANNELBINDING"] == "require"
+        assert env["PGSSLMINPROTOCOLVERSION"] == "TLSv1.3"
+        assert "PGPASSWORD" not in env
+        password_file = Path(env["PGPASSFILE"])
+        assert "synthetic-file-password" in password_file.read_text()
+    assert not password_file.exists()
+
+
+@pytest.mark.parametrize(
+    "extra", ["service=uncontrolled", "options=-cstatement_timeout=0", "sslpassword=synthetic-only"]
+)
+def test_backup_subprocess_rejects_unmapped_connection_options(tmp_path, extra):
+    recovery = Recovery(tmp_path / "private")
+    with (
+        pytest.raises(RecoveryError, match="unsupported_connection_options"),
+        recovery.credentials("host=127.0.0.1 port=5432 dbname=synthetic user=synthetic " + extra),
+    ):
+        pass
+
+
+def test_backup_subprocess_retains_security_environment_when_file_does_not_override(
+    tmp_path, monkeypatch
+):
+    recovery = Recovery(tmp_path / "private")
+    monkeypatch.setenv("PGSSLMODE", "verify-full")
+    monkeypatch.setenv("PGSSLROOTCERT", "/synthetic/root.crt")
+    with recovery.credentials("host=127.0.0.1 port=5432 dbname=synthetic user=synthetic") as env:
+        assert env["PGSSLMODE"] == "verify-full"
+        assert env["PGSSLROOTCERT"] == "/synthetic/root.crt"

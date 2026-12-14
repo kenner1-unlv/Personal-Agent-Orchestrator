@@ -30,6 +30,25 @@ ALLOWED = {
     "pao_chat.settings",
     "pao_chat.inbox",
 }
+CONNECTION_ENV = {
+    "hostaddr": "PGHOSTADDR",
+    "sslmode": "PGSSLMODE",
+    "sslrootcert": "PGSSLROOTCERT",
+    "sslcert": "PGSSLCERT",
+    "sslkey": "PGSSLKEY",
+    "sslcrl": "PGSSLCRL",
+    "sslcrldir": "PGSSLCRLDIR",
+    "ssl_min_protocol_version": "PGSSLMINPROTOCOLVERSION",
+    "ssl_max_protocol_version": "PGSSLMAXPROTOCOLVERSION",
+    "sslnegotiation": "PGSSLNEGOTIATION",
+    "sslcertmode": "PGSSLCERTMODE",
+    "channel_binding": "PGCHANNELBINDING",
+    "target_session_attrs": "PGTARGETSESSIONATTRS",
+    "gssencmode": "PGGSSENCMODE",
+    "krbsrvname": "PGKRBSRVNAME",
+    "gsslib": "PGGSSLIB",
+    "require_auth": "PGREQUIREAUTH",
+}
 
 
 class RecoveryError(ValueError):
@@ -172,6 +191,13 @@ class Recovery:
     def credentials(self, dsn: str):
         """Pass a temporary mode-600 pgpass FILE, never a password in argv or diagnostics."""
         values = conninfo_to_dict(dsn)
+        supported = {"host", "port", "dbname", "user", "password", *CONNECTION_ENV}
+        if (
+            set(values) - supported
+            or any(key not in values for key in ("host", "port", "dbname", "user"))
+            or "PGSSLPASSWORD" in os.environ
+        ):
+            raise RecoveryError("unsupported_connection_options")
         allowed = {
             key: values.get(key, default)
             for key, default in (
@@ -197,7 +223,16 @@ class Recovery:
                     + escape(password)
                     + "\n"
                 )
-            env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+            # Preserve security policy from libpq's environment, then give explicit connection
+            # file settings precedence. Unsupported file options fail rather than disappear.
+            env = {
+                k: v
+                for k, v in os.environ.items()
+                if not k.startswith("PG") or k in CONNECTION_ENV.values()
+            }
+            env.update(
+                {variable: values[key] for key, variable in CONNECTION_ENV.items() if key in values}
+            )
             env.update(
                 PGHOST=allowed["host"],
                 PGPORT=allowed["port"],

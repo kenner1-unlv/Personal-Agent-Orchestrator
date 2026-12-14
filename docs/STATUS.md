@@ -17,6 +17,11 @@ See [recovery deployment procedure and limitations](recovery-deployment.md). T00
 pending reviewed deployment and Orin-specific verification. No tool execution or cloud fallback
 has been enabled; no token, actual owner identifiers or message bodies were copied to source/output.
 
+Candidate 6850fe1 also passed all 94 tests on the actual ARM64 Orin in isolated containers with
+no token/runtime settings mounted. Codex identified a TLS-option propagation issue; the fix
+preserves explicit libpq TLS/certificate/environment policy for subprocesses and rejects unknown
+connection options rather than dropping them. Fresh tests/review are required for that new head.
+
 ## PR #28 review fixes — 2026-12-14
 
 Reproduced both Codex findings with failing PostgreSQL regressions: stale inference completion
