@@ -54,9 +54,11 @@
   - [x] Pure exact-binding export policy and byte-manifest integrity gate; 39 synthetic tests.
   - [x] Synthetic one-job lease/receipt/archive and outbound SSH worker implementation;
         PostgreSQL crash/backup/restore tests and Windows adapter parsing verified locally.
-  - [ ] Current-head CI/Codex review, restricted enrollment and reviewed installation.
-  - [ ] Supervised live worker and local-snapshot acceptance; automatic server synchronization,
-        incremental ingestion and retrieval are not claimed. See [trial gates](../../docs/export-worker-trial.md).
+  - [x] Runtime commit c9a59c7 passed CI/Codex review, restricted enrollment and separate installation.
+  - [x] Supervised live SSH worker, lost-ack/process-restart reconciliation and one existing-export
+        read-only import. See [live evidence](../../docs/windows-worker-live-validation.md).
+  - [ ] Automatic server synchronization, incremental/full-corpus ingestion, retrieval and scheduling;
+        these are not implied by the supervised trial. See [trial gates](../../docs/export-worker-trial.md).
 - [ ] T019 Phase 2 worker enrollment/heartbeat/cancellation, transfers and interactive locks; depends T018.
 - [ ] T020 Phase 3 mock email/attachment archive and original retrieval; depends T013/T018.
 - [ ] T021 Demonstrate every section-28 scenario step including distinct incomplete/failure states;

@@ -1,5 +1,17 @@
 # Implementation status — 2026-12-09
 
+## Supervised Windows existing-export trial verified — 2026-12-14
+
+Reviewed application commit `c9a59c7e279c9158c6a289e8f0a4122433b9df64` passed current-head CI
+and Codex review before separate installation. Dedicated restricted SSH, least-privilege export
+database, two live synthetic transfers (including injected lost-ack/process-restart reconciliation)
+and one read-only existing-message import passed. Selected source bytes and completed-message
+count were unchanged; archived hashes were independently reverified. No Outlook launch, re-export
+or new download folder occurred. Trial policy is disabled; chat remains on its prior image.
+See [precise live evidence and limitations](windows-worker-live-validation.md). Full T026, full
+corpus ingestion/RAG, automatic synchronization and unattended execution remain incomplete.
+The following candidate checkpoints are historical; they do not override this measured outcome.
+
 ## Next capability: existing Outlook/Filebot export — 2026-12-14
 
 Owner explicitly selected reuse of the already-populated export directory. Added a read-only
