@@ -339,7 +339,6 @@ def test_wire_loads_revoked_policy_after_delayed_stdin(monkeypatch, tmp_path, ca
         def claim(self, policy):
             if not policy.enabled:
                 raise ExportGateError("export_not_authorized")
-            return None
 
     def load(path):
         events.append("policy")
