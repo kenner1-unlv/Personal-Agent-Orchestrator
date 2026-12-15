@@ -1,5 +1,28 @@
 # Implementation status — 2026-12-09
 
+## Corpus/local-retrieval candidate — 2026-12-14
+
+PR #35 merged at fc2a91d after current-head CI/Codex review. Owner authorized corpus ingestion
+from existing completed exports and clarified intact-file transport: normal files first, oversized
+files last, with text passage segmentation allowed later for embedding/indexing only.
+[T027 spec](../specs/004-corpus-ingestion/spec.md) records the bounded pinned-inventory protocol,
+owner-only retry/receipt recovery and complete archive verification before lexical indexing.
+The candidate has synthetic source-cited PostgreSQL search and explicit truncation/extraction
+statuses. New executable code is not yet reviewed/deployed and corpus/RAG acceptance is not claimed.
+Parallel inference-context work is isolated in another worktree/issue/PR; no provider deployment
+change is authorized by this corpus slice.
+Combined synthetic Python3.11/PostgreSQL17 tools validation:219 passed, one Windows-only skip,
+including knowledge/citation restore. Local Windows without database:148 passed,72 skips;
+Ruff/format passed. Static review found and corrected marker-snapshot races, nonregular file
+handling and cancelled/expired-attempt recovery, with regressions. Hosted review/deployment pending.
+
+PR #38 review corrections: cancelled pending attempts are retired only after authenticated server
+confirmation, preserving evidence before a replacement claim. Knowledge retrieval now requires
+explicit inventory completion; unindexed, incomplete and ready/no-match are distinct. The optional
+knowledge schema includes readiness markers and recovery coverage. Combined synthetic PostgreSQL17
+suite after these fixes:230 passed, one Windows-only skip. Fresh exact-head CI/Codex review is
+required; no new executable deployment or full corpus ingestion has occurred.
+
 ## Independent Bolt context expansion candidate — 2026-12-14
 
 Issue #36 and [measured report](bolt-context-expansion.md) are independent of Outlook/corpus work.
@@ -26,6 +49,11 @@ cleanup independent of headroom admission, verifies the original resident capaci
 stopped/restoration-failed report even if cleanup or final sampling fails. Six synthetic regressions
 pass; Docker's test stage now includes the benchmark script. Runtime stage, live deployment and
 recorded benchmark measurements were not changed or rerun.
+
+After incorporating reviewed/merged PR38 main baseline without rewriting commits, the combined
+Python3.11/PostgreSQL17 suite passed268 tests with one Windows-only skip; Windows without the
+explicit database passed185 tests with84 skips. Both corpus and context status/spec records were
+preserved. Fresh final-head CI/Codex review is required; context deployment remains unauthorized.
 
 
 

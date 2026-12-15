@@ -20,6 +20,7 @@ from pydantic import Field, SecretStr
 from pao.chat_config import in_source_tree
 from pao.chat_store import CHECKSUM as CHAT_CHECKSUM
 from pao.export_store import verify_export_schema
+from pao.knowledge import verify_knowledge_schema
 from pao.models import Contract
 from pao.schema import SCHEMA_LOCK, connect, inspect_schema, validate_task_data, verify_chat_shape
 
@@ -32,6 +33,9 @@ ALLOWED = {
     "pao_chat.inbox",
     "pao_export.migrations",
     "pao_export.jobs",
+    "pao_knowledge.migrations",
+    "pao_knowledge.documents",
+    "pao_knowledge.inventories",
 }
 CONNECTION_ENV = {
     "hostaddr": "PGHOSTADDR",
@@ -107,6 +111,15 @@ def fingerprints(c):
     if inspect_schema(c).status != "compatible":
         raise RecoveryError("schema_incompatible")
     validate_task_data(c)
+    knowledge_tables = {name for name in found if name.startswith("pao_knowledge.")}
+    if knowledge_tables:
+        if knowledge_tables != {
+            "pao_knowledge.migrations",
+            "pao_knowledge.documents",
+            "pao_knowledge.inventories",
+        }:
+            raise RecoveryError("knowledge_schema_incompatible")
+        verify_knowledge_schema(c)
     export_tables = {name for name in found if name.startswith("pao_export.")}
     if export_tables:
         if export_tables != {"pao_export.migrations", "pao_export.jobs"}:
