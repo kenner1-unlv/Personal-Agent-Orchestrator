@@ -26,6 +26,12 @@ SQL = """
 CREATE SCHEMA pao_knowledge;
 REVOKE ALL ON SCHEMA pao_knowledge FROM PUBLIC;
 CREATE TABLE pao_knowledge.migrations(version integer PRIMARY KEY, checksum text NOT NULL);
+CREATE TABLE pao_knowledge.inventories(
+ inventory_sha256 text PRIMARY KEY,
+ ready boolean NOT NULL DEFAULT false,
+ expected_count integer,
+ expected_ids_sha256 text
+);
 CREATE TABLE pao_knowledge.documents(
  inventory_sha256 text NOT NULL,
  message_id text NOT NULL,
@@ -41,6 +47,8 @@ CREATE TABLE pao_knowledge.documents(
 );
 CREATE INDEX documents_search_idx ON pao_knowledge.documents USING gin(search);
 """
+# This version-one schema is still an unmerged, undeployed candidate. Its checksum
+# changes with this readiness gate; an older candidate database is refused, not adopted.
 CHECKSUM = hashlib.sha256(SQL.encode()).hexdigest()
 
 
@@ -92,6 +100,21 @@ def _json(value):
         raise KnowledgeError("knowledge_input_invalid") from None
 
 
+def _inventory_state(readiness):
+    if readiness is None:
+        return "unindexed"
+    ready, count, ids_digest = readiness
+    if (
+        not ready
+        or type(count) is not int
+        or count < 0
+        or not isinstance(ids_digest, str)
+        or not DIGEST.fullmatch(ids_digest)
+    ):
+        return "incomplete"
+    return "ready"
+
+
 def _sources(value):
     if not isinstance(value, (list, tuple)) or not 3 <= len(value) <= 1024:
         raise KnowledgeError("knowledge_sources_incomplete")
@@ -129,6 +152,23 @@ def verify_knowledge_schema(c):
         "WHERE conrelid=to_regclass('pao_knowledge.migrations')"
     ).fetchall()
     if migration_constraints != [("p", "PRIMARY KEY (version)", True)]:
+        raise KnowledgeError("knowledge_schema_incompatible")
+    inventory_columns = c.execute(
+        "SELECT column_name,data_type,is_nullable,column_default FROM information_schema.columns "
+        "WHERE table_schema='pao_knowledge' AND table_name='inventories' ORDER BY ordinal_position"
+    ).fetchall()
+    if inventory_columns != [
+        ("inventory_sha256", "text", "NO", None),
+        ("ready", "boolean", "NO", "false"),
+        ("expected_count", "integer", "YES", None),
+        ("expected_ids_sha256", "text", "YES", None),
+    ]:
+        raise KnowledgeError("knowledge_schema_incompatible")
+    inventory_constraints = c.execute(
+        "SELECT contype,pg_get_constraintdef(oid),convalidated FROM pg_constraint "
+        "WHERE conrelid=to_regclass('pao_knowledge.inventories')"
+    ).fetchall()
+    if inventory_constraints != [("p", "PRIMARY KEY (inventory_sha256)", True)]:
         raise KnowledgeError("knowledge_schema_incompatible")
     columns = c.execute(
         "SELECT column_name,data_type,is_nullable,column_default FROM information_schema.columns "
@@ -178,6 +218,65 @@ class KnowledgeStore:
             c.execute("SELECT pg_advisory_xact_lock_shared(%s)", (SCHEMA_LOCK,))
             verify_knowledge_schema(c)
             yield c
+
+    def _lock_inventory(self, c, inventory_sha256):
+        c.execute(
+            "INSERT INTO pao_knowledge.inventories(inventory_sha256) VALUES(%s) "
+            "ON CONFLICT(inventory_sha256) DO NOTHING",
+            (inventory_sha256,),
+        )
+        c.execute(
+            "SELECT ready FROM pao_knowledge.inventories WHERE inventory_sha256=%s FOR UPDATE",
+            (inventory_sha256,),
+        ).fetchone()
+
+    def _readiness(self, c, inventory_sha256):
+        # Hold this lock through retrieval/counting. Concurrent index_message cannot
+        # invalidate readiness and insert a partial new row between gate and query.
+        return c.execute(
+            "SELECT ready,expected_count,expected_ids_sha256 FROM pao_knowledge.inventories "
+            "WHERE inventory_sha256=%s FOR SHARE",
+            (inventory_sha256,),
+        ).fetchone()
+
+    def complete_inventory(self, inventory_sha256: str, expected_message_ids: list | tuple | set):
+        """Owner ingestion finalizer, after archive verification and every index write.
+
+        A ready marker certifies the exact expected opaque ID set, never mere row count.
+        Empty inventories can be explicitly finalized; unknown or partial ones cannot search.
+        """
+        inventory_sha256 = _digest(inventory_sha256)
+        if (
+            not isinstance(expected_message_ids, (list, tuple, set, frozenset))
+            or len(expected_message_ids) > 100_000
+        ):
+            raise KnowledgeError("knowledge_inventory_expected_invalid")
+        expected = sorted(_digest(value) for value in expected_message_ids)
+        if len(expected) != len(set(expected)):
+            raise KnowledgeError("knowledge_inventory_expected_invalid")
+        expected_digest = hashlib.sha256(_json(expected).encode()).hexdigest()
+        with self.connection() as c:
+            self._lock_inventory(c, inventory_sha256)
+            actual = [
+                row[0]
+                for row in c.execute(
+                    "SELECT message_id FROM pao_knowledge.documents WHERE inventory_sha256=%s "
+                    "ORDER BY message_id",
+                    (inventory_sha256,),
+                ).fetchall()
+            ]
+            if actual != expected:
+                raise KnowledgeError("knowledge_inventory_mismatch")
+            c.execute(
+                "UPDATE pao_knowledge.inventories SET ready=true,expected_count=%s,"
+                "expected_ids_sha256=%s WHERE inventory_sha256=%s",
+                (len(expected), expected_digest, inventory_sha256),
+            )
+        return {
+            "state": "ready",
+            "indexed_messages": len(expected),
+            "expected_messages": len(expected),
+        }
 
     def initialize(self):
         """Explicit operator migration; never called implicitly by ingestion/search."""
@@ -243,6 +342,7 @@ class KnowledgeStore:
             ).encode()
         ).hexdigest()
         with self.connection() as c:
+            self._lock_inventory(c, inventory_sha256)
             row = c.execute(
                 "INSERT INTO pao_knowledge.documents "
                 "(inventory_sha256,message_id,revision_sha256,metadata,body,body_truncated,sources,fingerprint,search) "
@@ -272,6 +372,12 @@ class KnowledgeStore:
                 ).fetchone()
             if row[0] != fingerprint:
                 raise KnowledgeError("knowledge_revision_conflict")
+            if inserted:
+                c.execute(
+                    "UPDATE pao_knowledge.inventories SET ready=false,expected_count=NULL,"
+                    "expected_ids_sha256=NULL WHERE inventory_sha256=%s",
+                    (inventory_sha256,),
+                )
         return {
             "code": "indexed" if inserted else "already_indexed",
             "body_truncated": truncated,
@@ -285,6 +391,12 @@ class KnowledgeStore:
         if type(limit) is not int or not 1 <= limit <= 10:
             raise KnowledgeError("knowledge_limit_invalid")
         with self.connection() as c:
+            readiness = self._readiness(c, inventory_sha256)
+            state = _inventory_state(readiness)
+            if state == "unindexed":
+                raise KnowledgeError("knowledge_inventory_unindexed")
+            if state != "ready":
+                raise KnowledgeError("knowledge_inventory_incomplete")
             rows = c.execute(
                 "WITH q AS (SELECT websearch_to_tsquery('simple'::regconfig,%s) AS query), "
                 "ranked AS (SELECT d.*,ts_rank_cd(d.search,q.query) AS rank FROM pao_knowledge.documents d,q "
@@ -314,13 +426,16 @@ class KnowledgeStore:
     def stats(self, inventory_sha256: str):
         inventory_sha256 = _digest(inventory_sha256)
         with self.connection() as c:
+            readiness = self._readiness(c, inventory_sha256)
             count, truncated = c.execute(
                 "SELECT count(*),count(*) FILTER(WHERE body_truncated) "
                 "FROM pao_knowledge.documents WHERE inventory_sha256=%s",
                 (inventory_sha256,),
             ).fetchone()
         return {
+            "state": _inventory_state(readiness),
             "indexed_messages": count,
+            "expected_messages": readiness[1] if readiness else None,
             "truncated_bodies": truncated,
             "attachment_extraction": "not_attempted",
             "retrieval": "lexical_only",

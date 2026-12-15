@@ -57,8 +57,9 @@ def add(
     subject="Synthetic invoice",
     body="Invoice fixture for synthetic project",
     source=None,
+    ready=True,
 ):
-    return store.index_message(
+    result = store.index_message(
         digest(inventory),
         digest(key),
         digest(revision or key),
@@ -66,6 +67,12 @@ def add(
         body,
         source or sources(),
     )
+    tracked = getattr(store, "test_inventory_ids", {})
+    tracked.setdefault(inventory, set()).add(digest(key))
+    store.test_inventory_ids = tracked
+    if ready:
+        store.complete_inventory(digest(inventory), tracked[inventory])
+    return result
 
 
 @pytest.mark.integration
@@ -169,7 +176,10 @@ def test_query_is_parameterized_and_context_is_bounded_untrusted_data(store):
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("drift", ["column", "constraint", "index", "checksum"])
+@pytest.mark.parametrize(
+    "drift",
+    ["column", "constraint", "index", "checksum", "inventory_column", "inventory_constraint"],
+)
 def test_schema_drift_refused(store, drift):
     with psycopg.connect(store.dsn) as c:
         if drift == "column":
@@ -178,6 +188,10 @@ def test_schema_drift_refused(store, drift):
             c.execute("ALTER TABLE pao_knowledge.documents DROP CONSTRAINT documents_pkey")
         elif drift == "index":
             c.execute("DROP INDEX pao_knowledge.documents_search_idx")
+        elif drift == "inventory_column":
+            c.execute("ALTER TABLE pao_knowledge.inventories ADD COLUMN extra text")
+        elif drift == "inventory_constraint":
+            c.execute("ALTER TABLE pao_knowledge.inventories DROP CONSTRAINT inventories_pkey")
         else:
             c.execute("UPDATE pao_knowledge.migrations SET checksum='changed'")
     with pytest.raises(KnowledgeError, match="knowledge_schema_incompatible"):
@@ -208,6 +222,106 @@ def test_rollback_preserves_existing_index_on_database_failure(store, monkeypatc
     with pytest.raises(psycopg.Error):
         add(store, "second")
     assert store.stats(digest("snapshot"))["indexed_messages"] == 1
+    assert store.stats(digest("snapshot"))["state"] == "ready"
+
+
+@pytest.mark.integration
+def test_unknown_partial_and_completed_empty_have_distinct_outcomes(store):
+    assert store.stats(digest("unknown"))["state"] == "unindexed"
+    with pytest.raises(KnowledgeError, match="knowledge_inventory_unindexed"):
+        store.search("fixture", digest("unknown"))
+    store.complete_inventory(digest("empty"), [])
+    assert store.stats(digest("empty")) == {
+        "state": "ready",
+        "indexed_messages": 0,
+        "expected_messages": 0,
+        "truncated_bodies": 0,
+        "attachment_extraction": "not_attempted",
+        "retrieval": "lexical_only",
+    }
+    assert store.search("fixture", digest("empty")) == []
+    add(store, "first", ready=False)
+    assert store.stats(digest("snapshot"))["state"] == "incomplete"
+    for method in (store.search, store.prepare_context):
+        with pytest.raises(KnowledgeError, match="knowledge_inventory_incomplete"):
+            method("synthetic", digest("snapshot"))
+
+
+@pytest.mark.integration
+def test_complete_inventory_requires_exact_expected_ids_and_resumes(store):
+    add(store, "first", ready=False)
+    for expected in ([], [digest("second")], [digest("first"), digest("second")]):
+        with pytest.raises(KnowledgeError, match="knowledge_inventory_mismatch"):
+            store.complete_inventory(digest("snapshot"), expected)
+    assert store.stats(digest("snapshot"))["state"] == "incomplete"
+    add(store, "second", ready=False)
+    expected = [digest("first"), digest("second")]
+    assert store.complete_inventory(digest("snapshot"), expected)["state"] == "ready"
+    assert KnowledgeStore(store.dsn).stats(digest("snapshot"))["expected_messages"] == 2
+    assert len(store.search("synthetic", digest("snapshot"))) == 2
+
+
+@pytest.mark.integration
+def test_duplicate_does_not_invalidate_ready_but_new_insert_does(store):
+    original = sources()
+    add(store, "first", source=original)
+    before = store.stats(digest("snapshot"))
+    assert before["state"] == "ready"
+    assert add(store, "first", source=original, ready=False)["code"] == "already_indexed"
+    assert store.stats(digest("snapshot")) == before
+    add(store, "second", ready=False)
+    partial = store.stats(digest("snapshot"))
+    assert partial["state"] == "incomplete"
+    assert partial["expected_messages"] is None
+    with pytest.raises(KnowledgeError, match="knowledge_inventory_incomplete"):
+        store.search("synthetic", digest("snapshot"))
+    store.complete_inventory(digest("snapshot"), [digest("first"), digest("second")])
+    assert store.stats(digest("snapshot"))["state"] == "ready"
+
+
+@pytest.mark.integration
+def test_conflicting_retry_does_not_invalidate_ready(store):
+    original = sources()
+    add(store, "first", source=original)
+    with pytest.raises(KnowledgeError, match="knowledge_revision_conflict"):
+        add(store, "first", source=original, body="Changed", ready=False)
+    assert store.stats(digest("snapshot"))["state"] == "ready"
+
+
+@pytest.mark.integration
+def test_search_readiness_lock_blocks_partial_insert_until_query_finishes(store, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    from threading import Event
+
+    add(store, "first")
+    locked, release = Event(), Event()
+    real = store._readiness
+
+    def hold_readiness(c, inventory):
+        result = real(c, inventory)
+        locked.set()
+        assert release.wait(timeout=3)
+        return result
+
+    monkeypatch.setattr(store, "_readiness", hold_readiness)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        search = pool.submit(store.search, "synthetic", digest("snapshot"))
+        assert locked.wait(timeout=3)
+        insert = pool.submit(add, store, "second", ready=False)
+        try:
+            with pytest.raises(TimeoutError):
+                insert.result(timeout=0.1)
+        finally:
+            release.set()
+        assert len(search.result(timeout=3)) == 1
+        insert.result(timeout=3)
+    assert store.stats(digest("snapshot"))["state"] == "incomplete"
+
+
+@pytest.mark.parametrize("expected", ["not-a-list", ["bad"], [digest("x"), digest("x")]])
+def test_invalid_expected_inventory_ids_rejected_without_database(expected):
+    with pytest.raises(KnowledgeError):
+        KnowledgeStore("unused").complete_inventory(digest("snapshot"), expected)
 
 
 @pytest.mark.parametrize(
