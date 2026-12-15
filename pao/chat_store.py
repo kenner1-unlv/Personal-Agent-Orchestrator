@@ -30,8 +30,11 @@ LOCK = 71472015
 
 
 class ChatStore:
-    def __init__(self, dsn: str, owner: Owner):
+    def __init__(self, dsn: str, owner: Owner, *, history_turns: int = 64):
+        if type(history_turns) is not int or not 0 <= history_turns <= 128:
+            raise ValueError("history_turn_limit")
         self._dsn, self.owner = dsn, owner
+        self.history_turns = history_turns
 
     def connect(self):
         return psycopg.connect(
@@ -199,24 +202,20 @@ class ChatStore:
             ).fetchone()
 
     def history(self, update_id: int) -> list[dict]:
+        # Fetch bounded prior complete turns plus the current input. Budgeting belongs to
+        # the provider and never rewrites these persisted originals.
         with self.connect() as c:
             rows = c.execute(
                 "SELECT content,reply,state FROM pao_chat.inbox WHERE kind='chat' "
                 "AND update_id<=%s AND (state='sent' OR update_id=%s) "
-                "ORDER BY update_id DESC LIMIT 6",
-                (update_id, update_id),
+                "ORDER BY update_id DESC LIMIT %s",
+                (update_id, update_id, self.history_turns + 1),
             ).fetchall()
         messages = []
         for row in reversed(rows):
             messages.append({"role": "user", "content": row["content"]})
             if row["state"] == "sent":
                 messages.append({"role": "assistant", "content": row["reply"]})
-        while len(messages) > 1 and (
-            len(messages) > 12 or sum(len(m["content"]) for m in messages) > 8000
-        ):
-            messages.pop(0)
-            if messages and messages[0]["role"] == "assistant":
-                messages.pop(0)
         return messages
 
     def finish(self, update_id: int, reply: str, *, attempt: int) -> bool:

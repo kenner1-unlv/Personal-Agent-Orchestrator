@@ -9,6 +9,7 @@ from pathlib import Path
 from pydantic import SecretStr
 
 from pao.chat_identity import Owner
+from pao.context import ContextSettings
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,10 +52,12 @@ def private_text(path: Path) -> str:
 class ChatConfig:
     def __init__(self, path: Path):
         data = tomllib.loads(private_text(path))
-        if set(data) != {"token_file", "database_url_file", "owner_file", "base_url", "model"}:
+        required = {"token_file", "database_url_file", "owner_file", "base_url", "model"}
+        if not required <= set(data) or set(data) - required - {"inference"}:
             raise ValueError("invalid_chat_settings")
-        if any(not isinstance(value, str) or not value for value in data.values()):
+        if any(not isinstance(data[key], str) or not data[key] for key in required):
             raise ValueError("invalid_chat_settings")
+        self.context = ContextSettings.model_validate(data.get("inference", {}))
         self.token = SecretStr(private_text(Path(data["token_file"])))
         token = self.token.get_secret_value()
         # Restrict token syntax so it cannot change the fixed API URL path or host.

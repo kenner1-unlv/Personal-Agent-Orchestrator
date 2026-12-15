@@ -1,5 +1,27 @@
 # Implementation status — 2026-12-09
 
+## Independent Bolt context expansion candidate — 2026-12-14
+
+Issue #36 and [measured report](bolt-context-expansion.md) are independent of Outlook/corpus work.
+Added validated bounded profiles, conservative token-aware complete-turn selection, configurable
+history fetch and output capacity up to2048, preserving system/current input and stored originals.
+No schema, permissions, cloud fallback, model replacement or live deployment change.
+
+Actual Orin synthetic benchmark completed4096/8192/16384/32768/65536:45/45 fact retrieval,
+all observed services healthy, no swap; warm short TTFT0.115–0.160s. Fresh long prompt TTFT rose
+from3.54s (~3K tokens) to60.66s (~31.5K) and183.36s (~64K). Recommend one resident32768 with
+interactive8–16K/document32K budgets, not routine64K. Byte-based selection deliberately underuses
+some English-token windows; it is not an exact tokenizer. Original unloaded residency restored,
+later available RAM55.59GiB. Existing q8_0 KV-cache setting was observed, not changed/evaluated.
+
+Local verification:207 passed/one Windows-only skip in Python3.11/PostgreSQL17 tools container;
+Windows Python3.14 suite151 passed/57 explicit database/symlink skips. Ruff, format and compile
+passed; actual synthetic candidate adapter probe verified one shared32768 resident configuration.
+Current-head hosted CI/Codex review and owner recommendation review remain gates. No automatic
+application/Compose/private-settings update; proposed longer timeout also requires stop-grace review.
+
+
+
 ## Supervised Windows existing-export trial verified — 2026-12-14
 
 Reviewed application commit `c9a59c7e279c9158c6a289e8f0a4122433b9df64` passed current-head CI
