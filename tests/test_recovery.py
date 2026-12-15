@@ -340,6 +340,35 @@ def test_export_job_receipt_real_database_backup_restore(database, recovery, tmp
         recovery.drop_target(admin, target)
 
 
+def test_knowledge_revisions_and_citations_survive_database_restore(database, recovery):
+    from pao.knowledge import KnowledgeStore
+    from tests.test_knowledge import sources
+
+    dsn, admin = database
+    populated(dsn)
+    knowledge = KnowledgeStore(dsn)
+    knowledge.initialize()
+    inventory = "a" * 64
+    knowledge.index_message(
+        inventory,
+        "b" * 64,
+        "c" * 64,
+        {"subject": "Synthetic lunar valve"},
+        "Synthetic lunar valve fixture",
+        sources(),
+    )
+    before = knowledge.search("lunar", inventory)
+    folder = recovery.backup(dsn)
+    target = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, target)["status"] == "verified"
+        restored = KnowledgeStore(target.connection.get_secret_value())
+        assert restored.search("lunar", inventory) == before
+        assert restored.stats(inventory) == knowledge.stats(inventory)
+    finally:
+        recovery.drop_target(admin, target)
+
+
 @pytest.mark.parametrize(
     "bad", ["corrupt", "manifest", "nonempty", "fake_target", "path", "symlink"]
 )

@@ -15,12 +15,14 @@ from pydantic import Field
 
 from pao.chat_config import private_text
 from pao.export_gate import (
+    MAX_BATCH_BYTES,
+    CorpusRequest,
     ExportBinding,
     ExportContract,
     ExportFile,
     ExportGateError,
     ExportManifest,
-    ExportRequest,
+    parse_export_request,
 )
 from pao.export_store import private_root, sync_directory
 
@@ -36,11 +38,13 @@ class WorkerConfig(ExportContract):
     scope_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     days_back: int = Field(ge=1, le=30)
     max_files: int = Field(ge=1, le=10000)
-    max_bytes: int = Field(ge=1, le=32 * 1024 * 1024)
-    mode: str = Field(pattern=r"^(synthetic|outlook_snapshot|existing_exports)$")
+    max_bytes: int = Field(ge=1, le=MAX_BATCH_BYTES)
+    mode: str = Field(pattern=r"^(synthetic|outlook_snapshot|existing_exports|corpus)$")
     allow_local_snapshot: bool = False
     export_source: str = ""
     max_messages: int = Field(default=1, ge=1, le=100)
+    inventory_file: str = ""
+    inventory_sha256: str = Field(default="0" * 64, pattern=r"^[a-f0-9]{64}$")
 
     def binding(self):
         return ExportBinding(
@@ -60,7 +64,7 @@ class SSHClient:
 
     def call(self, data):
         raw = json.dumps(data).encode()
-        if len(raw) > 46 * 1024 * 1024:
+        if len(raw) > 90 * 1024 * 1024:
             raise ExportGateError("export_quota_exceeded")
         # Server-side authorized_keys forced command determines identity and executable.
         result = subprocess.run(
@@ -266,6 +270,35 @@ def run_once(config, client):
         if pending.exists():
             saved = json.loads(pending.read_text())
             receipt = client.call({"action": "receipt", "job_id": saved["job_id"]})["receipt"]
+            if not receipt and config.mode == "corpus" and "request" in saved:
+                # Receipt lookup precedes one idempotent redelivery on explicit process
+                # resume. Never rerun Outlook or change the request/bytes after uncertainty.
+                from pao.corpus import batch_payloads, load_inventory
+
+                request = parse_export_request(json.dumps(saved["request"]))
+                if (
+                    not isinstance(request, CorpusRequest)
+                    or request.binding != config.binding()
+                    or request.inventory_sha256 != config.inventory_sha256
+                ):
+                    raise ExportGateError("corpus_request_mismatch")
+                client.call({"action": "heartbeat", "job_id": str(request.job_id)})
+                inventory = load_inventory(Path(config.inventory_file), config.inventory_sha256)
+                payloads = batch_payloads(inventory, request, config.export_source)
+                manifest = make_manifest(request, payloads)
+                if (
+                    hashlib.sha256(manifest.model_dump_json().encode()).hexdigest()
+                    != saved["manifest_sha256"]
+                ):
+                    raise ExportGateError("export_reconciliation_required")
+                response = client.call(
+                    {
+                        "action": "accept",
+                        "manifest": manifest.model_dump(mode="json"),
+                        "payloads": {k: base64.b64encode(v).decode() for k, v in payloads.items()},
+                    }
+                )
+                receipt = response["receipt"]
             if not receipt or receipt["manifest_sha256"] != saved["manifest_sha256"]:
                 raise ExportGateError("export_reconciliation_required")
             pending.rename(root / ("ack-" + saved["job_id"] + ".json"))
@@ -274,10 +307,22 @@ def run_once(config, client):
         response = client.call({"action": "claim"})
         if response["request"] is None:
             return {"code": "export_no_job"}
-        request = ExportRequest.model_validate_json(json.dumps(response["request"]))
+        request = parse_export_request(json.dumps(response["request"]))
         if request.binding != config.binding():
             raise ExportGateError("export_binding_mismatch")
-        if config.mode == "existing_exports":
+        if config.mode == "corpus":
+            from pao.corpus import batch_payloads, load_inventory
+
+            if (
+                not isinstance(request, CorpusRequest)
+                or request.inventory_sha256 != config.inventory_sha256
+            ):
+                raise ExportGateError("corpus_request_mismatch")
+            inventory = load_inventory(Path(config.inventory_file), config.inventory_sha256)
+            client.call({"action": "heartbeat", "job_id": str(request.job_id)})
+            payloads = batch_payloads(inventory, request, config.export_source)
+            client.call({"action": "heartbeat", "job_id": str(request.job_id)})
+        elif config.mode == "existing_exports":
             payloads = existing_exports(config)
         else:
             job = root / str(request.batch_id)
@@ -319,13 +364,20 @@ def run_once(config, client):
                 1800,
                 config,
             )
-        if config.mode != "existing_exports":
+        if config.mode not in {"existing_exports", "corpus"}:
             payloads = collect_files(exported, config)
         manifest = make_manifest(request, payloads)
         digest = hashlib.sha256(manifest.model_dump_json().encode()).hexdigest()
         # Persist uncertainty BEFORE transfer; a restart looks up receipt, never re-exports.
         with pending.open("x", encoding="utf-8") as handle:
-            json.dump({"job_id": str(request.job_id), "manifest_sha256": digest}, handle)
+            json.dump(
+                {
+                    "job_id": str(request.job_id),
+                    "manifest_sha256": digest,
+                    "request": request.model_dump(mode="json"),
+                },
+                handle,
+            )
             handle.flush()
             os.fsync(handle.fileno())
         sync_directory(root)
@@ -348,15 +400,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--settings", required=True, type=Path)
     parser.add_argument("--binding", action="store_true", help="Print opaque binding digests only")
+    parser.add_argument("--max-batches", type=int, default=1)
     args = parser.parse_args()
     try:
         config = WorkerConfig.model_validate_json(private_text(args.settings))
-        result = (
-            config.binding().model_dump()
-            if args.binding
-            else run_once(config, SSHClient(config.ssh_alias))
-        )
-        print(json.dumps(result))
+        if not 1 <= args.max_batches <= 1000:
+            raise ExportGateError("corpus_run_limit_invalid")
+        if args.binding:
+            print(json.dumps(config.binding().model_dump()))
+        else:
+            for _ in range(args.max_batches):
+                result = run_once(config, SSHClient(config.ssh_alias))
+                print(json.dumps(result), flush=True)
+                if result["code"] == "export_no_job":
+                    break
         return 0
     except Exception:  # noqa: BLE001 -- private runtime boundary, exits nonzero
         print('{"code":"export_worker_stopped"}')

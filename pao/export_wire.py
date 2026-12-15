@@ -15,16 +15,30 @@ from pao.chat_config import private_text
 from pao.export_gate import ExportGateError, ExportManifest, ExportPolicy
 from pao.export_store import ExportStore
 
-WIRE_LIMIT = 46 * 1024 * 1024
+WIRE_LIMIT = 90 * 1024 * 1024
 
 
 def load_server(path):
     settings = json.loads(private_text(path))
-    if set(settings) != {"database_url_file", "archive_root", "policy_file"}:
+    if set(settings) not in (
+        {"database_url_file", "archive_root", "policy_file"},
+        {"database_url_file", "archive_root", "policy_file", "inventory_file"},
+    ):
         raise ExportGateError("export_settings_invalid")
     policy = ExportPolicy.model_validate_json(private_text(Path(settings["policy_file"])))
+    inventory = None
+    if "inventory_file" in settings:
+        from pao.corpus import load_inventory
+
+        if policy.corpus_inventory_sha256 is None:
+            raise ExportGateError("corpus_inventory_required")
+        inventory = load_inventory(Path(settings["inventory_file"]), policy.corpus_inventory_sha256)
+    elif policy.corpus_inventory_sha256 is not None:
+        raise ExportGateError("corpus_inventory_required")
     store = ExportStore(
-        private_text(Path(settings["database_url_file"])), Path(settings["archive_root"])
+        private_text(Path(settings["database_url_file"])),
+        Path(settings["archive_root"]),
+        inventory=inventory,
     )
     return store, policy
 
@@ -64,6 +78,8 @@ def main():
     commands.add_parser("wire")
     queue = commands.add_parser("queue")
     queue.add_argument("--key", required=True)
+    corpus_queue = commands.add_parser("queue-corpus")
+    corpus_queue.add_argument("--retry-failed", action="store_true")
     cancel = commands.add_parser("cancel")
     cancel.add_argument("--job-id", type=UUID, required=True)
     status = commands.add_parser("status")
@@ -85,6 +101,8 @@ def main():
         elif args.command == "queue":
             request = store.enqueue(policy, args.key)
             result = {"job_id": str(request.job_id), "code": "export_queued"}
+        elif args.command == "queue-corpus":
+            result = store.queue_corpus(policy, retry_failed=args.retry_failed)
         elif args.command == "cancel":
             store.cancel(args.job_id, policy.binding.worker_id)
             result = {"code": "export_cancelled"}
