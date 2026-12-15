@@ -39,8 +39,8 @@ operator/model output contained aggregate statuses/counts, not mail contents or 
 Executable candidate local tools:230 passed, one Windows-only skip with Python3.11/disposable
 PostgreSQL17. Hosted CI included Windows, ARM64, recovery and secrets checks; Codex findings were
 fixed with regressions before deployment. This actual hardware/data acceptance is separate from
-those synthetic test results. The benchmark context expansion remains a separate unmerged and
-undeployed PR; its tests/recommendation do not authorize a provider rollout here.
+those synthetic test results. The benchmark context expansion merged separately as PR #39 but
+has not been deployed; its tests/recommendation do not authorize a provider rollout here.
 
 Retrieval is **lexical email text/metadata**, not semantic embeddings or generated RAG answers.
 Body indexing has an explicitly flagged64,000-UTF8-byte prefix; originals are preserved. Attachment

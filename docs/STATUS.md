@@ -1,5 +1,14 @@
 # Implementation status — 2026-12-09
 
+## Tailscale transport verified
+
+Owner enrolled PC/phone/Orin. Deterministic status processing verified PC/Orin on the same tailnet
+and the expected peer; ordinary SSH over the mesh retained the existing trusted host key. PAO
+admin/worker aliases now use the mesh with a separately verified LAN fallback. Worker shell and
+port-forward attempts remain blocked. No jobs reran, grants/app permissions changed, or provider/
+chat deployment changed. Phone enrollment is owner-reported, not a tested private UI. Network
+segmentation remains pending owner policy review. See [checkpoint](tailscale-transport.md).
+
 ## Existing corpus archived and lexical index ready — 2026-12-14
 
 PR #38 merged at1ec7dae after required CI/current-head Codex review. Reviewed e744750 application
