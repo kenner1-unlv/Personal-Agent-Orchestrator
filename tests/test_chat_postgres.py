@@ -240,3 +240,35 @@ def test_uncertain_control_reply_is_reported_but_does_not_claim_chat_is_blocked(
     assert "operator delivery reconciliation" not in reply
     store.receive(update(3, "Synthetic conversation"))
     assert store.claim()["update_id"] == 3
+
+
+def test_history_fetches_configured_turns_without_rewriting_originals(store):
+    # More than six turns must be available for provider-side token budgeting.
+    for number in range(1, 15):
+        store.receive(update(number, "Synthetic question " + str(number)))
+        job = store.claim()
+        assert job is not None
+        assert store.finish(
+            number, "Synthetic response " + str(number), attempt=job["model_attempts"]
+        )
+        store.outgoing()
+        store.delivered(number, number + 100)
+    store.receive(update(15, "Synthetic current request"))
+    before = [row(store, i)["content"] for i in range(1, 16)]
+    history = store.history(15)
+    assert len(history) == 29
+    assert history[-1] == {"role": "user", "content": "Synthetic current request"}
+    from pao.context import ContextProfile, prepare_context
+
+    prepare_context(history, ContextProfile())
+    assert [row(store, i)["content"] for i in range(1, 16)] == before
+    bounded = ChatStore(store._dsn, store.owner, history_turns=2)
+    assert len(bounded.history(15)) == 5
+    current_only = ChatStore(store._dsn, store.owner, history_turns=0)
+    assert current_only.history(15) == [history[-1]]
+
+
+@pytest.mark.parametrize("turns", [-1, 129, True])
+def test_invalid_history_fetch_bound_is_rejected(store, turns):
+    with pytest.raises(ValueError, match="history_turn_limit"):
+        ChatStore(store._dsn, store.owner, history_turns=turns)
