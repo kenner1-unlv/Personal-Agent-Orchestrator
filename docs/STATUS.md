@@ -58,7 +58,11 @@ rejected before any benchmark/model mutation; missing/noninteger capacities and 
 instances also fail without changes. The helper likewise validates before unload. Both pre-fix
 failures were reproduced synthetically;12 cleanup/preflight regressions pass. Updated combined
 validation:274 passed/one Windows-only skip; Windows191 passed/84 skips. No live rerun or
-context deployment. Fresh final-head CI/Codex review remains required.
+context deployment. Executable head dd0bf72e1899ea46fb77ea812c9011974da9a8c1 then passed all
+required CI and completed current-head Codex review with no unresolved findings. Both review
+conversations are resolved. The documentation-only tracking follow-up is subject to fresh-head
+CI/review too; owner review of the recommendation remains outstanding and no merge/deploy of
+this side task is authorized.
 
 
 
