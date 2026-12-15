@@ -16,5 +16,6 @@ ENTRYPOINT ["/opt/pao-venv/bin/python", "-m", "pao.chat_runner"]
 
 FROM runtime AS test
 COPY tests ./tests
+COPY scripts ./scripts
 RUN uv sync --frozen --extra dev --no-editable
 RUN chmod -R a+rX /opt/pao /opt/pao-venv

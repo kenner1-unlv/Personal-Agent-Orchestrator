@@ -23,6 +23,49 @@ knowledge schema includes readiness markers and recovery coverage. Combined synt
 suite after these fixes:230 passed, one Windows-only skip. Fresh exact-head CI/Codex review is
 required; no new executable deployment or full corpus ingestion has occurred.
 
+## Independent Bolt context expansion candidate — 2026-12-14
+
+Issue #36 and [measured report](bolt-context-expansion.md) are independent of Outlook/corpus work.
+Added validated bounded profiles, conservative token-aware complete-turn selection, configurable
+history fetch and output capacity up to2048, preserving system/current input and stored originals.
+No schema, permissions, cloud fallback, model replacement or live deployment change.
+
+Actual Orin synthetic benchmark completed4096/8192/16384/32768/65536:45/45 fact retrieval,
+all observed services healthy, no swap; warm short TTFT0.115–0.160s. Fresh long prompt TTFT rose
+from3.54s (~3K tokens) to60.66s (~31.5K) and183.36s (~64K). Recommend one resident32768 with
+interactive8–16K/document32K budgets, not routine64K. Byte-based selection deliberately underuses
+some English-token windows; it is not an exact tokenizer. Original unloaded residency restored,
+later available RAM55.59GiB. Existing q8_0 KV-cache setting was observed, not changed/evaluated.
+
+Local verification:213 passed/one Windows-only skip in Python3.11/PostgreSQL17 tools container;
+Windows Python3.14 suite157 passed/57 explicit database/symlink skips. Ruff, format and compile
+passed; actual synthetic candidate adapter probe verified one shared32768 resident configuration.
+Current-head hosted CI/Codex review and owner recommendation review remain gates. No automatic
+application/Compose/private-settings update; proposed longer timeout also requires stop-grace review.
+
+PR39 cleanup feedback was reproduced against84b4e29 using synthetic stubs: low-memory restoration
+re-entered the same admission guard and skipped its report. The fix uses bounded unload-first API
+cleanup independent of headroom admission, verifies the original resident capacity, and persists a
+stopped/restoration-failed report even if cleanup or final sampling fails. Six synthetic regressions
+pass; Docker's test stage now includes the benchmark script. Runtime stage, live deployment and
+recorded benchmark measurements were not changed or rerun.
+
+After incorporating reviewed/merged PR38 main baseline without rewriting commits, the combined
+Python3.11/PostgreSQL17 suite passed268 tests with one Windows-only skip; Windows without the
+explicit database passed185 tests with84 skips. Both corpus and context status/spec records were
+preserved. A further review edge (unsupported initial context unloaded before rejection) is now
+rejected before any benchmark/model mutation; missing/noninteger capacities and multiple initial
+instances also fail without changes. The helper likewise validates before unload. Both pre-fix
+failures were reproduced synthetically;12 cleanup/preflight regressions pass. Updated combined
+validation:274 passed/one Windows-only skip; Windows191 passed/84 skips. No live rerun or
+context deployment. Executable head dd0bf72e1899ea46fb77ea812c9011974da9a8c1 then passed all
+required CI and completed current-head Codex review with no unresolved findings. Both review
+conversations are resolved. The documentation-only tracking follow-up is subject to fresh-head
+CI/review too; owner review of the recommendation remains outstanding and no merge/deploy of
+this side task is authorized.
+
+
+
 ## Supervised Windows existing-export trial verified — 2026-12-14
 
 Reviewed application commit `c9a59c7e279c9158c6a289e8f0a4122433b9df64` passed current-head CI

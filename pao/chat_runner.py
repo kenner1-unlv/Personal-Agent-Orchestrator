@@ -103,7 +103,7 @@ def serve(store: ChatStore, provider: BoltProvider, telegram: TelegramTransport)
                     stopped.wait(min(2**consecutive_failures, 30))
         finally:
             stopped.set()
-            worker.join(timeout=65)
+            worker.join(timeout=getattr(provider, "shutdown_timeout_seconds", 65))
     if worker_failed.is_set() or worker.is_alive():
         raise ValueError("chat_worker_failed")
 
@@ -124,7 +124,11 @@ def main():
             pair(config, telegram)
             return
         owner, offset = config.owner()
-        store = ChatStore(config.database().get_secret_value(), owner)
+        store = ChatStore(
+            config.database().get_secret_value(),
+            owner,
+            history_turns=config.context.interactive.history_turns,
+        )
         if args.install_chat_schema:
             store.install()
             # Acknowledge the pairing code without storing it as conversation content.
@@ -132,7 +136,7 @@ def main():
                 store.receive({"update_id": offset - 1})
             print("chat_schema_verified", flush=True)
         else:
-            provider = BoltProvider(config.base_url, config.model)
+            provider = BoltProvider(config.base_url, config.model, context=config.context)
             telegram = TelegramTransport(config.token)
             serve(store, provider, telegram)
     except (OSError, ValueError, KeyError, TypeError, psycopg.Error, BoundaryError):
