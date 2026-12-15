@@ -306,8 +306,10 @@ class IntakeStore:
         return {"code": "intake_seeded", "files": len(baseline.files)}
 
     def checkpoint(self):
-        grant = self.grant()
         with self.connection() as c:
+            # Lock acquisition may wait while the owner revokes scope. Scan admission
+            # must use current trusted settings, not the pre-wait grant snapshot.
+            grant = self.grant()
             now = c.execute("SELECT clock_timestamp()").fetchone()[0]
             if not grant.enabled or now >= grant.expires_at:
                 raise IntakeError("intake_not_authorized")

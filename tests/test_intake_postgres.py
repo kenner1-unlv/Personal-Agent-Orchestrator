@@ -227,6 +227,23 @@ def test_disabled_and_expired_grants_do_not_scan_or_advance(intake, monkeypatch)
     assert intake.store.checkpoint()["snapshot_sha256"] == intake.baseline_sha
 
 
+def test_checkpoint_reloads_grant_after_lock_acquisition(intake, monkeypatch):
+    from contextlib import contextmanager
+
+    real = intake.store.connection
+
+    @contextmanager
+    def delayed_lock():
+        # Model the owner disabling scope while this request waits for its lock.
+        intake.grant = intake.grant.model_copy(update={"enabled": False})
+        with real() as connection:
+            yield connection
+
+    monkeypatch.setattr(intake.store, "connection", delayed_lock)
+    with pytest.raises(IntakeError, match="intake_not_authorized"):
+        intake.store.checkpoint()
+
+
 def test_persisted_scope_budget_change_during_publish_refuses_receipt(intake, monkeypatch):
     import pao.intake_store as module
 

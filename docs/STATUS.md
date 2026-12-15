@@ -18,6 +18,12 @@ Hosted current-head CI/Codex review and reviewed installation/enrollment/live ze
 acceptance remain gates. [Operator commands and rollback](incremental-folder-intake.md) keep
 the old observation-only producer distinct from the new explicit intake connection.
 
+PR45 review identified a checkpoint admission race: a grant captured before waiting for the
+per-grant lock could survive owner revocation during that wait. A synthetic regression failed
+against the reviewed head, then passed after moving the current-grant read inside the acquired
+transaction. Updated full disposable PostgreSQL tools validation:323 passed, one Windows-only
+skip. Fresh current-head CI/Codex review remains required; no executable deployment was changed.
+
 ## One-shot folder observation producer
 
 Owner clarified that the PC invokes a short-lived worker over the existing completed export,
