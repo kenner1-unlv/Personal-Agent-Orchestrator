@@ -89,7 +89,10 @@ chat deployment, authorization or approval policy was changed.
 PR39 review identified that a memory guard could also block the old restoration request. Bounded
 cleanup now unloads the benchmark allocation before attempting the original context without memory
 admission, and finalization saves stopped/restoration-failed status even if cleanup/sampling fails.
-Six synthetic regressions cover these paths, including the previously failing sequence. The existing
+Twelve synthetic regressions cover cleanup/report persistence and initial-state preflight. An
+unsupported/missing/noninteger initial capacity or multiple initial instances is rejected before
+any benchmark/model mutation, and the helper validates before unloading. Both previously failing
+sequences were reproduced using stubs. The existing
 successful-run measurements above are unchanged; no live benchmark or deployment was rerun for
 this code fix. Use the reviewed collector source, not an older copied workspace script, for any
 future owner-authorized run.

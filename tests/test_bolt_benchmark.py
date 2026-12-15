@@ -178,3 +178,68 @@ def test_successful_measurement_cannot_hide_restoration_failure(monkeypatch, ben
     assert report["restoration_status"] == "failed"
     assert report["finished_at"]
     assert "private failure detail" not in output.read_text()
+
+
+@pytest.mark.parametrize("context", [2048, 4096.0, None, True])
+def test_unsupported_initial_context_is_rejected_before_benchmark_mutations(
+    benchmark,
+    monkeypatch,
+    tmp_path,
+    context,
+):
+    calls = []
+
+    def api(path, payload=None, timeout=15):
+        calls.append(path)
+        assert path == "/api/ps"
+        return {"models": [{"name": benchmark.MODEL, "context_length": context}]}
+
+    monkeypatch.setattr(benchmark, "api", api)
+    monkeypatch.setattr(
+        benchmark, "request", lambda *_: pytest.fail("No benchmark request allowed")
+    )
+    monkeypatch.setattr(
+        benchmark, "restore_residency", lambda *_: pytest.fail("No cleanup mutation allowed")
+    )
+    output = tmp_path / "unsupported.json"
+    monkeypatch.setattr(sys, "argv", ["benchmark", "--output", str(output)])
+    with pytest.raises(RuntimeError, match="^unsupported_initial_context$"):
+        benchmark.main()
+    assert calls == ["/api/ps"]
+    assert not output.exists()
+
+
+def test_unsupported_restoration_input_never_unloads_an_existing_model(benchmark, monkeypatch):
+    monkeypatch.setattr(
+        benchmark,
+        "api",
+        lambda *_args, **_kwargs: pytest.fail("Unsupported restoration must not mutate the model"),
+    )
+    monkeypatch.setattr(
+        benchmark, "idle", lambda *_: pytest.fail("Validate before even consulting activity state")
+    )
+    with pytest.raises(RuntimeError, match="^unsupported_original_context$"):
+        benchmark.restore_residency(2048, None)
+
+
+def test_multiple_initial_instances_are_left_untouched(benchmark, monkeypatch, tmp_path):
+    calls = []
+
+    def api(path, payload=None, timeout=15):
+        calls.append(path)
+        assert path == "/api/ps"
+        return {
+            "models": [
+                {"name": benchmark.MODEL, "context_length": context} for context in (4096, 8192)
+            ]
+        }
+
+    monkeypatch.setattr(benchmark, "api", api)
+    monkeypatch.setattr(benchmark, "request", lambda *_: pytest.fail("No benchmark mutations"))
+    monkeypatch.setattr(
+        benchmark, "restore_residency", lambda *_: pytest.fail("No cleanup mutations")
+    )
+    monkeypatch.setattr(sys, "argv", ["benchmark", "--output", str(tmp_path / "unsupported.json")])
+    with pytest.raises(RuntimeError, match="^multiple_resident_models$"):
+        benchmark.main()
+    assert calls == ["/api/ps"]

@@ -45,6 +45,7 @@ Independent criterion: all required contexts/repeats have honest measured resour
 - [ ] T016 Push separate issue-linked PR, fix findings, require current-head CI/Codex review.
 - [ ] T017 Owner reviews results/recommendation before any future live settings deployment.
 - [x] T018 Repair guarded restoration and stopped-report persistence with synthetic regressions in `scripts/benchmark_bolt_context.py` and `tests/test_bolt_benchmark.py`; no live rerun.
+- [x] T019 Reject unsupported/missing/noninteger or multiple initial model states before benchmark mutations in `scripts/benchmark_bolt_context.py`, with non-mutating preflight regressions in `tests/test_bolt_benchmark.py`.
 
 ## Dependencies and parallel opportunities
 

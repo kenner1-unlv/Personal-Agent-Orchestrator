@@ -194,14 +194,16 @@ def restore_residency(previous_context, dsn_file):
     Unload the benchmark allocation before attempting the previously resident capacity.
     Keep the bounded real-chat idle check; never claim restoration on an API failure.
     """
+    if previous_context is not None and (
+        type(previous_context) is not int or previous_context not in SIZES
+    ):
+        raise RuntimeError("unsupported_original_context")
     idle(dsn_file)
     released = api("/api/generate", {"model": MODEL, "keep_alive": 0}, timeout=15)
     if not isinstance(released, dict) or released.get("done") is not True or "error" in released:
         raise RuntimeError("restoration_release_incomplete")
     if previous_context is None:
         return "unloaded_as_initially_observed"
-    if type(previous_context) is not int or previous_context not in SIZES:
-        raise RuntimeError("unsupported_original_context")
     try:
         result = api(
             "/api/generate",
@@ -244,9 +246,13 @@ def main():
     if not args.output.is_absolute():
         raise ValueError("absolute_output_required")
     initial = api("/api/ps").get("models", [])
+    if len(initial) > 1:
+        raise RuntimeError("multiple_resident_models")
     if any(model.get("name") != MODEL for model in initial):
         raise RuntimeError("other_resident_model")
-    previous_context = initial[0].get("context_length", 4096) if initial else None
+    previous_context = initial[0].get("context_length") if initial else None
+    if initial and (type(previous_context) is not int or previous_context not in SIZES):
+        raise RuntimeError("unsupported_initial_context")
     report = {
         "started_at": datetime.now(UTC).isoformat(),
         "model": MODEL,

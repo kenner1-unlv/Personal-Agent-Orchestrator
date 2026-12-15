@@ -53,7 +53,12 @@ recorded benchmark measurements were not changed or rerun.
 After incorporating reviewed/merged PR38 main baseline without rewriting commits, the combined
 Python3.11/PostgreSQL17 suite passed268 tests with one Windows-only skip; Windows without the
 explicit database passed185 tests with84 skips. Both corpus and context status/spec records were
-preserved. Fresh final-head CI/Codex review is required; context deployment remains unauthorized.
+preserved. A further review edge (unsupported initial context unloaded before rejection) is now
+rejected before any benchmark/model mutation; missing/noninteger capacities and multiple initial
+instances also fail without changes. The helper likewise validates before unload. Both pre-fix
+failures were reproduced synthetically;12 cleanup/preflight regressions pass. Updated combined
+validation:274 passed/one Windows-only skip; Windows191 passed/84 skips. No live rerun or
+context deployment. Fresh final-head CI/Codex review remains required.
 
 
 
