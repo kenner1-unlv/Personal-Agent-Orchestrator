@@ -46,6 +46,9 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T028 One-shot completed-folder observations and authorized Orin intake/analysis.
+  - [Feature 005](../005-folder-check-intake/spec.md) / [delivery tasks](../005-folder-check-intake/tasks.md).
+    Producer exists; authenticated notices, standing-scope intake and processing are not yet deployed.
 - [x] T027 Ingest pinned existing-export corpus intact and establish local source-cited retrieval.
   - [Issue #37](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/37),
     [scoped spec/tasks](../004-corpus-ingestion/tasks.md). Normal files first, oversized intact

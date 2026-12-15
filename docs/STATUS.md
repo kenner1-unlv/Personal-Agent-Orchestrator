@@ -1,5 +1,19 @@
 # Implementation status — 2026-12-09
 
+## One-shot folder observation producer
+
+Owner clarified that the PC invokes a short-lived worker over the existing completed export,
+not Outlook refresh or a daemon. Added [005 specification](../specs/005-folder-check-intake/spec.md),
+validated quality checklist and a finite producer comparing source content hashes with the
+acknowledged baseline. It emits aggregate status only and optionally stores private observations;
+no source/acknowledgement is changed, notification sent or intake accepted. Four focused synthetic
+regressions passed; full local Windows suite195 passed/84 dependency-platform skips, Ruff/format
+passed. Authenticated standing-scope intake, local analysis/index updates
+and staged living-document proposals remain explicit follow-on tasks; no new runtime deployed.
+Future reporting-site access/write scopes are not active permissions. Phone owner-command trust
+records the owner's device-lock assumption, not a remotely attested biometric event or blanket
+authority for background traffic. See [delivery tasks](../specs/005-folder-check-intake/tasks.md).
+
 ## Tailscale transport verified
 
 Owner enrolled PC/phone/Orin. Deterministic status processing verified PC/Orin on the same tailnet
