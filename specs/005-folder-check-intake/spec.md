@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Specified; producer slice in development, backend rollout not active
+**Status**: Producer merged; authenticated incremental intake candidate, backend rollout not active
 
 **Tracking**: [T028 / issue #41](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/41)
 
@@ -138,3 +138,13 @@ sources and staged proposals while unauthorized document/site writes remain deni
   not an Orin acknowledgement, and a baseline file is not a source of new execution permissions.
 - Local analysis may propose classifications/facts; the first living-document targets and reporting
   permissions are intentionally deferred. No external site access is granted by mentioning the site.
+
+## Incremental connection slice
+
+Owner authorized connecting finite checks to standing-scope Orin intake. The implementation
+candidate is tracked separately by [issue #43](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/43)
+and [plan](plan.md). This slice is scan -> authenticated notice -> validated delta/artifact reuse ->
+durable originals -> exact ready lexical snapshot. It does not implement content analysis,
+classification, semantic embeddings, living-document proposals/writes or reporting-site access.
+Deterministic cleanup/deduplication precede later embedding passage segmentation; attachments
+remain separate, provenance-linked sources. Original-file transport never splits their bytes.

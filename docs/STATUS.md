@@ -1,5 +1,23 @@
 # Implementation status — 2026-12-09
 
+## Standing-scope incremental folder intake candidate — 2026-12-15
+
+Issue #43 / [feature005 plan](../specs/005-folder-check-intake/plan.md) connects a finite existing-
+folder scan to authenticated Orin notices, an explicit default-disabled expiring owner folder
+grant, accepted-artifact reuse, delta-only intact transfer and ready lexical snapshot checkpoints.
+Unchanged files are not uploaded; unchanged local index revisions/vectors are reused. Missing
+source files are observations, not deletion authority. Current-scope checks surround I/O and
+readiness/checkpoint commit is atomic. No Outlook, watcher, schedule, model/cloud, content analysis,
+embedding, living-document/reporting write, new app permission or real-data test was performed.
+
+Synthetic Python3.11/PostgreSQL17 tools suite:322 passed, one Windows-only skip. This includes
+catalog/checkpoint/readiness backup+disposable restore, duplicates/lost acknowledgements,
+revocation/budget change during I/O, malformed plans/omitted attachments, partial index retry,
+unchanged revision reuse and oversized-file-last preservation. Ruff/format/diff checks passed.
+Hosted current-head CI/Codex review and reviewed installation/enrollment/live zero-change
+acceptance remain gates. [Operator commands and rollback](incremental-folder-intake.md) keep
+the old observation-only producer distinct from the new explicit intake connection.
+
 ## One-shot folder observation producer
 
 Owner clarified that the PC invokes a short-lived worker over the existing completed export,
