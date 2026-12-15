@@ -1,5 +1,34 @@
 # Implementation status — 2026-12-09
 
+## Standing-scope intake connection verified — 2026-12-15
+
+Owner-reported rollout installed reviewed executable commit
+`2688e9055064aa0aea3059624b93959b10b78e89` in separate Windows/ARM64 environments after its
+current-head CI and clean Codex review. The actual Orin synthetic tools suite also passed, with
+the Windows-only case explicitly skipped. The default-disabled scoped grant was seeded from
+the already verified corpus/ready index without copying originals, then enabled with an owner-
+selected expiry. Dedicated fixed-command SSH rejected shell/forwarding attempts and rejected
+checkpoint admission while the grant was disabled.
+
+The real finite Windows check returned `no_observed_changes` with an authenticated notice and
+no pending attempt. The receiver recorded the observation without accepting new byte batches;
+the accepted checkpoint/catalog and ready lexical baseline were unchanged. Runtime paths,
+operational counts and source references remain private. This is real no-change connection/
+checkpoint-reuse evidence, not a production changed-file or newly indexed-content acceptance.
+Changed/failed/partial paths remain supported by synthetic disposable-fixture tests; no test
+messages were inserted into the private export to manufacture a live delta.
+
+The scoped expiring standing grant remains enabled for later finite calls; no watcher, schedule,
+Outlook refresh, model/analysis, living-document or reporting-site permission was added. Existing
+corpus originals were retained. This intake rollout did not change chat/provider deployment;
+the independent context rollout is tracked separately. The owner knowledge wrapper follows the
+accepted folder checkpoint, with its prior wrapper retained for rollback. See
+[operator evidence and rollback](incremental-folder-intake.md#owner-reported-connection-acceptance).
+This follow-up is documentation-only; installed executable source remains the reviewed commit
+above. The new documentation head requires its own current-head CI/Codex review before merge.
+
+Earlier candidate-only records below are historical and superseded by this measured scope.
+
 ## Standing-scope incremental folder intake candidate — 2026-12-15
 
 Issue #43 / [feature005 plan](../specs/005-folder-check-intake/plan.md) connects a finite existing-

@@ -1,7 +1,32 @@
 # Standing-scope incremental completed-folder intake
 
-Implementation candidate for [issue #43](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/43),
-following [feature 005](../specs/005-folder-check-intake/spec.md). No live deployment is claimed.
+Reviewed connection for [issue #43](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/43),
+following [feature 005](../specs/005-folder-check-intake/spec.md). Owner-reported rollout/evidence
+below applies to executable `2688e9055064aa0aea3059624b93959b10b78e89`; this follow-up changes
+documentation only, with separate fresh-head CI/review required before merge.
+
+## Owner-reported connection acceptance
+
+- That exact executable passed hosted CI/Codex review before separate Windows and ARM64 Orin
+  installation. The actual Orin synthetic full suite passed with its Windows-only skip explicit.
+- An owner-issued default-disabled exact folder grant was seeded from independently verified
+  existing originals/ready index. No baseline originals were recopied. Dedicated fixed-command
+  SSH rejected shell and forwarding requests, and checkpoint admission was denied while disabled.
+- The owner enabled the scoped standing grant with a bounded expiry. A finite real Windows check
+  produced `no_observed_changes`, authenticated notification and no pending attempt. The receiver
+  recorded the observation with no new byte batches; catalog/checkpoint/ready index stayed unchanged.
+- This is real no-change transport/checkpoint-reuse evidence. New/changed, retry and failed-partial
+  behavior was tested with synthetic disposable fixtures, **not** production changes. The real dump
+  was not polluted with test messages; changed production acceptance may follow legitimate input.
+- Runtime evidence, paths, operational counts, source names and IDs remain outside public source.
+  The scoped expiring grant remains enabled for finite future invocations; no watcher, schedule,
+  Outlook operation, content-analysis/model call, living-document or reporting-site scope was added.
+- The owner knowledge wrapper now selects the accepted folder checkpoint by default, preserving
+  its prior wrapper for rollback. Existing corpus originals were retained; chat/provider rollout
+  was not changed by this intake feature and the context improvement remains separately tracked.
+
+The remaining sections document the reviewed operator contract, not a command executed by these
+documentation changes. Only a future actual changed-file observation can add production delta evidence.
 
 ## What one invocation does
 
@@ -171,4 +196,5 @@ Deterministic cleanup and content deduplication precede future text passage segm
 files remain intact; attachments will be first-class, separately indexed sources linked to emails.
 Attachment extraction, embedding models/semantic search, content classification, generated answers,
 living documents, delegated Codex work and reporting-site writes are separate steps and permissions.
-No live-data acceptance, Orin deployment, schedule or automatic Outlook refresh is claimed here.
+Live acceptance is limited to the owner-reported finite no-change case above. No production delta,
+schedule or automatic Outlook refresh is claimed by synthetic changed-file tests or this document.
