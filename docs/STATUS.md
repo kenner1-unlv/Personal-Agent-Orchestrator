@@ -14,11 +14,18 @@ interactive8–16K/document32K budgets, not routine64K. Byte-based selection del
 some English-token windows; it is not an exact tokenizer. Original unloaded residency restored,
 later available RAM55.59GiB. Existing q8_0 KV-cache setting was observed, not changed/evaluated.
 
-Local verification:207 passed/one Windows-only skip in Python3.11/PostgreSQL17 tools container;
-Windows Python3.14 suite151 passed/57 explicit database/symlink skips. Ruff, format and compile
+Local verification:213 passed/one Windows-only skip in Python3.11/PostgreSQL17 tools container;
+Windows Python3.14 suite157 passed/57 explicit database/symlink skips. Ruff, format and compile
 passed; actual synthetic candidate adapter probe verified one shared32768 resident configuration.
 Current-head hosted CI/Codex review and owner recommendation review remain gates. No automatic
 application/Compose/private-settings update; proposed longer timeout also requires stop-grace review.
+
+PR39 cleanup feedback was reproduced against84b4e29 using synthetic stubs: low-memory restoration
+re-entered the same admission guard and skipped its report. The fix uses bounded unload-first API
+cleanup independent of headroom admission, verifies the original resident capacity, and persists a
+stopped/restoration-failed report even if cleanup or final sampling fails. Six synthetic regressions
+pass; Docker's test stage now includes the benchmark script. Runtime stage, live deployment and
+recorded benchmark measurements were not changed or rerun.
 
 
 

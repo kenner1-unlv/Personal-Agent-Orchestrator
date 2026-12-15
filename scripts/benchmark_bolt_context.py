@@ -188,6 +188,53 @@ def prompt_for(count, repeat):
     ), answers
 
 
+def restore_residency(previous_context, dsn_file):
+    """Bounded cleanup, deliberately independent of benchmark headroom admission.
+
+    Unload the benchmark allocation before attempting the previously resident capacity.
+    Keep the bounded real-chat idle check; never claim restoration on an API failure.
+    """
+    idle(dsn_file)
+    released = api("/api/generate", {"model": MODEL, "keep_alive": 0}, timeout=15)
+    if not isinstance(released, dict) or released.get("done") is not True or "error" in released:
+        raise RuntimeError("restoration_release_incomplete")
+    if previous_context is None:
+        return "unloaded_as_initially_observed"
+    if type(previous_context) is not int or previous_context not in SIZES:
+        raise RuntimeError("unsupported_original_context")
+    try:
+        result = api(
+            "/api/generate",
+            {
+                "model": MODEL,
+                "prompt": "Restore synthetic baseline. Reply READY.",
+                "stream": False,
+                "think": False,
+                "keep_alive": "5m",
+                "options": {"num_ctx": previous_context, "num_predict": 8, "temperature": 0},
+            },
+            timeout=60,
+        )
+        if not isinstance(result, dict) or result.get("done") is not True or "error" in result:
+            raise RuntimeError("restoration_incomplete")
+        resident = api("/api/ps", timeout=15).get("models", [])
+        if (
+            len(resident) != 1
+            or resident[0].get("name") != MODEL
+            or resident[0].get("context_length") != previous_context
+        ):
+            raise RuntimeError("restoration_unverified")
+    except Exception:
+        # Loading the baseline may itself fail. A single bounded idempotent unload
+        # attempts to release partial allocations; report failure even if it succeeds.
+        try:
+            api("/api/generate", {"model": MODEL, "keep_alive": 0}, timeout=15)
+        except Exception:  # noqa: BLE001 -- fixed diagnostic, never log private API errors
+            raise RuntimeError("restoration_release_failed") from None
+        raise
+    return f"resident_context_{previous_context}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
@@ -216,6 +263,7 @@ def main():
 
     args.output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     save()
+    benchmark_failed = False
     try:
         if not all(report["initial_services"].values()):
             raise RuntimeError("service_health_before")
@@ -278,26 +326,30 @@ def main():
             save()
         report["status"] = "complete"
     except Exception:
+        benchmark_failed = True
         report["status"] = "stopped_by_guard_or_error"
         raise
     finally:
-        idle(args.activity_dsn_file)
-        if previous_context is None:
-            api("/api/generate", {"model": MODEL, "keep_alive": 0})
-            report["restored_state"] = "unloaded_as_initially_observed"
-        else:
-            request(
-                "Restore synthetic baseline. Reply READY.",
-                previous_context,
-                8,
-                args.activity_dsn_file,
-                12 * 1024**3,
-            )
-            report["restored_state"] = f"resident_context_{previous_context}"
+        finalization_failed = False
+        try:
+            report["restored_state"] = restore_residency(previous_context, args.activity_dsn_file)
+            report["restoration_status"] = "complete"
+        except Exception:  # noqa: BLE001 -- cleanup failure must not skip the stopped report
+            finalization_failed = True
+            report["status"] = "stopped_by_guard_or_error"
+            report["restored_state"] = "restoration_failed"
+            report["restoration_status"] = "failed"
         report["finished_at"] = datetime.now(UTC).isoformat()
-        report["final_memory"] = memory()
-        report["final_services"] = services()
+        for key, probe in (("final_memory", memory), ("final_services", services)):
+            try:
+                report[key] = probe()
+            except Exception:  # noqa: BLE001 -- report partial diagnostics without raw private errors
+                finalization_failed = True
+                report["status"] = "stopped_by_guard_or_error"
+                report[key + "_status"] = "unavailable"
         save()
+        if finalization_failed and not benchmark_failed:
+            raise RuntimeError("benchmark_finalization_failed")
 
 
 if __name__ == "__main__":

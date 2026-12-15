@@ -84,6 +84,16 @@ deployment. Interactive/document requests both retained one actual32768 resident
 the runtime accepted truncate=false/shift=false. It was unloaded afterward. No live settings,
 chat deployment, authorization or approval policy was changed.
 
+## Cleanup review regression (code-only follow-up)
+
+PR39 review identified that a memory guard could also block the old restoration request. Bounded
+cleanup now unloads the benchmark allocation before attempting the original context without memory
+admission, and finalization saves stopped/restoration-failed status even if cleanup/sampling fails.
+Six synthetic regressions cover these paths, including the previously failing sequence. The existing
+successful-run measurements above are unchanged; no live benchmark or deployment was rerun for
+this code fix. Use the reviewed collector source, not an older copied workspace script, for any
+future owner-authorized run.
+
 ## Candidate private configuration (proposal only)
 
 Append to owner-controlled private TOML only **after review/authorization**, retaining all existing

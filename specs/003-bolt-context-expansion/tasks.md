@@ -44,6 +44,7 @@ Independent criterion: all required contexts/repeats have honest measured resour
 - [x] T015 Run Ruff/full pytest/Gitleaks; record local versus device evidence in `docs/STATUS.md`.
 - [ ] T016 Push separate issue-linked PR, fix findings, require current-head CI/Codex review.
 - [ ] T017 Owner reviews results/recommendation before any future live settings deployment.
+- [x] T018 Repair guarded restoration and stopped-report persistence with synthetic regressions in `scripts/benchmark_bolt_context.py` and `tests/test_bolt_benchmark.py`; no live rerun.
 
 ## Dependencies and parallel opportunities
 
