@@ -16,6 +16,13 @@ including knowledge/citation restore. Local Windows without database:148 passed,
 Ruff/format passed. Static review found and corrected marker-snapshot races, nonregular file
 handling and cancelled/expired-attempt recovery, with regressions. Hosted review/deployment pending.
 
+PR #38 review corrections: cancelled pending attempts are retired only after authenticated server
+confirmation, preserving evidence before a replacement claim. Knowledge retrieval now requires
+explicit inventory completion; unindexed, incomplete and ready/no-match are distinct. The optional
+knowledge schema includes readiness markers and recovery coverage. Combined synthetic PostgreSQL17
+suite after these fixes:230 passed, one Windows-only skip. Fresh exact-head CI/Codex review is
+required; no new executable deployment or full corpus ingestion has occurred.
+
 ## Supervised Windows existing-export trial verified — 2026-12-14
 
 Reviewed application commit `c9a59c7e279c9158c6a289e8f0a4122433b9df64` passed current-head CI

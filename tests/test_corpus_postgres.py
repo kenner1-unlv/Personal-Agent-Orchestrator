@@ -139,3 +139,36 @@ def test_archived_corruption_never_indexes(exports):
     target.write_bytes(b"synthetic corruption")
     with pytest.raises(ExportGateError, match="corpus_archive_mismatch"):
         index_corpus(store, policy)
+
+
+def test_expired_pending_requires_owner_cancellation_then_resumes_replacement(exports):
+    store, policy, cfg, client = setup_corpus(exports)
+    store.queue_corpus(policy)
+
+    class Interrupted:
+        def call(self, data):
+            if data["action"] == "accept":
+                raise ExportGateError("synthetic_connection_lost_before_accept")
+            return client.call(data)
+
+    with pytest.raises(ExportGateError):
+        run_once(cfg, Interrupted())
+    with store.connection() as c:
+        c.execute(
+            "UPDATE pao_export.jobs SET lease_until=now()-interval '1 second' WHERE state='leased'"
+        )
+    with pytest.raises(ExportGateError, match="export_lease_inactive"):
+        run_once(cfg, client)
+    result = store.queue_corpus(policy, retry_failed=True)
+    assert result["cancelled"] == result["queued"] == 1
+    assert run_once(cfg, client)["code"] == "export_cancelled_pending_retired"
+    from pathlib import Path
+
+    assert len(list(Path(cfg.spool_root).glob("retired-*.json"))) == 1
+    assert run_once(cfg, client)["code"] == "export_archive_verified"
+    assert len(verified_sources(store, policy)) == 1
+    with store.connection() as c:
+        assert (
+            c.execute("SELECT count(*) FROM pao_export.jobs WHERE state='accepted'").fetchone()[0]
+            == 1
+        )

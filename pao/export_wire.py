@@ -50,11 +50,13 @@ def dispatch(store, policy, data):
     if action == "claim" and set(data) == {"action"}:
         request = store.claim(policy)
         return {"request": request.model_dump(mode="json") if request else None}
-    if action in {"heartbeat", "receipt"} and set(data) == {"action", "job_id"}:
+    if action in {"heartbeat", "receipt", "status"} and set(data) == {"action", "job_id"}:
         job_id = UUID(data["job_id"])
         if action == "heartbeat":
             store.heartbeat(job_id, policy)
             return {"heartbeat": True}
+        if action == "status":
+            return {"status": store.status(job_id, policy.binding.worker_id)}
         return {"receipt": store.receipt(job_id, policy.binding.worker_id)}
     if action == "accept" and set(data) == {"action", "manifest", "payloads"}:
         manifest = ExportManifest.model_validate_json(json.dumps(data["manifest"]))

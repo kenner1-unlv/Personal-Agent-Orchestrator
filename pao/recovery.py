@@ -35,6 +35,7 @@ ALLOWED = {
     "pao_export.jobs",
     "pao_knowledge.migrations",
     "pao_knowledge.documents",
+    "pao_knowledge.inventories",
 }
 CONNECTION_ENV = {
     "hostaddr": "PGHOSTADDR",
@@ -112,7 +113,11 @@ def fingerprints(c):
     validate_task_data(c)
     knowledge_tables = {name for name in found if name.startswith("pao_knowledge.")}
     if knowledge_tables:
-        if knowledge_tables != {"pao_knowledge.migrations", "pao_knowledge.documents"}:
+        if knowledge_tables != {
+            "pao_knowledge.migrations",
+            "pao_knowledge.documents",
+            "pao_knowledge.inventories",
+        }:
             raise RecoveryError("knowledge_schema_incompatible")
         verify_knowledge_schema(c)
     export_tables = {name for name in found if name.startswith("pao_export.")}

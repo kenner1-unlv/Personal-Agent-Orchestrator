@@ -357,6 +357,7 @@ def test_knowledge_revisions_and_citations_survive_database_restore(database, re
         "Synthetic lunar valve fixture",
         sources(),
     )
+    knowledge.complete_inventory(inventory, ["b" * 64])
     before = knowledge.search("lunar", inventory)
     folder = recovery.backup(dsn)
     target = recovery.provision_target(admin)

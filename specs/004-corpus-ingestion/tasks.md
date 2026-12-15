@@ -9,6 +9,8 @@
 - [x] Combined synthetic PostgreSQL17/recovery suite:219 passed, one Windows-only skip.
 - [x] Local Windows suite:148 passed,72 dependency/platform skips; Ruff/format passed.
 - [ ] Secret scan and current-head PR CI/Codex review.
+- [x] Review regressions: cancelled-pending replacement and explicit index readiness;
+      combined230 passed, one Windows-only skip; full source remains private/unmodified.
 - [ ] Reviewed install, private corpus ingestion, independent revalidation and index statistics.
 - [ ] Source-cited lexical query acceptance without exposing private contents to coding agents.
 - [ ] Attachment extraction, semantic embeddings/text passages and generated RAG answer acceptance.

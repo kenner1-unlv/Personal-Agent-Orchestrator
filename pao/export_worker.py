@@ -271,6 +271,13 @@ def run_once(config, client):
             saved = json.loads(pending.read_text())
             receipt = client.call({"action": "receipt", "job_id": saved["job_id"]})["receipt"]
             if not receipt and config.mode == "corpus" and "request" in saved:
+                status = client.call({"action": "status", "job_id": saved["job_id"]})["status"]
+                if status["state"] == "cancelled" and not status["archive_verified"]:
+                    # Explicit owner replacement leaves an authoritative cancelled state.
+                    # Preserve the uncertain evidence; receipt absence alone never retires it.
+                    pending.rename(root / ("retired-" + saved["job_id"] + ".json"))
+                    sync_directory(root)
+                    return {"code": "export_cancelled_pending_retired"}
                 # Receipt lookup precedes one idempotent redelivery on explicit process
                 # resume. Never rerun Outlook or change the request/bytes after uncertainty.
                 from pao.corpus import batch_payloads, load_inventory

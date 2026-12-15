@@ -159,10 +159,14 @@ def index_corpus(store, policy):
             body = ""
             decode_failures += 1
         metadata = {
-            key: str(marker.get(key, ""))[:1024]
+            key: str(marker.get(key, ""))
+            .replace("\x00", " ")
+            .encode("utf-8", errors="replace")
+            .decode("utf-8")[:1024]
             for key in ("subject", "sender", "to", "receivedUtc")
         }
         metadata.update(
+            body_index_normalized=("\x00" in body),
             metadata_truncated=any(
                 len(str(marker.get(key, ""))) > 1024
                 for key in ("subject", "sender", "to", "receivedUtc")
@@ -178,10 +182,12 @@ def index_corpus(store, policy):
                 separators=(",", ":"),
             ).encode()
         ).hexdigest()
+        body = body.replace("\x00", " ")  # derived index only; original body bytes stay archived
         knowledge.index_message(
             policy.corpus_inventory_sha256, message_id, revision, metadata, body, files
         )
         body_read_truncated += truncated
+    knowledge.complete_inventory(policy.corpus_inventory_sha256, sorted(sources))
     return {
         "code": "corpus_indexed",
         "messages": len(sources),

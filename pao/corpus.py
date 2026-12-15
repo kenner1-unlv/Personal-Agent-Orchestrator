@@ -143,7 +143,13 @@ def build_inventory(source: Path):
 
     source = private_root(source)
     entries, incomplete, directories = [], 0, 0
-    for directory in sorted(source.iterdir()):
+    candidates = []
+    for index, directory in enumerate(source.iterdir()):
+        if index >= 50000:
+            raise ExportGateError("corpus_scope_too_large")
+        if re.fullmatch(r"[a-f0-9]{64}", directory.name):
+            candidates.append(directory)
+    for directory in sorted(candidates):
         if not re.fullmatch(r"[a-f0-9]{64}", directory.name):
             continue
         directories += 1
@@ -225,6 +231,8 @@ def build_inventory(source: Path):
                 before.st_ino,
             ):
                 raise ExportGateError("corpus_source_changed")
+            if len(entries) >= 100000:
+                raise ExportGateError("corpus_scope_too_large")
             entries.append(entry)
         after_marker = no_link(marker)
         if (after_marker.st_ino, after_marker.st_size, after_marker.st_mtime_ns) != (
