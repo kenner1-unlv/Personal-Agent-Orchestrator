@@ -14,6 +14,31 @@ Future reporting-site access/write scopes are not active permissions. Phone owne
 records the owner's device-lock assumption, not a remotely attested biometric event or blanket
 authority for background traffic. See [delivery tasks](../specs/005-folder-check-intake/tasks.md).
 
+## Tailscale transport verified
+
+Owner enrolled PC/phone/Orin. Deterministic status processing verified PC/Orin on the same tailnet
+and the expected peer; ordinary SSH over the mesh retained the existing trusted host key. PAO
+admin/worker aliases now use the mesh with a separately verified LAN fallback. Worker shell and
+port-forward attempts remain blocked. No jobs reran, grants/app permissions changed, or provider/
+chat deployment changed. Phone enrollment is owner-reported, not a tested private UI. Network
+segmentation remains pending owner policy review. See [checkpoint](tailscale-transport.md).
+
+## Existing corpus archived and lexical index ready — 2026-12-14
+
+PR #38 merged at1ec7dae after required CI/current-head Codex review. Reviewed e744750 application
+was separately installed and code hashes verified on Windows and ARM64 Orin. Owner-authorized
+existing exports transferred intact, oversized files last, with complete independent archive hash
+and receipt verification. All pinned messages indexed and readiness finalized; three private
+query/citation-original checks passed without exposing contents. Windows originals stayed
+unchanged by size/timestamp checks; no re-download/new export folder occurred. Transfer policy
+is disabled, and chat/provider configuration is unchanged. See
+[live acceptance and precise limits](corpus-live-validation.md) and [owner commands](corpus-operations.md).
+This completes the T027 baseline archival/lexical subset, not attachment extraction, semantic
+embeddings, generated answers, automatic mail synchronization, scheduling or full T026/roadmap.
+Private operational counts and source references remain outside public source artifacts.
+
+Earlier candidate/review-service-blocked notes below are historical and superseded by this outcome.
+
 ## Corpus/local-retrieval candidate — 2026-12-14
 
 PR #35 merged at fc2a91d after current-head CI/Codex review. Owner authorized corpus ingestion
