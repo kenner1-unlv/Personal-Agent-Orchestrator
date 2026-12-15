@@ -1,5 +1,16 @@
 # Implementation status — 2026-12-09
 
+## Expanded Bolt context deployed — 2026-12-15
+
+Owner-authorized rollout of reviewed PR39 source a190692 is running on the Orin. Actual ARM64
+disposable PostgreSQL suite:274 passed/one platform skip. Synthetic17-message/10,425-character
+probe retained all turns and verified one32768 resident model. Bot uses interactive16384/document
+32768 budgets, output cap2048, history fetch64 then budget trim, and150s shutdown grace. Confirmed
+history/send fingerprints survived replacement; restart count zero. Old4K image/settings remain
+private rollback assets. Telegram3500-character boundary, source data, permissions/cloud controls
+remain unchanged. See [evidence](bot-context-deployment.md); fresh owner reply confirmation is
+separate from configuration/synthetic checks. Incremental intake implementation is separate work.
+
 ## One-shot folder observation producer
 
 Owner clarified that the PC invokes a short-lived worker over the existing completed export,

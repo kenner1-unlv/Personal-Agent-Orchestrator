@@ -43,7 +43,8 @@ Independent criterion: all required contexts/repeats have honest measured resour
 
 - [x] T015 Run Ruff/full pytest/Gitleaks; record local versus device evidence in `docs/STATUS.md`.
 - [x] T016 Push separate issue-linked PR39 and fix both findings; executable head dd0bf72 passed required CI and completed Codex review without unresolved findings. Documentation-only tracking follows the same fresh-head gates.
-- [ ] T017 Owner reviews results/recommendation before any future live settings deployment.
+- [x] T017 Owner explicitly authorized bot context deployment after the measured proposal;
+      [reviewed rollout evidence](../../docs/bot-context-deployment.md) records actual running settings.
 - [x] T018 Repair guarded restoration and stopped-report persistence with synthetic regressions in `scripts/benchmark_bolt_context.py` and `tests/test_bolt_benchmark.py`; no live rerun.
 - [x] T019 Reject unsupported/missing/noninteger or multiple initial model states before benchmark mutations in `scripts/benchmark_bolt_context.py`, with non-mutating preflight regressions in `tests/test_bolt_benchmark.py`.
 
