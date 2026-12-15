@@ -46,10 +46,12 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
-- [ ] T027 Ingest pinned existing-export corpus intact and establish local source-cited retrieval.
+- [x] T027 Ingest pinned existing-export corpus intact and establish local source-cited retrieval.
   - [Issue #37](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/37),
     [scoped spec/tasks](../004-corpus-ingestion/tasks.md). Normal files first, oversized intact
     files last; no new mail-download directory. Full RAG/attachment extraction is not implied.
+    [Live baseline acceptance](../../docs/corpus-live-validation.md) verifies private archival,
+    finalized lexical index and original-resolving citations; no generated-answer claim.
 - [ ] T026 Automate the existing classic-Outlook export via a scoped Windows worker.
   - Owner confirmed the Filebot reuse direction; [issue #34](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/34)
     and [draft contract](../../docs/outlook-worker-contract.md) record the local-spool to Orin path.

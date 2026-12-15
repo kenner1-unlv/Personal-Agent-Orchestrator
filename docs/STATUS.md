@@ -1,5 +1,21 @@
 # Implementation status — 2026-12-09
 
+## Existing corpus archived and lexical index ready — 2026-12-14
+
+PR #38 merged at1ec7dae after required CI/current-head Codex review. Reviewed e744750 application
+was separately installed and code hashes verified on Windows and ARM64 Orin. Owner-authorized
+existing exports transferred intact, oversized files last, with complete independent archive hash
+and receipt verification. All pinned messages indexed and readiness finalized; three private
+query/citation-original checks passed without exposing contents. Windows originals stayed
+unchanged by size/timestamp checks; no re-download/new export folder occurred. Transfer policy
+is disabled, and chat/provider configuration is unchanged. See
+[live acceptance and precise limits](corpus-live-validation.md) and [owner commands](corpus-operations.md).
+This completes the T027 baseline archival/lexical subset, not attachment extraction, semantic
+embeddings, generated answers, automatic mail synchronization, scheduling or full T026/roadmap.
+Private operational counts and source references remain outside public source artifacts.
+
+Earlier candidate/review-service-blocked notes below are historical and superseded by this outcome.
+
 ## Corpus/local-retrieval candidate — 2026-12-14
 
 PR #35 merged at fc2a91d after current-head CI/Codex review. Owner authorized corpus ingestion
