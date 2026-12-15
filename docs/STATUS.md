@@ -1,5 +1,28 @@
 # Implementation status — 2026-12-09
 
+## Corpus/local-retrieval candidate — 2026-12-14
+
+PR #35 merged at fc2a91d after current-head CI/Codex review. Owner authorized corpus ingestion
+from existing completed exports and clarified intact-file transport: normal files first, oversized
+files last, with text passage segmentation allowed later for embedding/indexing only.
+[T027 spec](../specs/004-corpus-ingestion/spec.md) records the bounded pinned-inventory protocol,
+owner-only retry/receipt recovery and complete archive verification before lexical indexing.
+The candidate has synthetic source-cited PostgreSQL search and explicit truncation/extraction
+statuses. New executable code is not yet reviewed/deployed and corpus/RAG acceptance is not claimed.
+Parallel inference-context work is isolated in another worktree/issue/PR; no provider deployment
+change is authorized by this corpus slice.
+Combined synthetic Python3.11/PostgreSQL17 tools validation:219 passed, one Windows-only skip,
+including knowledge/citation restore. Local Windows without database:148 passed,72 skips;
+Ruff/format passed. Static review found and corrected marker-snapshot races, nonregular file
+handling and cancelled/expired-attempt recovery, with regressions. Hosted review/deployment pending.
+
+PR #38 review corrections: cancelled pending attempts are retired only after authenticated server
+confirmation, preserving evidence before a replacement claim. Knowledge retrieval now requires
+explicit inventory completion; unindexed, incomplete and ready/no-match are distinct. The optional
+knowledge schema includes readiness markers and recovery coverage. Combined synthetic PostgreSQL17
+suite after these fixes:230 passed, one Windows-only skip. Fresh exact-head CI/Codex review is
+required; no new executable deployment or full corpus ingestion has occurred.
+
 ## Supervised Windows existing-export trial verified — 2026-12-14
 
 Reviewed application commit `c9a59c7e279c9158c6a289e8f0a4122433b9df64` passed current-head CI

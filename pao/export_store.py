@@ -12,10 +12,12 @@ from uuid import UUID, uuid4
 
 from pao.chat_config import in_source_tree
 from pao.export_gate import (
+    CorpusRequest,
     ExportGateError,
     ExportManifest,
     ExportPolicy,
     ExportRequest,
+    parse_export_request,
     verify_export,
 )
 from pao.schema import SCHEMA_LOCK, connect
@@ -138,8 +140,9 @@ def publish(root, manifest, payloads):
 
 
 class ExportStore:
-    def __init__(self, dsn: str, archive: Path):
+    def __init__(self, dsn: str, archive: Path, inventory=None):
         self.dsn, self.archive = dsn, archive
+        self.inventory = inventory
 
     @contextmanager
     def connection(self):
@@ -159,22 +162,39 @@ class ExportStore:
                 c.execute("INSERT INTO pao_export.migrations VALUES(1,%s)", (CHECKSUM,))
             verify_export_schema(c)
 
-    def enqueue(self, policy: ExportPolicy, key: str):
-        if not 1 <= len(key) <= 128:
+    def enqueue(
+        self, policy: ExportPolicy, key: str, batch_index: int | None = None, attempt: int = 1
+    ):
+        if not 1 <= len(key) <= 128 or type(attempt) is not int or not 1 <= attempt <= 3:
             raise ExportGateError("export_invalid_key")
         with self.connection() as c:
             now = c.execute("SELECT clock_timestamp()").fetchone()[0]
-            request = ExportRequest(
+            extra = {}
+            request_type = ExportRequest
+            if batch_index is not None:
+                if self.inventory is None or policy.corpus_inventory_sha256 is None:
+                    raise ExportGateError("corpus_inventory_required")
+                if not 0 <= batch_index < len(self.inventory.groups()):
+                    raise ExportGateError("corpus_batch_invalid")
+                request_type = CorpusRequest
+                extra = {
+                    "batch_index": batch_index,
+                    "inventory_sha256": policy.corpus_inventory_sha256,
+                }
+            elif self.inventory is not None:
+                raise ExportGateError("corpus_batch_required")
+            request = request_type(
                 job_id=uuid4(),
                 batch_id=uuid4(),
                 binding=policy.binding,
                 policy_version=policy.version,
-                lease_fence=1,
+                lease_fence=attempt,
                 deadline=min(now + timedelta(hours=1), policy.expires_at),
+                **extra,
             )
             from pao.export_gate import authorize_export
 
-            authorize_export(request, policy, current_fence=1, now=now)
+            authorize_export(request, policy, current_fence=attempt, now=now)
             c.execute(
                 "INSERT INTO pao_export.jobs VALUES(%s,%s,%s::jsonb,'queued',NULL,NULL,'[]') "
                 "ON CONFLICT(idempotency_key) DO NOTHING",
@@ -183,10 +203,73 @@ class ExportStore:
             row = c.execute(
                 "SELECT request FROM pao_export.jobs WHERE idempotency_key=%s", (key,)
             ).fetchone()
-            old = ExportRequest.model_validate_json(json.dumps(row[0]))
+            old = parse_export_request(json.dumps(row[0]))
             if old.binding != policy.binding or old.policy_version != policy.version:
                 raise ExportGateError("export_idempotency_conflict")
+            if getattr(old, "batch_index", None) != batch_index or old.lease_fence != attempt:
+                raise ExportGateError("export_idempotency_conflict")
             return old
+
+    def queue_corpus(self, policy, *, retry_failed=False):
+        if self.inventory is None or policy.corpus_inventory_sha256 is None:
+            raise ExportGateError("corpus_inventory_required")
+        pending = []
+        accepted_count = blocked = cancelled = 0
+        with self.connection() as c:
+            c.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                (policy.corpus_inventory_sha256,),
+            )
+            now = c.execute("SELECT clock_timestamp()").fetchone()[0]
+            rows = c.execute(
+                "SELECT request,state,lease_until FROM pao_export.jobs "
+                "WHERE request->>'inventory_sha256'=%s FOR UPDATE",
+                (policy.corpus_inventory_sha256,),
+            ).fetchall()
+            grouped = {}
+            for body, state, lease_until in rows:
+                request = parse_export_request(json.dumps(body))
+                grouped.setdefault(request.batch_index, []).append((request, state, lease_until))
+            for index in range(len(self.inventory.groups())):
+                attempts = grouped.get(index, [])
+                if any(state == "accepted" for _, state, _ in attempts):
+                    accepted_count += 1
+                    continue
+                live = [(r, s, lease) for r, s, lease in attempts if s != "cancelled"]
+                if any(
+                    r.deadline > now
+                    and r.binding == policy.binding
+                    and r.policy_version == policy.version
+                    and (s == "queued" or (s == "leased" and lease and lease > now))
+                    for r, s, lease in live
+                ):
+                    continue
+                if attempts and not retry_failed:
+                    blocked += 1
+                    continue
+                if len(attempts) >= 3:
+                    raise ExportGateError("corpus_retries_exhausted")
+                for request, state, _ in live:
+                    c.execute(
+                        "UPDATE pao_export.jobs SET state='cancelled',events=events || "
+                        "'[\"cancelled\"]'::jsonb WHERE id=%s",
+                        (request.job_id,),
+                    )
+                    cancelled += 1
+                pending.append((index, len(attempts) + 1))
+        # Stable keys make concurrent operator runs converge without duplicating attempts.
+        for index, attempt in pending:
+            self.enqueue(
+                policy, f"corpus-{policy.corpus_inventory_sha256}-{index}-{attempt}", index, attempt
+            )
+        return {
+            "code": "corpus_queue_blocked" if blocked else "corpus_queued",
+            "batches": len(self.inventory.groups()),
+            "queued": len(pending),
+            "already_accepted": accepted_count,
+            "blocked": blocked,
+            "cancelled": cancelled,
+        }
 
     def claim(self, policy: ExportPolicy):
         with self.connection() as c:
@@ -194,19 +277,22 @@ class ExportStore:
             c.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (policy.binding.worker_id,)
             )
-            rows = c.execute("SELECT request,state FROM pao_export.jobs FOR UPDATE").fetchall()
+            rows = c.execute(
+                "SELECT request,state FROM pao_export.jobs "
+                "ORDER BY (request->>'batch_index')::integer NULLS LAST FOR UPDATE"
+            ).fetchall()
             for body, state in rows:
-                request = ExportRequest.model_validate_json(json.dumps(body))
+                request = parse_export_request(json.dumps(body))
                 if request.binding.worker_id == policy.binding.worker_id and state == "leased":
                     return None  # explicit cancellation required after expiry; never auto replay
             for body, state in rows:
-                request = ExportRequest.model_validate_json(json.dumps(body))
+                request = parse_export_request(json.dumps(body))
                 if state != "queued" or request.binding != policy.binding:
                     continue
                 from pao.export_gate import authorize_export
 
                 now = c.execute("SELECT clock_timestamp()").fetchone()[0]
-                authorize_export(request, policy, current_fence=1, now=now)
+                authorize_export(request, policy, current_fence=request.lease_fence, now=now)
                 c.execute(
                     "UPDATE pao_export.jobs SET state='leased',lease_until=%s,"
                     "events=events || '[\"claimed\"]'::jsonb WHERE id=%s",
@@ -222,7 +308,7 @@ class ExportStore:
         ).fetchone()
         if not row:
             raise ExportGateError("export_job_unknown")
-        request = ExportRequest.model_validate_json(json.dumps(row[0]))
+        request = parse_export_request(json.dumps(row[0]))
         if request.binding.worker_id != worker_id:
             raise ExportGateError("export_worker_mismatch")
         return request, *row[1:]
@@ -298,6 +384,14 @@ class ExportStore:
                 current_fence=request.lease_fence,
                 now=now,
             )
+            from pao.corpus import validate_corpus_batch
+
+            if (
+                isinstance(request, CorpusRequest)
+                and request.inventory_sha256 != policy.corpus_inventory_sha256
+            ):
+                raise ExportGateError("corpus_inventory_mismatch")
+            validate_corpus_batch(manifest, payloads, self.inventory)
             publish(self.archive, manifest, payloads)
             # Recheck deadline/lease after durable I/O; never acknowledge stale completion.
             self.active(c, request, state, lease_until, policy)

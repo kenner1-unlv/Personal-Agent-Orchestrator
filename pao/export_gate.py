@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Identifier = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 Positive = Annotated[int, Field(strict=True, gt=0)]
+MAX_BATCH_BYTES = 64 * 1024 * 1024
 
 
 class ExportContract(BaseModel):
@@ -38,7 +39,8 @@ class ExportPolicy(ExportContract):
     enabled: bool = False
     expires_at: datetime
     max_files: Annotated[int, Field(strict=True, ge=1, le=10000)]
-    max_bytes: Annotated[int, Field(strict=True, ge=1, le=32 * 1024 * 1024)]
+    max_bytes: Annotated[int, Field(strict=True, ge=1, le=MAX_BATCH_BYTES)]
+    corpus_inventory_sha256: Digest | None = None
 
     @field_validator("expires_at")
     @classmethod
@@ -68,6 +70,17 @@ class ExportGateError(ValueError):
     """Contains only a fixed diagnostic code, never private payload."""
 
 
+class CorpusRequest(ExportRequest):
+    inventory_sha256: Digest
+    batch_index: Annotated[int, Field(strict=True, ge=0, le=20000)]
+
+
+def parse_export_request(raw: str) -> ExportRequest | CorpusRequest:
+    from pydantic import TypeAdapter
+
+    return TypeAdapter(ExportRequest | CorpusRequest).validate_json(raw)
+
+
 def authorize_export(
     request: ExportRequest,
     policy: ExportPolicy,
@@ -92,7 +105,7 @@ def authorize_export(
 
 class ExportFile(ExportContract):
     path: Annotated[str, Field(min_length=1, max_length=240)]
-    size: Annotated[int, Field(strict=True, ge=0, le=32 * 1024 * 1024)]
+    size: Annotated[int, Field(strict=True, ge=0, le=MAX_BATCH_BYTES)]
     sha256: Digest
 
     @field_validator("path")
@@ -115,7 +128,7 @@ class ExportFile(ExportContract):
 
 class ExportManifest(ExportContract):
     schema_version: Literal[1] = 1
-    request: ExportRequest
+    request: ExportRequest | CorpusRequest
     export_complete: bool
     # Private sync evidence must be verified separately by the future adapter.
     # These fields intentionally cannot establish mailbox freshness.
