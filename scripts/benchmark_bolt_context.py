@@ -217,6 +217,8 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     save()
     try:
+        if not all(report["initial_services"].values()):
+            raise RuntimeError("service_health_before")
         # Calibration avoids treating characters/words as exact tokenizer units.
         _, calibration = request(
             "".join(filler(i) for i in range(40)), 4096, 1, args.activity_dsn_file, 12 * 1024**3
@@ -299,4 +301,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:  # noqa: BLE001 -- private activity-connection CLI boundary
+        raise SystemExit("synthetic_benchmark_failed; private diagnostics withheld") from None
