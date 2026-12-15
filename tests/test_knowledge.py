@@ -373,3 +373,37 @@ def test_input_bounds_and_digest_rejected_without_database():
         instance.index_message(
             digest("a"), digest("b"), digest("c"), {"subject": "x" * 66000}, "body", sources()
         )
+
+
+@pytest.mark.integration
+def test_reuse_preserves_revision_and_readiness_without_reextracting(store):
+    original = sources()
+    add(store, "first", source=original)
+    result = store.reuse_messages(digest("snapshot"), digest("next"), [digest("first")])
+    assert result == {"reused_messages": 1, "new_snapshot_rows": 1}
+    assert store.stats(digest("next"))["state"] == "incomplete"
+    store.complete_inventory(digest("next"), [digest("first")])
+    assert store.search("fixture", digest("next"))[0]["sources"] == sorted(
+        original, key=lambda value: value["filename"]
+    )
+    assert (
+        store.reuse_messages(digest("snapshot"), digest("next"), [digest("first")])[
+            "new_snapshot_rows"
+        ]
+        == 0
+    )
+    assert store.stats(digest("next"))["state"] == "ready"
+
+
+@pytest.mark.integration
+def test_reuse_rejects_incomplete_missing_or_conflicting_revisions(store):
+    add(store, "first", ready=False)
+    with pytest.raises(KnowledgeError, match="knowledge_inventory_incomplete"):
+        store.reuse_messages(digest("snapshot"), digest("next"), [digest("first")])
+    store.complete_inventory(digest("snapshot"), [digest("first")])
+    with pytest.raises(KnowledgeError, match="knowledge_reuse_incomplete"):
+        store.reuse_messages(digest("snapshot"), digest("next"), [digest("missing")])
+    add(store, "first", inventory="next", body="different synthetic revision")
+    with pytest.raises(KnowledgeError, match="knowledge_revision_conflict"):
+        store.reuse_messages(digest("snapshot"), digest("next"), [digest("first")])
+    assert store.stats(digest("next"))["state"] == "ready"

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import stat
+import time
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -138,18 +139,26 @@ def checked_file(root, item, *, materialize=False):
     return bytes(content) if content is not None else None
 
 
-def build_inventory(source: Path):
+def build_inventory(source: Path, *, deadline_seconds=None):
     from pao.export_store import private_root
 
     source = private_root(source)
+    started = time.monotonic()
+
+    def check_deadline():
+        if deadline_seconds is not None and time.monotonic() - started >= deadline_seconds:
+            raise ExportGateError("corpus_scan_timeout")
+
     entries, incomplete, directories = [], 0, 0
     candidates = []
     for index, directory in enumerate(source.iterdir()):
+        check_deadline()
         if index >= 50000:
             raise ExportGateError("corpus_scope_too_large")
         if re.fullmatch(r"[a-f0-9]{64}", directory.name):
             candidates.append(directory)
     for directory in sorted(candidates):
+        check_deadline()
         if not re.fullmatch(r"[a-f0-9]{64}", directory.name):
             continue
         directories += 1
@@ -193,6 +202,7 @@ def build_inventory(source: Path):
                 raise ExportGateError("corpus_invalid_marker")
             names[name] = sha
         for name, expected in names.items():
+            check_deadline()
             path = directory / name
             before = no_link(path)
             if not stat.S_ISREG(before.st_mode):
@@ -206,6 +216,7 @@ def build_inventory(source: Path):
                     raise ExportGateError("corpus_source_changed")
                 remaining = before.st_size
                 while remaining:
+                    check_deadline()
                     block = handle.read(min(1024 * 1024, remaining))
                     if not block:
                         raise ExportGateError("corpus_source_changed")

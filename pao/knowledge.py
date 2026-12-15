@@ -8,7 +8,7 @@ import argparse
 import hashlib
 import json
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path, PurePosixPath
 from typing import Annotated
 from uuid import UUID
@@ -239,7 +239,9 @@ class KnowledgeStore:
             (inventory_sha256,),
         ).fetchone()
 
-    def complete_inventory(self, inventory_sha256: str, expected_message_ids: list | tuple | set):
+    def complete_inventory(
+        self, inventory_sha256: str, expected_message_ids: list | tuple | set, *, connection=None
+    ):
         """Owner ingestion finalizer, after archive verification and every index write.
 
         A ready marker certifies the exact expected opaque ID set, never mere row count.
@@ -255,7 +257,11 @@ class KnowledgeStore:
         if len(expected) != len(set(expected)):
             raise KnowledgeError("knowledge_inventory_expected_invalid")
         expected_digest = hashlib.sha256(_json(expected).encode()).hexdigest()
-        with self.connection() as c:
+        with self.connection() if connection is None else nullcontext(connection) as c:
+            if connection is not None:
+                # Internal orchestrators may commit readiness and their authoritative
+                # checkpoint together. Never skip schema validation for that transaction.
+                verify_knowledge_schema(c)
             self._lock_inventory(c, inventory_sha256)
             actual = [
                 row[0]
@@ -422,6 +428,55 @@ class KnowledgeStore:
             }
             for inv, msg, revision, meta, sources, truncated, snippet in rows
         ]
+
+    def reuse_messages(
+        self, source_inventory: str, target_inventory: str, message_ids: list | tuple
+    ):
+        """Reuse immutable verified index revisions without reparsing archived originals.
+
+        This copies local database rows/vectors into a new snapshot, not PC files. Source
+        remains unchanged. A normalized cross-snapshot membership table is future optimization.
+        """
+        source_inventory, target_inventory = map(_digest, (source_inventory, target_inventory))
+        if not isinstance(message_ids, (list, tuple)) or len(message_ids) > 100000:
+            raise KnowledgeError("knowledge_inventory_expected_invalid")
+        wanted = sorted(_digest(value) for value in message_ids)
+        if len(wanted) != len(set(wanted)):
+            raise KnowledgeError("knowledge_inventory_expected_invalid")
+        with self.connection() as c:
+            for inventory in sorted({source_inventory, target_inventory}):
+                self._lock_inventory(c, inventory)
+            if _inventory_state(self._readiness(c, source_inventory)) != "ready":
+                raise KnowledgeError("knowledge_inventory_incomplete")
+            actual = c.execute(
+                "SELECT message_id,fingerprint FROM pao_knowledge.documents "
+                "WHERE inventory_sha256=%s AND message_id=ANY(%s) ORDER BY message_id",
+                (source_inventory, wanted),
+            ).fetchall()
+            if [row[0] for row in actual] != wanted:
+                raise KnowledgeError("knowledge_reuse_incomplete")
+            rows = c.execute(
+                "INSERT INTO pao_knowledge.documents "
+                "(inventory_sha256,message_id,revision_sha256,metadata,body,body_truncated,sources,fingerprint,search) "
+                "SELECT %s,message_id,revision_sha256,metadata,body,body_truncated,sources,fingerprint,search "
+                "FROM pao_knowledge.documents WHERE inventory_sha256=%s AND message_id=ANY(%s) "
+                "ON CONFLICT(inventory_sha256,message_id) DO NOTHING RETURNING message_id",
+                (target_inventory, source_inventory, wanted),
+            ).fetchall()
+            destination = c.execute(
+                "SELECT message_id,fingerprint FROM pao_knowledge.documents "
+                "WHERE inventory_sha256=%s AND message_id=ANY(%s) ORDER BY message_id",
+                (target_inventory, wanted),
+            ).fetchall()
+            if destination != actual:
+                raise KnowledgeError("knowledge_revision_conflict")
+            if rows:
+                c.execute(
+                    "UPDATE pao_knowledge.inventories SET ready=false,expected_count=NULL,"
+                    "expected_ids_sha256=NULL WHERE inventory_sha256=%s",
+                    (target_inventory,),
+                )
+        return {"reused_messages": len(wanted), "new_snapshot_rows": len(rows)}
 
     def stats(self, inventory_sha256: str):
         inventory_sha256 = _digest(inventory_sha256)

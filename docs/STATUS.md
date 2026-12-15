@@ -1,5 +1,58 @@
 # Implementation status — 2026-12-09
 
+## Standing-scope intake connection verified — 2026-12-15
+
+Owner-reported rollout installed reviewed executable commit
+`2688e9055064aa0aea3059624b93959b10b78e89` in separate Windows/ARM64 environments after its
+current-head CI and clean Codex review. The actual Orin synthetic tools suite also passed, with
+the Windows-only case explicitly skipped. The default-disabled scoped grant was seeded from
+the already verified corpus/ready index without copying originals, then enabled with an owner-
+selected expiry. Dedicated fixed-command SSH rejected shell/forwarding attempts and rejected
+checkpoint admission while the grant was disabled.
+
+The real finite Windows check returned `no_observed_changes` with an authenticated notice and
+no pending attempt. The receiver recorded the observation without accepting new byte batches;
+the accepted checkpoint/catalog and ready lexical baseline were unchanged. Runtime paths,
+operational counts and source references remain private. This is real no-change connection/
+checkpoint-reuse evidence, not a production changed-file or newly indexed-content acceptance.
+Changed/failed/partial paths remain supported by synthetic disposable-fixture tests; no test
+messages were inserted into the private export to manufacture a live delta.
+
+The scoped expiring standing grant remains enabled for later finite calls; no watcher, schedule,
+Outlook refresh, model/analysis, living-document or reporting-site permission was added. Existing
+corpus originals were retained. This intake rollout did not change chat/provider deployment;
+the independent context rollout is tracked separately. The owner knowledge wrapper follows the
+accepted folder checkpoint, with its prior wrapper retained for rollback. See
+[operator evidence and rollback](incremental-folder-intake.md#owner-reported-connection-acceptance).
+This follow-up is documentation-only; installed executable source remains the reviewed commit
+above. The new documentation head requires its own current-head CI/Codex review before merge.
+
+Earlier candidate-only records below are historical and superseded by this measured scope.
+
+## Standing-scope incremental folder intake candidate — 2026-12-15
+
+Issue #43 / [feature005 plan](../specs/005-folder-check-intake/plan.md) connects a finite existing-
+folder scan to authenticated Orin notices, an explicit default-disabled expiring owner folder
+grant, accepted-artifact reuse, delta-only intact transfer and ready lexical snapshot checkpoints.
+Unchanged files are not uploaded; unchanged local index revisions/vectors are reused. Missing
+source files are observations, not deletion authority. Current-scope checks surround I/O and
+readiness/checkpoint commit is atomic. No Outlook, watcher, schedule, model/cloud, content analysis,
+embedding, living-document/reporting write, new app permission or real-data test was performed.
+
+Synthetic Python3.11/PostgreSQL17 tools suite:322 passed, one Windows-only skip. This includes
+catalog/checkpoint/readiness backup+disposable restore, duplicates/lost acknowledgements,
+revocation/budget change during I/O, malformed plans/omitted attachments, partial index retry,
+unchanged revision reuse and oversized-file-last preservation. Ruff/format/diff checks passed.
+Hosted current-head CI/Codex review and reviewed installation/enrollment/live zero-change
+acceptance remain gates. [Operator commands and rollback](incremental-folder-intake.md) keep
+the old observation-only producer distinct from the new explicit intake connection.
+
+PR45 review identified a checkpoint admission race: a grant captured before waiting for the
+per-grant lock could survive owner revocation during that wait. A synthetic regression failed
+against the reviewed head, then passed after moving the current-grant read inside the acquired
+transaction. Updated full disposable PostgreSQL tools validation:323 passed, one Windows-only
+skip. Fresh current-head CI/Codex review remains required; no executable deployment was changed.
+
 ## One-shot folder observation producer
 
 Owner clarified that the PC invokes a short-lived worker over the existing completed export,
