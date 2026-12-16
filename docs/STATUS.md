@@ -8,9 +8,10 @@ excerpt through the existing paired-owner transport. SELECT-only current snapsho
 original-byte verification precede a bounded citation. An expiring, settings/owner-bound grant
 and durable stable UUID claim prevent replay, including uncertain/rejected sends. There is no
 polling, model inference, ongoing bot retrieval, attachment extraction or source/index mutation.
-Local synthetic tools with disposable PostgreSQL17:715 passed/1 Windows-only skip; Windows
-Python3.14:521 passed/195 database/platform skips. This includes28 selector cases (real SELECT-only
-role) and25 delivery lifecycle cases. Ruff/format pass. Current-head CI/Codex, separate reviewed
+Local synthetic tools with disposable PostgreSQL17:718 passed/1 Windows-only skip; Windows
+Python3.14:524 passed/195 database/platform skips. This includes28 selector cases (real SELECT-only
+role) and28 delivery lifecycle cases, including first-use claim-directory persistence and failure
+before token consumption. Ruff/format pass. Current-head CI/Codex, separate reviewed
 target installation and actual single-send/owner receipt remain pending gates.
 See [operator boundaries](one-shot-cited-email.md). No live success is claimed.
 

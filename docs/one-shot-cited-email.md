@@ -36,6 +36,8 @@ release import path with the same isolated interpreter. Do not point at an unrev
 ## One attempt and evidence
 
 A stable grant UUID is exclusively claimed under the paired-owner directory before querying.
+The claims directory's parent entry is fsynced before claim publication; failure stops before
+selection, token consumption or delivery. Claim-file/directory fsync precedes any send.
 Copying the grant to another path cannot reset the claim. Grant bytes, owner/settings bindings,
 expiry and source currentness are checked again before a durable `send_started` record and exactly
 one send through the existing Telegram transport. No polling or chat-service changes occur.
@@ -51,8 +53,8 @@ The command does not enable ongoing bot RAG, cloud fallback, tools or index muta
 
 ## Acceptance status
 
-Local tools with disposable PostgreSQL17:715 passed/1 Windows-only skip; Windows Python3.14:
-521 passed/195 database/platform skips. The53 new cases include the real SELECT-only reader,
+Local tools with disposable PostgreSQL17:718 passed/1 Windows-only skip; Windows Python3.14:
+524 passed/195 database/platform skips. The56 new cases include the real SELECT-only reader,
 original/metadata corruption, ambiguity/date ordering, late revocation and one-attempt lifecycle.
 Ruff, format and full-history Gitleaks checks pass. Current-head CI/Codex, separate target installation and the single
 live delivery remain pending. No live success is inferred from unit tests or review.

@@ -104,7 +104,11 @@ def _claim_directory(grant):
     if root.is_symlink():
         raise EmailTrialError("email_trial_claim_root_invalid")
     root.mkdir(mode=0o700, exist_ok=True)
-    return private_root(root)
+    root = private_root(root)
+    # The claim file fsync cannot persist a newly created directory's parent entry.
+    # Persist it before any claim or send, including when another invocation created it.
+    sync_directory(parent)
+    return root
 
 
 def _state(path, data, *, exclusive=False):
