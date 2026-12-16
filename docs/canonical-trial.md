@@ -64,3 +64,33 @@ historical extras are explicitly unsupported/partial, not ignored or given inven
 
 Hosted current-head CI/Codex and on-device synthetic/live acceptance remain pending at this
 source preparation checkpoint. No new runtime or corpus result is claimed by these local tests.
+
+## Actual supervised acceptance — 2026-12-16
+
+Executable source `fb4b220b5514cb70464e698fb8fc951eb4de8018` passed current-head CI and completed
+Codex review with no findings in PR49 before separate installation. The public source bundle
+was hash-verified on the actual ARM64 Orin; existing chat/intake environments were not replaced.
+Native ARM tools validation passed474 tests/1 Windows-only skip against a resource-bounded
+disposable PostgreSQL17 container with no private mounts. The reviewed modules also imported
+successfully under the existing host Python3.11.16. Test containers were removed afterward;
+no new background service, scheduler or startup unit was installed.
+
+The owner-authorized existing accepted checkpoint was pinned read-only, then the finite runner
+finished `ready` for its entire expected message set with zero failed/unprocessed messages.
+All pinned artifact byte hashes, full-body reconstruction, critical lexical-evidence offsets,
+marker membership and attachment links passed. Separate owner-only candidate records, input
+manifest, aggregate report and validation evidence remain on Orin outside source. No business
+content, original names, runtime configuration or private operational counts are published here.
+
+A separate persisted-readback check regenerated every expected record with the reviewed
+deterministic functions, rehashed every pinned original again and compared every stored record.
+All comparisons passed, including attachment identities/links, lexical checks, exact membership
+and report byte accounting. A subsequent read-only pin matched the pre-run checkpoint and
+source catalog, and the previous lexical index remained ready with its same aggregate statistics.
+
+This completes supervised generation and validation only. Original bytes remain intact; repeated
+quotes/signatures still remain where no independent proof was supplied. Attachment contents
+were not extracted/OCRed; checks do not establish semantic business-fact correctness. No candidate
+index was built/promoted, and no model/cloud, Telegram document disclosure, living-document,
+reporting-site or worker-permission change occurred. The installed executable remains the
+reviewed hash above; this later documentation head requires its own CI/Codex review before merge.
