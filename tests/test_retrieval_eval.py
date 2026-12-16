@@ -82,7 +82,7 @@ class Store:
 
     def search(self, candidate_id, query, *, limit):
         self.calls.append((candidate_id, query, limit))
-        case = next(case for case in synthetic_cases() if case.query == query)
+        case = next(case for case in synthetic_cases() if case.question == query)
         if case.case_id in self.override:
             return self.override[case.case_id]
         labels = list(ANSWERS[case.case_id][2])

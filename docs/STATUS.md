@@ -1,5 +1,16 @@
 # Implementation status — 2026-12-09
 
+## Bounded email passage retrieval candidate — 2026-12-16
+
+[Issue50](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/50) /
+[feature007](../specs/007-bounded-passage-retrieval/tasks.md) adds isolated full-body original-
+offset passages, exact readiness/source integrity, whole-packet budgeting and finite synthetic
+Bolt evaluation. Attachments remain separate/unextracted, and no active index or bot is changed.
+Local disposable PostgreSQL17 tools587 passed/1 Windows-only skip; Windows420/168 skips. RealPG
+and real packet/parser pass10 oracle cases with model answers explicitly mocked. Actual device/
+model outcomes remain separate gates after current-head CI/Codex review. See
+[candidate limits and operator gates](passage-retrieval-candidate.md).
+
 ## Supervised canonical trial completed through validation — 2026-12-16
 
 Reviewed executablefb4b220 passed hosted CI/Codex before separate actual Orin installation.

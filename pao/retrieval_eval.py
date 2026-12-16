@@ -214,7 +214,30 @@ def seed_prefix_baseline(store):
             item.source.sha256,
             {"subject": "Synthetic fixture " + item.label},
             item.body,
-            (item.source,),
+            (
+                item.source.model_dump(mode="json"),
+                *(
+                    Source(
+                        filename=name,
+                        sha256=hashlib.sha256(raw).hexdigest(),
+                        size=len(raw),
+                        archive_id=item.source.archive_id,
+                        object_path=item.source.object_path.rsplit("/", 1)[0] + "/" + name,
+                    ).model_dump(mode="json")
+                    for name, raw in (
+                        (
+                            "message.msg",
+                            b"synthetic message container: " + item.message_id.encode(),
+                        ),
+                        (
+                            "complete.json",
+                            json.dumps(
+                                {"schemaVersion": 1, "id": item.message_id, "attachments": []}
+                            ).encode(),
+                        ),
+                    )
+                ),
+            ),
         )
     store.complete_inventory(BASELINE_ID, tuple(item.message_id for item in fixtures))
 
@@ -422,7 +445,7 @@ def run_evaluation(
         row = {
             "case_id": case.case_id,
             "question": case.question,
-            "retrieval_query": case.query,
+            "retrieval_query": case.question,
             "expected_status": case.expected_status,
             "expected_parent_ids": list(case.parent_ids),
             "model_called": False,
@@ -445,7 +468,9 @@ def run_evaluation(
         stage = "retrieval"
         try:
             hits = _fixture_hits(
-                store.search(candidate_id, case.query, limit=search_limit), candidate_id, fixtures
+                store.search(candidate_id, case.question, limit=search_limit),
+                candidate_id,
+                fixtures,
             )
             wanted = set(case.parent_ids)
             retrieved = {hit["message_id"] for hit in hits}
@@ -456,7 +481,7 @@ def run_evaluation(
             row["retrieved_passages"] = len(hits)
             if baseline is not None:
                 try:
-                    old = baseline(case.query, min(search_limit, 10))
+                    old = baseline(case.question, min(search_limit, 10))
                     old_ids = {hit["message_id"] for hit in old}
                     row["baseline_parent_recall_at_k"] = (
                         len(wanted & old_ids) / len(wanted) if wanted else None
@@ -547,6 +572,7 @@ def run_evaluation(
     return {
         "version": VERSION,
         "data": "generated_synthetic_only",
+        "query_mode": "original_question_no_oracle_hints",
         "candidate_id": candidate_id,
         "status": "stopped_deadline" if stopped else "completed",
         "ready_claimed": False,
