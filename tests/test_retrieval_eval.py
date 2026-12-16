@@ -175,6 +175,49 @@ def test_fixtures_include_deep_and_real_window_boundary_facts():
     assert len(items) == 11
 
 
+def test_matching_number_with_wrong_quantity_unit_is_not_correct_evidence():
+    case = next(case for case in synthetic_cases() if case.case_id == "ordinary_fact")
+    selected = (fixture_hit("plain"),)
+    parsed = {
+        "status": "answered",
+        "answer": "84 bottles.",
+        "citations": [selected[0]["passage_id"]],
+    }
+    assert assess_answer(case, parsed, selected)["passed"] is False
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "29 July 2027 is obsolete. The current arrival is 24 July 2027.",
+        "Current arrival: 24 July 2027; obsolete date 29 July 2027.",
+        "The current arrival is 2027-07-24, not 2027-07-29.",
+    ],
+)
+def test_reversed_corrected_and_obsolete_dates_never_pass_the_oracle(answer):
+    case = next(case for case in synthetic_cases() if case.case_id == "corrected_date")
+    selected = (fixture_hit("correction"),)
+    parsed = {"status": "answered", "answer": answer, "citations": [selected[0]["passage_id"]]}
+    score = assess_answer(case, parsed, selected)
+    assert not score["facts_exact"] and not score["passed"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "29 July 2027.",
+        "The current arrival is 29 July 2027 (previously 24 July 2027).",
+        "29 July 2027 is current; 24 July 2027 is obsolete.",
+        "The corrected arrival is 2027-07-29, replacing 2027-07-24.",
+    ],
+)
+def test_corrected_date_can_preserve_accurately_qualified_history(answer):
+    case = next(case for case in synthetic_cases() if case.case_id == "corrected_date")
+    selected = (fixture_hit("correction"),)
+    parsed = {"status": "answered", "answer": answer, "citations": [selected[0]["passage_id"]]}
+    assert assess_answer(case, parsed, selected)["passed"]
+
+
 def test_known_fixture_oracle_passes_and_every_case_has_one_call(profile):
     store, provider = Store(), OracleProvider()
     report = evaluate(store, provider, profile)

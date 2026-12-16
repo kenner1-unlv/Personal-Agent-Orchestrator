@@ -6,10 +6,13 @@
 [feature007](../specs/007-bounded-passage-retrieval/tasks.md) adds isolated full-body original-
 offset passages, exact readiness/source integrity, whole-packet budgeting and finite synthetic
 Bolt evaluation. Attachments remain separate/unextracted, and no active index or bot is changed.
-Local disposable PostgreSQL17 tools587 passed/1 Windows-only skip; Windows420/168 skips. RealPG
+Local disposable PostgreSQL17 tools600 passed/1 Windows-only skip; Windows431/170 skips. RealPG
 and real packet/parser pass10 oracle cases with model answers explicitly mocked. Actual device/
 model outcomes remain separate gates after current-head CI/Codex review. See
 [candidate limits and operator gates](passage-retrieval-candidate.md).
+Codex review additionally found valid-looking source-pointer substitution and reversed-date
+oracle gaps; full admitted Source binding and correction-aware qualification regressions fix
+both. Wrong quantity units also fail the literal oracle. Fresh current-head review is required.
 
 ## Supervised canonical trial completed through validation — 2026-12-16
 

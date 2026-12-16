@@ -80,7 +80,7 @@ def _hit(value):
     except (ValueError, TypeError, UnicodeError):
         raise RetrievalError("retrieval_hit_invalid") from None
     if value["passage_id"] != passage_id(
-        value["message_id"], value["body_sha256"], start, end, text
+        value["message_id"], value["body_sha256"], start, end, text, source=source
     ):
         raise RetrievalError("retrieval_hit_identity_invalid")
     return {key: value[key] for key in required - {"source"}} | {

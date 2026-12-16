@@ -170,3 +170,17 @@ def test_compact_model_labels_resolve_only_to_exact_selected_provenance():
     for citations in (["C3"], ["C1", packet.citations[0]["passage_id"]]):
         with pytest.raises(RetrievalError):
             parse_answer(json.dumps(reply | {"citations": citations}), packet)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("archive_id", "00000000-0000-0000-0000-000000000002"),
+        ("object_path", "objects/9999"),
+    ],
+)
+def test_source_location_cannot_change_under_an_admitted_citation(field, value):
+    hit = hits(1)[0]
+    hit["source"] = {**hit["source"], field: value}
+    with pytest.raises(RetrievalError):
+        build_packet("Price?", [hit], profile())

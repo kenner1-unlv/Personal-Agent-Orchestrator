@@ -188,7 +188,7 @@ def synthetic_cases() -> tuple[EvaluationCase, ...]:
             "What quantity of cartons did Juniper accept for PO111?",
             "Juniper PO111 quantity",
             "answered",
-            (("84 cartons", "84"),),
+            (("84 cartons", "eighty-four cartons"),),
             (_id("plain"),),
         ),
     )
@@ -258,6 +258,23 @@ def _contains(text, aliases):
     )
 
 
+def _correction_qualification(answer):
+    """Finite fixture-specific qualification oracle, not a general semantic parser."""
+    text = _normalized(re.sub(r"[:=,]", " ", answer))
+    new = r"(?:29 july\s*2027|2027-07-29)"
+    old = r"(?:24 july\s*2027|2027-07-24)"
+    bad_patterns = (
+        new + r"\s+(?:(?:is|was|remains)\s+)?(?:the\s+)?(?:obsolete|incorrect|superseded|old)\b",
+        r"\b(?:obsolete|incorrect|superseded|old)\s+(?:(?:arrival|date|is|was|the|of|on)\s+){0,5}"
+        + new,
+        old
+        + r"\s+(?:(?:is|was|remains)\s+)?(?:the\s+)?(?:current|correct(?:ed)?|updated|new|final)\b",
+        r"\b(?:current|correct(?:ed)?|updated|new|final)\s+(?:(?:arrival|delivery|date|is|was|now|the|on)\s+){0,5}"
+        + old,
+    )
+    return not any(re.search(pattern, text) for pattern in bad_patterns)
+
+
 def assess_answer(case: EvaluationCase, parsed: dict, selected_citations: tuple[dict, ...]):
     """Finite literal/alias oracle. Passing is not a general semantic-correctness guarantee."""
     citation_map = {item["passage_id"]: item for item in selected_citations}
@@ -276,11 +293,13 @@ def assess_answer(case: EvaluationCase, parsed: dict, selected_citations: tuple[
         and (bool(ids) if expected else not ids)
         and cited_evidence in (None, 1.0)
     )
-    facts = all(_contains(parsed["answer"], aliases) for aliases in case.facts)
+    qualified = case.case_id != "corrected_date" or _correction_qualification(parsed["answer"])
+    facts = all(_contains(parsed["answer"], aliases) for aliases in case.facts) and qualified
     forbidden = any(_contains(parsed["answer"], (value,)) for value in case.forbidden)
     status = parsed["status"] == case.expected_status
     return {
         "status_correct": status,
+        "qualifications_correct": qualified,
         "facts_exact": facts if case.facts else None,
         "citations_legal": legal,
         "citations_correct": grounded,
@@ -313,7 +332,9 @@ def _fixture_hits(hits, candidate_id, fixtures):
             or hit.get("text") != item.body[start:end]
             or hit.get("source") != item.source.model_dump(mode="json")
             or hit.get("passage_id")
-            != passage_id(item.message_id, item.source.sha256, start, end, hit["text"])
+            != passage_id(
+                item.message_id, item.source.sha256, start, end, hit["text"], source=item.source
+            )
             or hit.get("version") != PASSAGE_VERSION
         ):
             raise EvaluationError("evaluation_foreign_hit")

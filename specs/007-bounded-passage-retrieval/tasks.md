@@ -6,8 +6,10 @@
 - [x] Private deterministic accepted-trial candidate builder; no active index writes.
 - [x] Independent golden/adversarial and disposable PostgreSQL/recovery tests.
 - [x] Finite synthetic retrieval/context/model oracle evaluation and mock tests.
-  - Full local PostgreSQL17 tools587 passed/1 Windows-only skip; Windows420 passed/168 skips.
+  - Full local PostgreSQL17 tools600 passed/1 Windows-only skip; Windows431 passed/170 skips.
     RealPG/realpacket/parser with mocked answers passes10 cases using original questions.
+  - Codex source-pointer/old-current reversal findings fixed; valid-looking pointer edits,
+    wrong units and reversed correction answers reject; accurately qualified history passes.
 - [ ] Ruff/format/full pytest/Gitleaks, issue-linked PR and completed current-head CI/Codex review.
 - [ ] Separate reviewed Orin installation and on-device synthetic validation.
 - [ ] Actual local Bolt evaluation with measured outcomes; private candidate completeness validation.

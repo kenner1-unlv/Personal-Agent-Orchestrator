@@ -13,7 +13,7 @@ full original body hash/reconstruction and prior retention proof before indexing
 It never reads a shortened legacy index body as its source and never rewrites originals.
 
 Default passages contain up to1200 Unicode characters with160-character overlap, stable IDs
-bound to version/parent/full-body hash/original range/passage-text hash, and a verified original
+bound to version/parent/full-body hash/original range/passage-text hash/full admitted Source, and a verified original
 body Source. Exact offsets preserve source-resolving citations. Original files are not split.
 Input limits remain4MiB/20,000 lines per body; NUL/invalid encoding is rejected rather than
 silently normalized. Per-parent10,000 passages, candidate50,000 parents/200,000 passages,
@@ -83,9 +83,15 @@ Stop using the operator command to roll back; preserve old index, accepted check
 
 ## Evidence at implementation checkpoint
 
-Local Python3.11/PostgreSQL17 tools suite:587 passed/1 Windows-only skip. Windows3.14:420 passed/
-168 dependency/platform skips. RealPG + real packet/parser + explicitly mocked answer oracle:
+Local Python3.11/PostgreSQL17 tools suite:600 passed/1 Windows-only skip. Windows3.14:431 passed/
+170 dependency/platform skips. RealPG + real packet/parser + explicitly mocked answer oracle:
 all10 cases pass, including deep evidence absent from the legacy prefix. Independent review
 found text-integrity, finalization-deadline and missing-row gaps; regressions cover their fixes.
 Ruff/format/Gitleaks and current-head hosted/device/model gates are tracked separately. No actual
 Bolt result, private candidate readiness or promoted retrieval behavior is claimed by mock tests.
+
+Codex findings fixed before installation: full admitted Source identity is part of passage IDs,
+so changing an otherwise valid archive UUID/path cannot redirect intact text citations. The
+finite correction oracle checks old/current qualifications rather than merely finding the new
+date somewhere in a response; reversals fail while accurate current/obsolete explanations pass.
+Wrong-unit quantity answers also fail. These added cases do not establish general semantic truth.
