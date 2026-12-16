@@ -331,9 +331,14 @@ def _message(manifest, message, archive, budget):
             }
         )
     if declared != set(by_name):
-        raise TrialError("cleanup_trial_attachment_membership_mismatch")
+        # Accepted intake catalogs retain historical missing artifacts. This first trial
+        # preserves their pinned references but does not invent current attachment ordinals.
+        raise TrialError("cleanup_trial_historical_artifacts_unsupported")
     # Strict UTF-8 retains BOM, CRLF and every other original codepoint/byte exactly.
-    text = saved["body.txt"].decode("utf-8")
+    try:
+        text = saved["body.txt"].decode("utf-8")
+    except UnicodeDecodeError:
+        raise TrialError("cleanup_trial_body_decode_failed") from None
     canonical = derive_email(message.message_id, text, known_sources=())
     validation = validate_canonical(
         canonical, saved["body.txt"], max_critical_checks=budget.limits.max_critical_checks
