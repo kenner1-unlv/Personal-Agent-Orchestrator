@@ -54,3 +54,13 @@ separate work. No owner Telegram/business-content disclosure occurs in this tria
 Implementation, review and live acceptance are separate gates. Synthetic and actual hardware/
 private-corpus results will be recorded here only when observed; no live completion is implied
 by the operator sequence above.
+
+Local combined Python3.11/PostgreSQL17 tools suite:474 passed/1 Windows-only skip, including
+seven read-only checkpoint/pointer/readiness/bounds tests and23 finite-runner regressions.
+Windows3.14 full suite:333 passed/142 dependency/platform skips; the source-link symlink
+regression is exercised on Linux. Ruff/format and Gitleaks passed. Independent review caught
+and corrected report quota accounting, attempted-file bounds and empty-reference view ordering;
+historical extras are explicitly unsupported/partial, not ignored or given invented ordinals.
+
+Hosted current-head CI/Codex and on-device synthetic/live acceptance remain pending at this
+source preparation checkpoint. No new runtime or corpus result is claimed by these local tests.

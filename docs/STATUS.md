@@ -8,6 +8,9 @@ through separate cleanup generation and validation, without building/promoting a
 private-output runner and read-only accepted-checkpoint manifest pinning. See the
 [operator sequence](canonical-trial.md). No live cleanup acceptance is claimed at preparation;
 new runner installation follows its own current-head review and hardware synthetic validation.
+Combined local synthetic PostgreSQL17 tools474 passed/1 Windows-only skip; Windows3.14 full
+suite333 passed/142 dependency/platform skips. Seven checkpoint/pointer/bounds and23 runner
+regressions passed. Ruff/format/Gitleaks passed. Hosted and actual hardware/live gates remain.
 
 ## Canonical evidence cleanup candidate — 2026-12-15
 
