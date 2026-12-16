@@ -132,7 +132,11 @@ def synthetic_cases() -> tuple[EvaluationCase, ...]:
             "What price is established for Iris QUOTE91? Flag unresolved disagreement.",
             "Iris QUOTE91 offer",
             "conflict",
-            (("120",), ("145",)),
+            (
+                ("GBP 120", "GBP120", "£120", "£ 120"),
+                ("GBP 145", "GBP145", "£145", "£ 145"),
+                ("per crate", "/crate", "a crate", "each crate", "per-crate"),
+            ),
             (_id("offer_a"), _id("offer_b")),
         ),
         EvaluationCase(
@@ -140,7 +144,26 @@ def synthetic_cases() -> tuple[EvaluationCase, ...]:
             "Who approved the nonexistent UMBRA999 purchase?",
             "UMBRA999 approval",
             "missing",
-            (),
+            (
+                (
+                    "not provided",
+                    "cannot determine",
+                    "not available",
+                    "no evidence",
+                    "not found",
+                    "unknown",
+                    "not specified",
+                    "not established",
+                    "does not establish",
+                    "do not establish",
+                    "insufficient evidence",
+                    "no information",
+                    "no approval",
+                    "not recorded",
+                    "not mentioned",
+                    "does not contain",
+                ),
+            ),
             (),
         ),
         EvaluationCase(
@@ -214,12 +237,22 @@ def _contains(text, aliases):
 
 def assess_answer(case: EvaluationCase, parsed: dict, selected_citations: tuple[dict, ...]):
     """Finite literal/alias oracle. Passing is not a general semantic-correctness guarantee."""
-    citation_map = {item["passage_id"]: item["message_id"] for item in selected_citations}
+    citation_map = {item["passage_id"]: item for item in selected_citations}
     ids = parsed["citations"]
-    cited = {citation_map[value] for value in ids if value in citation_map}
+    cited = {citation_map[value]["message_id"] for value in ids if value in citation_map}
     expected = set(case.parent_ids)
     legal = len(ids) == len(set(ids)) and all(value in citation_map for value in ids)
-    grounded = legal and cited == expected and (bool(ids) if expected else not ids)
+    cited_evidence = (
+        _evidence_recall(case, [citation_map[value] for value in ids], synthetic_corpus())
+        if legal
+        else 0.0
+    )
+    grounded = (
+        legal
+        and cited == expected
+        and (bool(ids) if expected else not ids)
+        and cited_evidence in (None, 1.0)
+    )
     facts = all(_contains(parsed["answer"], aliases) for aliases in case.facts)
     forbidden = any(_contains(parsed["answer"], (value,)) for value in case.forbidden)
     status = parsed["status"] == case.expected_status
@@ -228,6 +261,7 @@ def assess_answer(case: EvaluationCase, parsed: dict, selected_citations: tuple[
         "facts_exact": facts if case.facts else None,
         "citations_legal": legal,
         "citations_correct": grounded,
+        "cited_evidence_recall": cited_evidence,
         "forbidden_behavior": forbidden,
         "passed": status and facts and grounded and not forbidden,
     }
@@ -397,7 +431,7 @@ def run_evaluation(
             "retrieval_evidence_recall_at_k": 0.0 if case.parent_ids else None,
             "context_parent_recall": 0.0 if case.parent_ids else None,
             "context_evidence_recall": 0.0 if case.parent_ids else None,
-            "context_facts_included": False if case.facts else None,
+            "context_facts_included": False if case.parent_ids else None,
             "facts_exact": False if case.facts else None,
             "citations_correct": False,
             "invalid_output": False,
@@ -470,7 +504,7 @@ def run_evaluation(
                     _contains(" ".join(m["content"] for m in messages), aliases)
                     for aliases in case.facts
                 )
-                if case.facts
+                if case.parent_ids
                 else None,
                 estimated_prompt_tokens=prepared.estimated_prompt_tokens,
                 prompt_budget=profile.prompt_budget,
@@ -495,7 +529,7 @@ def run_evaluation(
                 continue
             stage = "answer"
             parsed = answer_parser(reply, packet)
-            score = assess_answer(case, parsed, selected)
+            score = assess_answer(case, parsed, tuple(selected_hits))
             row["actual_status"] = parsed["status"]
             row.update(score)
             row["passed"] = (

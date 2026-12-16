@@ -226,7 +226,7 @@ def test_conflict_requires_both_independent_parent_sources():
     a, b = fixture_hit("offer_a"), fixture_hit("offer_b")
     parsed = {
         "status": "conflict",
-        "answer": "GBP 120 and GBP 145 disagree.",
+        "answer": "GBP 120 and GBP 145 per crate disagree.",
         "citations": [a["passage_id"]],
     }
     assert assess_answer(case, parsed, (a, b))["passed"] is False
@@ -341,3 +341,45 @@ def test_seeding_is_finite_and_passes_only_generated_fixtures():
     store = SeedStore()
     result = seed_synthetic_candidate(store)
     assert result["expected_messages"] == len(store.rows) == 11
+
+
+def test_missing_status_does_not_make_fabricated_approver_pass(profile):
+    provider = OracleProvider()
+    provider.override["unknown_abstention"] = json.dumps(
+        {
+            "status": "missing",
+            "answer": "Juniper approved it.",
+            "citations": [],
+        }
+    )
+    row = next(
+        row
+        for row in evaluate(Store(), provider, profile)["cases"]
+        if row["case_id"] == "unknown_abstention"
+    )
+    assert row["status_correct"] and row["citations_correct"]
+    assert row["context_facts_included"] is None
+    assert row["facts_exact"] is False and row["passed"] is False
+
+
+def test_conflicting_correct_numbers_with_wrong_currency_do_not_pass():
+    case = next(case for case in synthetic_cases() if case.case_id == "conflicting_offers")
+    a, b = fixture_hit("offer_a"), fixture_hit("offer_b")
+    parsed = {
+        "status": "conflict",
+        "answer": "USD 120 and USD 145 per crate disagree.",
+        "citations": [a["passage_id"], b["passage_id"]],
+    }
+    score = assess_answer(case, parsed, (a, b))
+    assert score["status_correct"] and score["citations_correct"]
+    assert not score["facts_exact"] and not score["passed"]
+
+
+def test_citing_wrong_passage_of_right_parent_does_not_pass_correct_answer():
+    case = synthetic_cases()[0]
+    first, tail = fixture_hit("deep", first=True), fixture_hit("deep")
+    parsed = {"status": "answered", "answer": "VESPER274.", "citations": [first["passage_id"]]}
+    score = assess_answer(case, parsed, (first, tail))
+    assert score["facts_exact"] and score["citations_legal"]
+    assert score["cited_evidence_recall"] == 0
+    assert not score["citations_correct"] and not score["passed"]
