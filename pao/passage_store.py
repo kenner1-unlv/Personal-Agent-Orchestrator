@@ -136,8 +136,9 @@ def _source(value):
     return source
 
 
-def passage_id(message_id, body_sha256, start, end, text, version=VERSION):
+def passage_id(message_id, body_sha256, start, end, text, version=VERSION, *, source):
     message_id, body_sha256 = map(_digest, (message_id, body_sha256))
+    pointer = _source(source)
     if (
         version != VERSION
         or type(start) is not int
@@ -146,15 +147,21 @@ def passage_id(message_id, body_sha256, start, end, text, version=VERSION):
         or not 0 <= start < end
         or end - start != len(text)
         or len(text) > 8000
+        or pointer.sha256 != body_sha256
+        or end > pointer.size
     ):
         raise PassageError("passage_hit_invalid")
     try:
         text_sha = hashlib.sha256(text.encode()).hexdigest()
     except UnicodeError:
         raise PassageError("passage_hit_invalid") from None
+    source_sha = hashlib.sha256(
+        json.dumps(pointer.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
     return hashlib.sha256(
         json.dumps(
-            [version, message_id, body_sha256, start, end, text_sha], separators=(",", ":")
+            [version, message_id, body_sha256, start, end, text_sha, source_sha],
+            separators=(",", ":"),
         ).encode()
     ).hexdigest()
 
@@ -199,7 +206,9 @@ def split_passages(
         end = min(len(body), start + chars)
         result.append(
             {
-                "passage_id": passage_id(message_id, body_sha, start, end, body[start:end]),
+                "passage_id": passage_id(
+                    message_id, body_sha, start, end, body[start:end], source=source
+                ),
                 "message_id": message_id,
                 "start": start,
                 "end": end,
@@ -630,7 +639,7 @@ class PassageStore:
                 or not 0 <= start < end <= length
                 or ptr.sha256 != sha
                 or ptr.size != size
-                or stored_id != passage_id(message, sha, start, end, text, version)
+                or stored_id != passage_id(message, sha, start, end, text, version, source=ptr)
             ):
                 raise PassageError("passage_hit_invalid")
             hits.append(
