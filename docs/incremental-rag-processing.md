@@ -118,3 +118,45 @@ UPDATE access to immutable raw snapshot history. Freshness now locks only the au
 folder pointer: this freezes checkpoint advancement while immutable snapshot metadata is read.
 A restricted-role real-PG regression reads/searches current views without raw-snapshot UPDATE.
 Do not widen runtime snapshot-history permissions merely to satisfy a read lock.
+
+## Actual supervised processing acceptance — 2026-12-16
+
+Initial reviewed executable5e4b845 passed hosted CI/Codex and actual ARM661 tests/1 platform
+skip before owner initialization/bootstrap. Restricted-runtime preflight exposed the excessive
+snapshot-row read lock; it was fixed, regression-tested and separately reviewed as executable
+`b06bede0cb9fc19026f6d5848fe1909ba319867f`. Actual ARM662 tests/1 Windows-only skip passed for
+that revision. Public source bundles and Windows module resources were verified (archive EOL
+conversion normalized for Git comparison); worker enrollment identity remained exactly unchanged.
+
+The owner initialized metadata tables and granted only required processing-table access to the
+existing scoped Orin runtime. No raw snapshot-history UPDATE, DELETE or schema-creation right
+was added; runtime status/current search was verified under the restricted role. The policy
+first denied work while disabled, then was owner-enabled for the same enrolled scope. Prior
+policy, wire launcher, runtime settings and PC launcher remain privately backed up.
+
+The finite owner bootstrap finished current against the actual newer accepted checkpoint with
+zero failed/pending records. It referenced the validated baseline canonical files and existing
+passage component, derived only legitimate changed/new canonical records and added only delta
+passage rows. The unchanged old row count remained identical. A separate audit resolved and
+hash-checked every selected canonical file, verified new-cache-only growth, component/membership
+coverage, deduplicated content identities with every delivery link, and actual stale-checkpoint
+query refusal. Private operational counts/IDs/content/configuration/reports stay on Orin.
+
+The fixed reviewed SSH launcher and trusted server policy pointer were activated, followed by
+the reviewed PC source/optional processing launcher. Authenticated PC status matched the actual
+accepted checkpoint and current RAG view. An arbitrary-command sentinel probe returned the
+fixed protocol failure, not shell execution; SSH key/restrictions were unchanged. No background
+watcher, scheduler, model/bot connection, extraction/OCR, cloud or living-document/site change
+was introduced. Disposable validation containers were removed.
+
+A real updated PC invocation observed no source changes and reported current RAG after finite
+follow-through: no uploads, derived records, registration attempts or source processing. This
+is actual no-change hook/reuse evidence, alongside actual processing of the previously accepted
+legitimate delta. A new production changed-after-install event is not claimed; it remains
+covered by synthetic real-PG/authenticated protocol integration until legitimate input arrives.
+
+Raw accepted catalog, legacy lexical index and checkpoint remain authoritative; the RAG view is
+now explicitly current relative to that accepted snapshot. That is data readiness, not model
+answer acceptance or external mailbox sync. The prior no-evidence model-output gap remains a
+consumer blocker and no chatbot/answer promotion occurred. Installed runtime code staysb06bede;
+this later documentation-only head requires fresh CI/Codex review before merge.
