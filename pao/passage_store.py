@@ -21,7 +21,61 @@ MAX_MESSAGE_PASSAGES = 10000
 MAX_CANDIDATE_PASSAGES = 200000
 MAX_MESSAGES = 50000
 STOPWORDS = frozenset(
-    ["a", "an", "the", "what", "which", "when", "where", "who", "how", "is", "are", "was", "were", "be", "been", "being", "do", "does", "did", "can", "could", "would", "should", "please", "tell", "me", "us", "you", "your", "i", "we", "it", "its", "this", "that", "these", "those", "of", "for", "to", "about", "and", "or", "in", "on", "at", "with", "from", "as", "by", "have", "has", "had"]
+    [
+        "a",
+        "an",
+        "the",
+        "what",
+        "which",
+        "when",
+        "where",
+        "who",
+        "how",
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "do",
+        "does",
+        "did",
+        "can",
+        "could",
+        "would",
+        "should",
+        "please",
+        "tell",
+        "me",
+        "us",
+        "you",
+        "your",
+        "i",
+        "we",
+        "it",
+        "its",
+        "this",
+        "that",
+        "these",
+        "those",
+        "of",
+        "for",
+        "to",
+        "about",
+        "and",
+        "or",
+        "in",
+        "on",
+        "at",
+        "with",
+        "from",
+        "as",
+        "by",
+        "have",
+        "has",
+        "had",
+    ]
 )
 SQL = """
 CREATE SCHEMA pao_passages;
@@ -80,10 +134,30 @@ def _source(value):
     return source
 
 
-def _passage_id(message_id, body_sha, start, end):
+def passage_id(message_id, body_sha256, start, end, text, version=VERSION):
+    message_id, body_sha256 = map(_digest, (message_id, body_sha256))
+    if (
+        version != VERSION
+        or type(start) is not int
+        or type(end) is not int
+        or not isinstance(text, str)
+        or not 0 <= start < end
+        or end - start != len(text)
+        or len(text) > 8000
+    ):
+        raise PassageError("passage_hit_invalid")
+    try:
+        text_sha = hashlib.sha256(text.encode()).hexdigest()
+    except UnicodeError:
+        raise PassageError("passage_hit_invalid") from None
     return hashlib.sha256(
-        json.dumps([VERSION, message_id, body_sha, start, end], separators=(",", ":")).encode()
+        json.dumps(
+            [version, message_id, body_sha256, start, end, text_sha], separators=(",", ":")
+        ).encode()
     ).hexdigest()
+
+
+_passage_id = passage_id
 
 
 def split_passages(
@@ -123,7 +197,7 @@ def split_passages(
         end = min(len(body), start + chars)
         result.append(
             {
-                "passage_id": _passage_id(message_id, body_sha, start, end),
+                "passage_id": passage_id(message_id, body_sha, start, end, body[start:end]),
                 "message_id": message_id,
                 "start": start,
                 "end": end,
@@ -242,12 +316,16 @@ class PassageStore:
     @contextmanager
     def connection(self):
         with connect(self.dsn) as c:
+            c.execute("SET LOCAL statement_timeout='30s'")
+            c.execute("SET LOCAL lock_timeout='5s'")
             c.execute("SELECT pg_advisory_xact_lock_shared(%s)", (SCHEMA_LOCK,))
             verify_passage_schema(c)
             yield c
 
     def initialize(self):
         with connect(self.dsn) as c:
+            c.execute("SET LOCAL statement_timeout='30s'")
+            c.execute("SET LOCAL lock_timeout='5s'")
             c.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK,))
             if not c.execute(
                 "SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='pao_passages')"
@@ -476,23 +554,36 @@ class PassageStore:
                 return []
             rows = c.execute(
                 "WITH q AS(SELECT websearch_to_tsquery('simple'::regconfig,%s) query) "
-                "SELECT p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version "
+                "SELECT p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version,m.body_length,m.body_bytes "
                 "FROM pao_passages.passages p JOIN pao_passages.messages m USING(candidate_id,message_id),q "
                 "WHERE p.candidate_id=%s AND p.search @@ q.query "
                 "ORDER BY ts_rank_cd(p.search,q.query) DESC,p.message_id,p.start_offset LIMIT %s",
                 (expression, candidate_id, limit),
             ).fetchall()
-        return [
-            {
-                "candidate_id": candidate_id,
-                "passage_id": p,
-                "message_id": m,
-                "start": start,
-                "end": end,
-                "text": text,
-                "body_sha256": sha,
-                "source": source,
-                "version": version,
-            }
-            for p, m, start, end, text, sha, source, version in rows
-        ]
+        hits = []
+        for stored_id, message, start, end, text, sha, raw_source, version, length, size in rows:
+            ptr = _source(raw_source)
+            if (
+                type(length) is not int
+                or type(size) is not int
+                or not 0 <= length <= size <= MAX_BODY_BYTES
+                or not 0 <= start < end <= length
+                or ptr.sha256 != sha
+                or ptr.size != size
+                or stored_id != passage_id(message, sha, start, end, text, version)
+            ):
+                raise PassageError("passage_hit_invalid")
+            hits.append(
+                {
+                    "candidate_id": candidate_id,
+                    "passage_id": stored_id,
+                    "message_id": message,
+                    "start": start,
+                    "end": end,
+                    "text": text,
+                    "body_sha256": sha,
+                    "source": ptr.model_dump(mode="json"),
+                    "version": version,
+                }
+            )
+        return hits
