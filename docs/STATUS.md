@@ -15,6 +15,16 @@ before token consumption. Ruff/format pass. Current-head CI/Codex, separate revi
 target installation and actual single-send/owner receipt remain pending gates.
 See [operator boundaries](one-shot-cited-email.md). No live success is claimed.
 
+Executable b71f3d7 subsequently passed hosted CI and completed clean current-head Codex review;
+the first review's parent-directory persistence finding was fixed and resolved. Separate verified
+Orin installation passed56 actual ARM synthetic tests, including disposable SELECT-only PG.
+Private default-off policy refusal and SELECT-only grants were verified without token disclosure.
+The actual finite selector returned ambiguous sender and one clarification received API acknowledgement;
+no email excerpt/selected-email citation was delivered. Grant and reader login are disabled, audit
+claim retained, temporary synthetic database removed and existing chat still running unchanged.
+Exact sender input and separate owner receipt remain open; no resend occurred. This evidence-only
+documentation head requires fresh CI/Codex. Installed executable remains b71f3d7.
+
 ## Incremental canonical/RAG processing current — 2026-12-16
 
 Reviewed runtimeb06bede passed current-head CI/Codex, verified separate installation and actual

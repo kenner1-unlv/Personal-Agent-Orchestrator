@@ -56,5 +56,16 @@ The command does not enable ongoing bot RAG, cloud fallback, tools or index muta
 Local tools with disposable PostgreSQL17:718 passed/1 Windows-only skip; Windows Python3.14:
 524 passed/195 database/platform skips. The56 new cases include the real SELECT-only reader,
 original/metadata corruption, ambiguity/date ordering, late revocation and one-attempt lifecycle.
-Ruff, format and full-history Gitleaks checks pass. Current-head CI/Codex, separate target installation and the single
-live delivery remain pending. No live success is inferred from unit tests or review.
+Ruff, format and full-history Gitleaks checks pass.
+
+Executable b71f3d7 passed hosted CI and completed clean Codex review after the first review's
+parent-directory durability finding was fixed/resolved. The separate hash-verified Orin release
+passed56 actual ARM synthetic cases, including a disposable SELECT-only PostgreSQL role. Private
+reader grants and disabled-policy refusal were verified; no token bytes entered diagnostics.
+
+The supervised finite invocation returned ambiguous sender, and Telegram acknowledged one
+clarification. **No email excerpt or selected-email citation was delivered.** Exact sender input
+is required before a subsequent authorized trial. The used grant and reader login are disabled;
+the non-replayable claim/audit remain private. Temporary synthetic PG was removed; the existing
+chat service remains running without upgrade/restart. Physical owner receipt is unconfirmed.
+This evidence-only documentation head requires fresh CI/Codex; installed code stays b71f3d7.
