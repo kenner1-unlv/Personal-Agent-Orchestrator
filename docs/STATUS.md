@@ -1,5 +1,14 @@
 # Implementation status — 2026-12-09
 
+## Authorized supervised cleanup trial preparation — 2026-12-15
+
+PR47 merged with current-head CI/Codex review and resolved findings. Owner authorized proceeding
+through separate cleanup generation and validation, without building/promoting an index.
+[Issue #48](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/48) tracks a finite
+private-output runner and read-only accepted-checkpoint manifest pinning. See the
+[operator sequence](canonical-trial.md). No live cleanup acceptance is claimed at preparation;
+new runner installation follows its own current-head review and hardware synthetic validation.
+
 ## Canonical evidence cleanup candidate — 2026-12-15
 
 Issue [#46](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/46) / T029 adds

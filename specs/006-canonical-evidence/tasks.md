@@ -9,8 +9,15 @@
 - [x] Required local lint/format checks and full disposable PostgreSQL tools suite:444 passed/1 skip;
       local Windows311 passed/134 dependency/platform skips.
 - [x] Fix Codex title-case footer ambiguity and quadratic quote matching; regression tests pass.
-- [ ] Hosted CI, Gitleaks and completed current-head Codex review.
-- [ ] Explicit later backfill/deployment acceptance (not authorized/claimed by this PR).
+- [x] Hosted CI, Gitleaks and completed current-head Codex review for16e46c3; PR47 merged.
+- [ ] Owner-authorized supervised trial through validation (no index promotion).
+  - [ ] Read-only accepted-checkpoint pinning and finite private-output runner, synthetic tests.
+  - [ ] Current-head CI/Codex review before installation of new runner.
+  - [ ] Separate Orin installation, hardware synthetic checks and pinned real-corpus trial.
+  - [ ] Aggregate retention/provenance/failure evidence; originals/current index unchanged.
+
+Owner authorized this follow-up after PR47. No candidate index build or promotion is authorized
+in this run. Initial pass uses no inferred quote/signature references: ambiguous text remains.
 
 No extraction/OCR, semantic chunks/embeddings/labels, business events, living documents or external
 site writes are completed by canonical representation tests. Originals never become expendable.
