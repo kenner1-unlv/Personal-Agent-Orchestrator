@@ -144,7 +144,10 @@ def read_record(root, message_id, record_sha, *, bootstrap=None):
         private_root(path.parent)
         raw = _read_record_file(path, budget)
         if hashlib.sha256(raw).hexdigest() == record_sha:
-            return json.loads(raw)
+            value = json.loads(raw)
+            if not isinstance(value, dict) or value.get("message_id") != message_id:
+                raise RagProcessError("rag_record_identity_mismatch")
+            return value
     raise RagProcessError("rag_record_missing")
 
 
@@ -296,8 +299,12 @@ def _bootstrap_config(value, snapshot, archive, budget):
     summary = report.get("summary", {})
     if (
         data.get("manifest") != old.model_dump(mode="json")
+        or data.get("canonical_manifest_sha256")
+        != hashlib.sha256(old.model_dump_json().encode()).hexdigest()
         or data.get("archive_root") != str(archive)
         or old.inventory.source_root != snapshot.manifest.inventory.source_root
+        or report.get("version") != 1
+        or report.get("scope") != "separate_private_derived_trial_no_index_promotion"
         or report.get("inventory_sha256") != old.inventory_sha256
         or summary.get("ready") is not True
         or report.get("failures") != []
@@ -700,6 +707,7 @@ def _process_latest(
         "expected_messages": len(messages),
         "attempted_messages": attempted,
         "registered_messages": registered,
+        "carried_members": started.get("reused_members", 0),
         "reused_records": reused,
         "derived_records": derived,
         "failed_messages": failures,
