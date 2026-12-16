@@ -1,5 +1,35 @@
 # Implementation status — 2026-12-09
 
+## Supervised canonical trial completed through validation — 2026-12-16
+
+Reviewed executablefb4b220 passed hosted CI/Codex before separate actual Orin installation.
+Native ARM synthetic tools474 passed/1 Windows-only skip; installed host imports passed on
+Python3.11.16. The finite owner-authorized pinned existing-corpus trial completed its full
+expected set with zero failed/unprocessed messages. Original hashes, full bodies, lexical
+retention and attachment provenance validated; an independent persisted readback regenerated
+all records and rehashed every original with all comparisons passing. A post-run pin confirmed
+the accepted checkpoint/source catalog unchanged, and the old lexical index remained ready.
+
+Only private separate candidate records were created. No original/index mutation, extraction,
+index build/promotion, model/cloud/Telegram disclosure, living-document/site write or new worker
+permission/service occurred. Quote/signature removal without independent proof was deliberately
+not attempted. Private operational counts/content remain off public source. See
+[actual acceptance and limits](canonical-trial.md#actual-supervised-acceptance--2026-12-16).
+This documentation-only follow-up requires its own current-head CI/Codex review before merge;
+installed executable source remains the previously reviewed hash above.
+
+## Authorized supervised cleanup trial preparation — 2026-12-15
+
+PR47 merged with current-head CI/Codex review and resolved findings. Owner authorized proceeding
+through separate cleanup generation and validation, without building/promoting an index.
+[Issue #48](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/48) tracks a finite
+private-output runner and read-only accepted-checkpoint manifest pinning. See the
+[operator sequence](canonical-trial.md). No live cleanup acceptance is claimed at preparation;
+new runner installation follows its own current-head review and hardware synthetic validation.
+Combined local synthetic PostgreSQL17 tools474 passed/1 Windows-only skip; Windows3.14 full
+suite333 passed/142 dependency/platform skips. Seven checkpoint/pointer/bounds and23 runner
+regressions passed. Ruff/format/Gitleaks passed. Hosted and actual hardware/live gates remain.
+
 ## Canonical evidence cleanup candidate — 2026-12-15
 
 Issue [#46](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/46) / T029 adds

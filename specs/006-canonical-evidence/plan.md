@@ -19,3 +19,19 @@
 
 Public source/tests are synthetic. Existing private mail/export/settings/runtime remain untouched.
 No third-party parser/model dependency is necessary for this conservative evidence representation.
+
+## Authorized supervised trial follow-up
+
+Pin the accepted ready intake checkpoint using a read-only repeatable-read transaction. Build
+a bounded private manifest with exact inventory/source membership. A finite runner independently
+verifies every archive byte hash, complete marker and attachment relationship; writes separately
+versioned email/link evidence under an owner-only new directory; and checks lossless original
+reconstruction plus critical lexical-evidence coverage. Terminal output is aggregate fixed-schema
+only. Missing/oversized/invalid evidence is explicit partial/not-ready, not silent success.
+
+Use no inferred independent message/signature references in this initial conservative pass;
+therefore repeated quotes remain rather than claiming whole-corpus quote deduplication. No DB
+schema/permission change, intake checkpoint mutation, index build/promotion or model call occurs.
+Review new runner source with synthetic CI/Codex before separate installation. On-device synthetic
+validation precedes the actual pinned corpus run. Preserve private output/failure evidence and
+all originals, including any interrupted/partial run; report aggregate results honestly.
