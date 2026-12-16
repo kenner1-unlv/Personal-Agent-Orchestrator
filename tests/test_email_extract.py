@@ -301,6 +301,26 @@ def test_exact_address_in_multi_sender_metadata_cannot_disappear(mail):
     assert mail.select(sender_query="riley@example.test").status == "ambiguous_sender"
 
 
+def test_exact_address_ignores_other_senders_address_like_display_name(mail):
+    correct = mail.add(
+        "actual-target",
+        "2027-01-01T12:00:00Z",
+        sender="Target <target@example.test>",
+        body="Actual target email",
+    )
+    decoy = mail.add(
+        "display-decoy",
+        "2027-01-02T12:00:00Z",
+        sender='"target@example.test" <other@example.test>',
+        body="Different sender email",
+    )
+    result = mail.select(sender_query="target@example.test")
+    assert result.status == "selected"
+    assert correct in result.message_text and decoy not in result.message_text
+    assert "Actual target email" in result.message_text
+    assert "Different sender email" not in result.message_text
+
+
 @pytest.fixture
 def database():
     admin = os.environ.get("PAO_TEST_DATABASE_URL")

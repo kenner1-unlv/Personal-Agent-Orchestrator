@@ -95,6 +95,9 @@ def _matches(raw, address, words):
     if address is not None:
         # A malformed/multi-address envelope containing the requested identity must
         # become ambiguous, not disappear and permit an older apparently unique hit.
+        identity = _identity(raw)
+        if identity is not None:
+            return identity == address
         return address in {match.casefold() for match in SMTP.findall(raw)}
     available = set(re.findall(r"[^\W_]+", raw.casefold()))
     return all(word in available for word in words)
