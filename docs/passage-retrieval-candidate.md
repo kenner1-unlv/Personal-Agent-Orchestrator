@@ -96,3 +96,43 @@ finite correction oracle checks old/current qualifications rather than merely fi
 date somewhere in a response; reversals fail while accurate current/obsolete explanations pass.
 Past-tense corrected-to/updated-to explanations are distinguished from current-date assertions.
 Wrong-unit quantity answers also fail. These added cases do not establish general semantic truth.
+
+## Actual Orin candidate/evaluation — 2026-12-16
+
+Executable `6368459b52dced9b4ba4c190521788c32c55075a` passed exact-head hosted CI and completed
+Codex review after all findings were fixed/resolved. Its public bundle hash was verified on
+the actual ARM64 Orin and installed separately, without replacing chat/intake environments.
+Native tools603 passed/1 Windows-only skip against a resource-bounded disposable PostgreSQL17
+container with no private mounts. Standalone non-secret profile settings were copied from the
+deployed configuration without opening the Telegram token or changing any service setting.
+
+The real existing Bolt provider made exactly10 calls over generated synthetic fixtures, with no
+retries or private business input. All9 answer-bearing cases retrieved their qualified evidence
+and included it in the model packet;9 answers passed fact/currency/unit/qualification/cited-
+passage checks. This included deep/boundary facts, near-identical POs, negation, correction,
+unresolved conflict, instruction-like source data and Unicode. The deliberate empty-evidence
+case failed structured-answer validation, producing one invalid-output outcome. That failure
+is retained; it was not retried, marked as a pass or characterized as a proven hallucination.
+
+Observed inference latency averaged2.24s including the first14.31s request; subsequent requests
+averaged approximately0.90s. Actual packets charged1251–2764 conservative prompt units against
+a13824-unit prompt allowance in the16384 interactive/32768 resident configuration. These cases
+demonstrate retrieval/context inclusion and observed answer behavior, **not near-limit model
+reasoning accuracy or a maximum-window stress test**. Unit tests independently exercise packet
+budgets at4096/8192/16384/32768. Conversation-history integration remains untested/deferred.
+
+The already approved private canonical corpus then populated only the isolated candidate
+namespace. Its finite build finished `candidate_ready` with zero failed/unprocessed parents,
+full original-body rehash/retention validation and successful exact-parent/passage finalization.
+Private reports, counts, candidate identity and source pointers remain owner-only on Orin.
+A post-build read-only pin matched the original accepted checkpoint/source catalog, and legacy
+index readiness/statistics were unchanged. Originals and archived attachments were not modified.
+No private text was used in the model experiment. Disposable validation/evaluation containers
+were removed; no new always-on service or bot/model/worker permission was installed.
+
+The index is ready as a **candidate collection**, not a production answer system. Model-quality
+acceptance is9/10, not green. Before any consumer/promotion step, handle an empty/insufficient
+packet deterministically (the existing packet exposes `evidence_missing`) and verify that safe
+abstention path. No model fallback, extra retry, index promotion or Telegram connection occurred.
+This later acceptance documentation does not change the installed executable hash above and
+requires its own current-head CI/Codex before merge.

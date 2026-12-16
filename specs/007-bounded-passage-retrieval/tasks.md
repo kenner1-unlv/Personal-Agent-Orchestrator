@@ -11,9 +11,16 @@
   - Codex source-pointer/old-current reversal findings fixed; valid-looking pointer edits,
     wrong units and reversed correction answers reject; accurately qualified history passes.
   - Follow-up oracle regression accepts accurate past-tense corrected-to/updated-to transitions.
-- [ ] Ruff/format/full pytest/Gitleaks, issue-linked PR and completed current-head CI/Codex review.
-- [ ] Separate reviewed Orin installation and on-device synthetic validation.
-- [ ] Actual local Bolt evaluation with measured outcomes; private candidate completeness validation.
+- [x] Ruff/format/full pytest/Gitleaks and issue-linked PR51; executable6368459 passed completed
+      current-head CI/Codex before installation. Later documentation requires its own review.
+- [x] Separate reviewed Orin installation and on-device synthetic validation:603 passed/1 skip.
+- [x] Actual local Bolt evaluation with measured outcomes; private candidate completeness validation.
+  - Actual synthetic model answers9/10 passed; all answer-bearing evidence retrieved/included.
+    Deliberate no-evidence case failed structured output validation; no retries/promotion.
+  - Approved private candidate finished ready with exact expected parents, full body hash/range
+    coverage and zero failures. Accepted checkpoint/source catalog and legacy index unchanged.
+- [ ] Future consumer/promotion gate: handle missing evidence reliably outside model inference;
+      actual negative-case validation is NOT green. Not authorized or claimed complete here.
 
 No promotion, Telegram/business-answer integration, embeddings, attachment extraction, cloud calls,
 living documents, new worker rights or service reconfiguration is implied by completion here.
