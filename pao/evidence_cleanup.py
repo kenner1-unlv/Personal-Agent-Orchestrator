@@ -8,6 +8,7 @@ supporting evidence, not discarded claims. No parser/model/network/filesystem si
 
 import hashlib
 import re
+from bisect import bisect_left
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -18,6 +19,7 @@ VERSION = "canonical-email-v1"
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_REFERENCE_BYTES = 8 * 1024 * 1024
 MAX_LINES = 20000
+MAX_MATCH_BYTES = 32 * 1024 * 1024
 HEADER_NAMES = {
     "from",
     "to",
@@ -181,11 +183,20 @@ def _bounded(text, maximum):
     return size
 
 
-def _reference_matches(block, reference):
-    """Match whole lines only; newline normalization never changes amounts/words/spacing."""
+def _prepare_reference(reference):
     lines = reference.text.splitlines(keepends=True)
-    plain = [line.rstrip("\r\n") for line in lines]
-    normalized = "\n".join(plain)
+    normalized_starts, original_starts = [], [0]
+    normalized_offset = 0
+    for line in lines:
+        normalized_starts.append(normalized_offset)
+        normalized_offset += len(line.rstrip("\r\n")) + 1
+        original_starts.append(original_starts[-1] + len(line))
+    return "\n".join(line.rstrip("\r\n") for line in lines), normalized_starts, original_starts
+
+
+def _reference_matches(block, prepared):
+    """Match whole lines only; newline normalization never changes amounts/words/spacing."""
+    normalized, starts, offsets = prepared
     needle = "\n".join(block)
     position = normalized.find(needle)
     matches = []
@@ -194,10 +205,10 @@ def _reference_matches(block, reference):
         if (position == 0 or normalized[position - 1] == "\n") and (
             end == len(normalized) or normalized[end] == "\n"
         ):
-            first = normalized.count("\n", 0, position)
-            start_offset = sum(map(len, lines[:first]))
-            end_offset = start_offset + sum(map(len, lines[first : first + len(block)]))
-            matches.append((start_offset, end_offset))
+            first = bisect_left(starts, position)
+            matches.append((offsets[first], offsets[first + len(block)]))
+            if len(matches) == 2:
+                break  # Two matches already prove ambiguity; never enumerate repetitions.
         position = normalized.find(needle, position + 1)
     return matches
 
@@ -205,7 +216,7 @@ def _reference_matches(block, reference):
 def _contact_signature(text):
     """Positive narrow footer grammar, not a claim of semantic business-fact detection.
 
-    Unknown sentences, addresses, quantities and lower-case free prose remain in body.
+    Names/organizations and all free prose remain ambiguous regardless of capitalization.
     Even moved blocks remain original-offset-linked searchable metadata.
     """
     if BUSINESS_SIGNATURE.search(text):
@@ -234,13 +245,7 @@ def _contact_signature(text):
         ):
             contact = True
             continue
-        words = line.split()
-        if not 1 <= len(words) <= 8 or not all(
-            word in {"&", "and", "of", "the"}
-            or (word[:1].isupper() and all(char.isalpha() or char in "'.-" for char in word))
-            for word in words
-        ):
-            return False
+        return False
     return contact
 
 
@@ -263,6 +268,28 @@ def derive_email(
         if ref.source_id == source_id or ref.source_id in references:
             raise CleanupError("cleanup_reference_identity_conflict")
         references[ref.source_id] = ref
+    prepared = {
+        key: _prepare_reference(ref) for key, ref in references.items() if ref.kind == "message"
+    }
+    match_cache, match_bytes = {}, 0
+
+    def find_matches(block):
+        nonlocal match_bytes
+        key = tuple(block)
+        if key in match_cache:
+            return match_cache[key]
+        matches = []
+        for source, value in prepared.items():
+            # Bound total distinct-block scans in addition to individual input limits.
+            match_bytes += len(value[0].encode("utf-8"))
+            if match_bytes > MAX_MATCH_BYTES:
+                raise CleanupError("cleanup_matching_limit")
+            matches.extend((references[source], span) for span in _reference_matches(block, value))
+            if len(matches) >= 2:
+                break
+        match_cache[key] = matches
+        return matches
+
     lines = body.splitlines(keepends=True)
     starts, offset = [], 0
     for line in lines:
@@ -311,9 +338,7 @@ def derive_email(
         block = [re.sub(r"^[ \t]*>[ ]?", "", line.rstrip("\r\n"), count=1) for line in lines[i:end]]
         matches = []
         if sum(bool(line.strip()) for line in block) >= 2 and len("\n".join(block)) >= 80:
-            for ref in references.values():
-                if ref.kind == "message":
-                    matches.extend((ref, span) for span in _reference_matches(block, ref))
+            matches = find_matches(block)
         if len(matches) == 1:
             ref, (start, finish) = matches[0]
             used.add(ref.source_id)
@@ -340,9 +365,7 @@ def derive_email(
         block = [item.rstrip("\r\n") for item in lines[first:]]
         matches = []
         if sum(bool(item.strip()) for item in block) >= 2 and len("\n".join(block)) >= 80:
-            for ref in references.values():
-                if ref.kind == "message":
-                    matches.extend((ref, span) for span in _reference_matches(block, ref))
+            matches = find_matches(block)
         if len(matches) == 1:
             ref, (start, finish) = matches[0]
             used.add(ref.source_id)

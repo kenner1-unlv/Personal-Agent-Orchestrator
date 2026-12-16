@@ -9,11 +9,14 @@ content remains. A separate content-addressed attachment catalog retains every e
 delivery edge, checks bytes/hash/size and rejects conflicting retries atomically. Attachment
 extraction remains `not_attempted`; duplicate evidence is not a business transaction.
 
-Full synthetic Python3.11/PostgreSQL17 tools validation:438 passed/1 Windows-only skip, including
+Full synthetic Python3.11/PostgreSQL17 tools validation:444 passed/1 Windows-only skip, including
 real backup/disposable restore of attachment identity and delivery links. Local Windows3.14:
-305 passed/134 dependency/platform skips. Ruff/format pass. The61 cleanup retention cases and
+311 passed/134 dependency/platform skips. Ruff/format pass. The67 cleanup retention cases and
 52 attachment cases include independently authored critical-fact/provenance checks; four initially
-misclassified substantive footers were found and fixed. See [usage and boundaries](canonical-evidence.md)
+misclassified substantive footers were found and fixed. Codex additionally identified title-case
+ambiguity and quadratic quote matching: free-form footer lines now stay regardless of case,
+matching stops at two occurrences, repeated blocks use a cache and total scans have a32MiB budget.
+See [usage and boundaries](canonical-evidence.md)
 and [feature006 tasks](../specs/006-canonical-evidence/tasks.md).
 
 This is a review candidate, not live backfill/index integration or deployment. Originals, current

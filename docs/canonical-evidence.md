@@ -16,14 +16,18 @@ source. This module performs no file, database, model or network operation.
 - `cleaned_text` is only the derived body. Complete top envelopes move to structured metadata.
   Only exact, uniquely attributed multi-line quotes and narrowly recognized, independently
   known same-sender contact signatures can leave the body. Unknown, edited, repeated-source,
-  short and otherwise ambiguous content stays. HTML is retained, not interpreted.
+  short and otherwise ambiguous content stays. Names, organizations and free-form clauses
+  remain ambiguous regardless of capitalization; only contact-format lines can move. HTML
+  is retained, not interpreted.
 - `search_text` includes original header/contact-signature metadata and the derived body.
 - `fact_text` additionally contains source-framed supporting message evidence. It is a bounded
   evidence union, **not verified facts**. Consumers must preserve source roles, dates, negations
   and current reply context. Never use the derived body alone as a complete factual packet.
 
 Original input is limited to 4 MiB / 20,000 lines. At most 64 independent references with 8 MiB
-combined text are accepted. Limits reject explicitly; no truncation or guessed removal occurs.
+combined text are accepted. Distinct quote scans have a 32 MiB aggregate budget, repeated
+blocks reuse cached lookups, and two source occurrences immediately establish ambiguity.
+Limits reject explicitly; no truncation or guessed removal occurs.
 Caller-owned original archive and persisted messages remain unchanged. Serializing the result
 is optional caller work; this slice adds no email database schema or live pipeline hook.
 
@@ -53,15 +57,18 @@ is provisioned by this delivery.
 
 ## Validation and remaining gates
 
-Synthetic local Python 3.11/PostgreSQL 17 tools suite: **438 passed, 1 Windows-only skip**,
+Synthetic local Python 3.11/PostgreSQL 17 tools suite: **444 passed, 1 Windows-only skip**,
 including actual pg_dump/pg_restore of attachment identity, all delivery links and retry state.
-Local Windows Python 3.14 suite: **305 passed, 134 dependency/platform skips**; PostgreSQL and
+Local Windows Python 3.14 suite: **311 passed, 134 dependency/platform skips**; PostgreSQL and
 recovery coverage comes from the disposable container, not those skips. Ruff and format pass.
 
-The 61 cleanup/independent retention cases assert prices/currencies, units, dates, identifiers,
+The 67 cleanup/independent retention cases assert prices/currencies, units, dates, identifiers,
 conditions, corrections, negations, quoted-only facts, attribution and lossless reconstruction.
 Independent adversarial cases exposed four substantive footers initially treated as signatures;
-the positive contact-only rule fixes them and keeps those statements in the body. The 52
+the positive contact-only rule fixes them and keeps those statements in the body. Codex then
+found title-case ambiguity and quadratic quote matching; six more regressions cover title-case
+retention, 8,000 repeated source occurrences against 4,000 current blocks (one cached lookup,
+two matches maximum), and aggregate scan-budget rejection. The 52
 attachment cases include concurrency, exact retry, conflicting edges, name preservation,
 source validation, bounds, corruption and schema drift.
 

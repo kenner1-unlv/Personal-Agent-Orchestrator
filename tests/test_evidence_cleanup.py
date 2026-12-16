@@ -174,14 +174,14 @@ def test_outlook_plain_forwarded_tail_has_exact_evidence_and_retains_boundary_co
 
 
 def test_exact_known_signature_is_metadata_not_deleted_contact_information():
-    signature = "-- \nAlice Example\nExample Components\nalice@example.invalid\n+1 555 010 0200\n"
+    signature = "-- \nalice@example.invalid\n+1 555 010 0200\n"
     body = "Please send the signed copy.\n" + signature
     ref = KnownEvidence(
         source_id=REFERENCE, text=signature, kind="signature", sender="alice@example.invalid"
     )
     result = derive_email(CURRENT, body, sender="alice@example.invalid", known_sources=(ref,))
     assert signature not in result.cleaned_text
-    for item in ("Alice Example", "Example Components", "alice@example.invalid", "+1 555 010 0200"):
+    for item in ("alice@example.invalid", "+1 555 010 0200"):
         assert item in result.search_text
     assert_reconstructs(result, body)
 
@@ -264,3 +264,52 @@ def test_serialized_cleanup_cannot_hide_missing_ranges_or_forge_proof():
     invalid = result.spans[0].model_copy(update={"evidence_start": 1})
     with pytest.raises(ValidationError):
         CanonicalEmail(**{**raw, "spans": (invalid,)})
+
+
+@pytest.mark.parametrize(
+    "clause", ["All Sales Final", "No Returns", "Not For Sale", "Alice Example"]
+)
+def test_title_case_known_footer_is_ambiguous_not_contact_only(clause):
+    signature = "-- \n" + clause + "\nalice@example.invalid\n"
+    body = "Current qualification follows.\n" + signature
+    ref = KnownEvidence(
+        source_id=REFERENCE, text=signature, kind="signature", sender="alice@example.invalid"
+    )
+    result = derive_email(CURRENT, body, sender="alice@example.invalid", known_sources=(ref,))
+    assert result.cleaned_text == body
+    assert not any(span.kind == "duplicate_signature" for span in result.spans)
+    assert_reconstructs(result, body)
+
+
+def test_repeated_quote_attribution_stops_at_two_and_reuses_lookup(monkeypatch):
+    import pao.evidence_cleanup as cleanup
+
+    # Both inputs are within real limits: 8,000 reference copies and 4,000 current blocks.
+    two_lines = "\n".join(QUOTE.splitlines()[:2]) + "\n"
+    reference = KnownEvidence(source_id=REFERENCE, text=two_lines * 8000)
+    block = quote(two_lines)
+    body = (block + "Current response.\n") * 4000
+    calls = []
+    match = cleanup._reference_matches
+
+    def observed(lines, prepared):
+        result = match(lines, prepared)
+        calls.append(len(result))
+        assert len(result) <= 2
+        assert len(calls) == 1
+        return result
+
+    monkeypatch.setattr(cleanup, "_reference_matches", observed)
+    result = derive_email(CURRENT, body, known_sources=(reference,))
+    assert calls == [2]
+    assert result.cleaned_text == body and not result.supporting_evidence
+    assert_reconstructs(result, body)
+
+
+def test_distinct_quote_scans_have_an_explicit_aggregate_budget(monkeypatch):
+    import pao.evidence_cleanup as cleanup
+
+    monkeypatch.setattr(cleanup, "MAX_MATCH_BYTES", 1)
+    ref = KnownEvidence(source_id=REFERENCE, text=QUOTE)
+    with pytest.raises(CleanupError, match="cleanup_matching_limit"):
+        derive_email(CURRENT, quote(QUOTE), known_sources=(ref,))
