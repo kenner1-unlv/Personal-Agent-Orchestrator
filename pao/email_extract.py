@@ -78,12 +78,12 @@ def _query(value):
             raise EmailExtractError("email_sender_query_invalid")
     except UnicodeError:
         raise EmailExtractError("email_sender_query_invalid") from None
-    value = value.strip().casefold()
+    value = value.strip()
     if "@" in value:
         if not SMTP.fullmatch(value):
             raise EmailExtractError("email_sender_query_invalid")
-        return value, None
-    words = tuple(re.findall(r"[^\W_]+", value))
+        return value.casefold(), None
+    words = tuple(re.findall(r"[^\W_]+", value.casefold()))
     if not words:
         raise EmailExtractError("email_sender_query_invalid")
     return None, words
@@ -93,7 +93,9 @@ def _matches(raw, address, words):
     if not isinstance(raw, str):
         raise EmailExtractError("email_sender_metadata_invalid")
     if address is not None:
-        return _identity(raw) == address
+        # A malformed/multi-address envelope containing the requested identity must
+        # become ambiguous, not disappear and permit an older apparently unique hit.
+        return address in {match.casefold() for match in SMTP.findall(raw)}
     available = set(re.findall(r"[^\W_]+", raw.casefold()))
     return all(word in available for word in words)
 
