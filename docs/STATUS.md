@@ -1,5 +1,34 @@
 # Implementation status — 2026-12-09
 
+## Candidate built; model-quality gap retained — 2026-12-16
+
+Reviewed executable6368459 passed hosted CI/Codex before separate Orin installation. Actual
+ARM synthetic tools603 passed/1 platform skip. Actual Bolt evaluation made10 synthetic-only
+calls, no retries: all answer-bearing evidence retrieved/included,9 answers passed; the empty-
+evidence case failed structured output validation. Keep that measured failure visible. Full
+private candidate ingestion/finalization completed ready with zero failures, complete original-
+body/hash/range coverage and unchanged accepted checkpoint/catalog/legacy ready index.
+
+No promotion/bot connection, business-model input, source changes, attachment extraction,
+living-document/site writes, service reconfiguration or new worker permissions occurred.
+Actual counts/private reports remain off public source. See [measured results and limitations](passage-retrieval-candidate.md#actual-orin-candidateevaluation--2026-12-16).
+The next acceptance gate is reliable no-evidence handling outside inference before any consumer
+handoff. This documentation-only head requires its own CI/Codex; installed code stays6368459.
+
+## Bounded email passage retrieval candidate — 2026-12-16
+
+[Issue50](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/50) /
+[feature007](../specs/007-bounded-passage-retrieval/tasks.md) adds isolated full-body original-
+offset passages, exact readiness/source integrity, whole-packet budgeting and finite synthetic
+Bolt evaluation. Attachments remain separate/unextracted, and no active index or bot is changed.
+Local disposable PostgreSQL17 tools603 passed/1 Windows-only skip; Windows434/170 skips. RealPG
+and real packet/parser pass10 oracle cases with model answers explicitly mocked. Actual device/
+model outcomes remain separate gates after current-head CI/Codex review. See
+[candidate limits and operator gates](passage-retrieval-candidate.md).
+Codex review additionally found valid-looking source-pointer substitution and reversed-date
+oracle gaps; full admitted Source binding and correction-aware qualification regressions fix
+both. Wrong quantity units also fail the literal oracle. Fresh current-head review is required.
+
 ## Supervised canonical trial completed through validation — 2026-12-16
 
 Reviewed executablefb4b220 passed hosted CI/Codex before separate actual Orin installation.

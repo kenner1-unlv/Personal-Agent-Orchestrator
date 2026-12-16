@@ -593,6 +593,51 @@ def test_partial_attachment_namespace_fails_backup_closed(database, recovery):
         recovery.backup(dsn)
 
 
+def test_full_body_passage_candidate_and_sources_survive_restore(database, recovery):
+    from pao.passage_store import PassageStore
+    from tests.test_retrieval_packet import source
+
+    dsn, admin = database
+    populated(dsn)
+    store = PassageStore(dsn)
+    store.initialize()
+    candidate, message = "c" * 64, "d" * 64
+    body = (
+        "Synthetic background evidence. " * 3000
+        + "\nSKU SYN-LATE confirmed USD 18.43, NOT USD 81.43.\n"
+    )
+    store.start_candidate(candidate, [message])
+    store.index_message(candidate, message, body, source(body))
+    store.complete_candidate(candidate)
+    before = store.search(candidate, "What is the SYN-LATE confirmed price?")
+    assert any(hit["start"] > 64000 and "18.43" in hit["text"] for hit in before)
+    folder = recovery.backup(dsn)
+    target = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, target)["status"] == "verified"
+        restored = PassageStore(target.connection.get_secret_value())
+        assert restored.stats(candidate) == store.stats(candidate)
+        assert restored.search(candidate, "What is the SYN-LATE confirmed price?") == before
+        assert (
+            restored.index_message(candidate, message, body, source(body))["code"]
+            == "already_indexed"
+        )
+    finally:
+        recovery.drop_target(admin, target)
+
+
+def test_partial_passage_namespace_fails_backup_closed(database, recovery):
+    from pao.passage_store import PassageStore
+
+    dsn, _ = database
+    populated(dsn)
+    PassageStore(dsn).initialize()
+    with connect(dsn) as c:
+        c.execute("DROP TABLE pao_passages.passages")
+    with pytest.raises(RecoveryError, match="passage_schema_incompatible"):
+        recovery.backup(dsn)
+
+
 @pytest.mark.parametrize(
     "extra", ["service=uncontrolled", "options=-cstatement_timeout=0", "sslpassword=synthetic-only"]
 )
