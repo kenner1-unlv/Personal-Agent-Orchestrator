@@ -28,6 +28,8 @@ from pao.knowledge import verify_knowledge_schema
 from pao.models import Contract
 from pao.passage_store import TABLES as PASSAGE_TABLES
 from pao.passage_store import verify_passage_schema
+from pao.rag_views import TABLES as RAG_TABLES
+from pao.rag_views import verify_rag_schema
 from pao.schema import SCHEMA_LOCK, connect, inspect_schema, validate_task_data, verify_chat_shape
 
 ALLOWED = {
@@ -46,6 +48,7 @@ ALLOWED = {
 ALLOWED |= INTAKE_TABLES
 ALLOWED |= ATTACHMENT_TABLES
 ALLOWED |= PASSAGE_TABLES
+ALLOWED |= RAG_TABLES
 CONNECTION_ENV = {
     "hostaddr": "PGHOSTADDR",
     "sslmode": "PGSSLMODE",
@@ -120,6 +123,11 @@ def fingerprints(c):
     if inspect_schema(c).status != "compatible":
         raise RecoveryError("schema_incompatible")
     validate_task_data(c)
+    rag_tables = {name for name in found if name.startswith("pao_rag.")}
+    if rag_tables:
+        if rag_tables != RAG_TABLES:
+            raise RecoveryError("rag_schema_incompatible")
+        verify_rag_schema(c)
     passage_tables = {name for name in found if name.startswith("pao_passages.")}
     if passage_tables:
         if passage_tables != PASSAGE_TABLES:

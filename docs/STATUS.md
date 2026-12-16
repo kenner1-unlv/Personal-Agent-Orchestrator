@@ -1,5 +1,21 @@
 # Implementation status — 2026-12-09
 
+## Accepted delta; incremental RAG processing candidate — 2026-12-16
+
+Owner identified legitimate newly completed PC exports after the pinned experimental candidate.
+The existing reviewed finite intake accepted only new bytes, reused prior lexical revisions and
+advanced its exact ready checkpoint. Independent receipt/batch/catalog/delta-byte rehash verified
+raw acceptance. No Outlook/export/new download folder/model or deletion action occurred. The
+older experimental RAG candidate remains historical, not a claim of current derived coverage.
+
+[Issue52](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/52) /
+[feature008](../specs/008-incremental-rag-processing/tasks.md) adds finite post-intake canonical
+cleanup/content identity/delivery links and metadata-only RAG snapshot overlays, reusing unchanged
+canonical files/body/vector rows. Exact trusted source membership/freshness and separate raw/RAG
+statuses fail closed. Local PostgreSQL tools661 passed/1 platform skip; Windows469/193 skips.
+Review, separate installation and actual RAG-current acceptance remain gates. See
+[operator boundaries](incremental-rag-processing.md). No bot/model promotion is implied.
+
 ## Candidate built; model-quality gap retained — 2026-12-16
 
 Reviewed executable6368459 passed hosted CI/Codex before separate Orin installation. Actual
