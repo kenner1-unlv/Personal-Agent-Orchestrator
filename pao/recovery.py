@@ -17,6 +17,8 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from pydantic import Field, SecretStr
 
+from pao.attachment_evidence import TABLES as ATTACHMENT_TABLES
+from pao.attachment_evidence import verify_attachment_schema
 from pao.chat_config import in_source_tree
 from pao.chat_store import CHECKSUM as CHAT_CHECKSUM
 from pao.export_store import verify_export_schema
@@ -40,6 +42,7 @@ ALLOWED = {
     "pao_knowledge.inventories",
 }
 ALLOWED |= INTAKE_TABLES
+ALLOWED |= ATTACHMENT_TABLES
 CONNECTION_ENV = {
     "hostaddr": "PGHOSTADDR",
     "sslmode": "PGSSLMODE",
@@ -114,6 +117,11 @@ def fingerprints(c):
     if inspect_schema(c).status != "compatible":
         raise RecoveryError("schema_incompatible")
     validate_task_data(c)
+    attachment_tables = {name for name in found if name.startswith("pao_attachment_evidence.")}
+    if attachment_tables:
+        if attachment_tables != ATTACHMENT_TABLES:
+            raise RecoveryError("attachment_schema_incompatible")
+        verify_attachment_schema(c)
     intake_tables = {name for name in found if name.startswith("pao_intake.")}
     if intake_tables:
         if intake_tables != INTAKE_TABLES:

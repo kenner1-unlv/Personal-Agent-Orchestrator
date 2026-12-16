@@ -554,6 +554,45 @@ def test_backup_subprocess_preserves_explicit_tls_policy_and_does_not_export_pas
     assert not password_file.exists()
 
 
+def test_attachment_identity_and_all_delivery_links_survive_restore(database, recovery):
+    from pao.attachment_evidence import AttachmentCatalog
+    from tests.test_attachment_evidence import CONTENT, delivery, digest
+
+    dsn, admin = database
+    populated(dsn)
+    catalog = AttachmentCatalog(dsn)
+    catalog.initialize()
+    first = delivery()
+    second = delivery(message_id="c" * 64, original_name="Another synthetic name.pdf")
+    receipt = catalog.register(CONTENT, first)
+    catalog.register(CONTENT, second)
+    before = catalog.links_for_document(digest(CONTENT))
+    folder = recovery.backup(dsn)
+    target = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, target)["status"] == "verified"
+        restored = AttachmentCatalog(target.connection.get_secret_value())
+        assert restored.links_for_document(digest(CONTENT)) == before
+        assert restored.get_document(digest(CONTENT)) == catalog.get_document(digest(CONTENT))
+        assert restored.stats() == catalog.stats()
+        assert restored.register(CONTENT, first) == receipt
+        assert restored.stats()["delivery_links"] == 2
+    finally:
+        recovery.drop_target(admin, target)
+
+
+def test_partial_attachment_namespace_fails_backup_closed(database, recovery):
+    from pao.attachment_evidence import AttachmentCatalog
+
+    dsn, _ = database
+    populated(dsn)
+    AttachmentCatalog(dsn).initialize()
+    with connect(dsn) as c:
+        c.execute("DROP TABLE pao_attachment_evidence.links")
+    with pytest.raises(RecoveryError, match="attachment_schema_incompatible"):
+        recovery.backup(dsn)
+
+
 @pytest.mark.parametrize(
     "extra", ["service=uncontrolled", "options=-cstatement_timeout=0", "sslpassword=synthetic-only"]
 )

@@ -1,5 +1,26 @@
 # Implementation status — 2026-12-09
 
+## Canonical evidence cleanup candidate — 2026-12-15
+
+Issue [#46](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/46) / T029 adds
+versioned conservative email cleanup, complete original-offset provenance, preserved searchable
+headers/contact signatures and uniquely source-linked duplicate quotes. Unknown/edited/ambiguous
+content remains. A separate content-addressed attachment catalog retains every email/ordinal
+delivery edge, checks bytes/hash/size and rejects conflicting retries atomically. Attachment
+extraction remains `not_attempted`; duplicate evidence is not a business transaction.
+
+Full synthetic Python3.11/PostgreSQL17 tools validation:438 passed/1 Windows-only skip, including
+real backup/disposable restore of attachment identity and delivery links. Local Windows3.14:
+305 passed/134 dependency/platform skips. Ruff/format pass. The61 cleanup retention cases and
+52 attachment cases include independently authored critical-fact/provenance checks; four initially
+misclassified substantive footers were found and fixed. See [usage and boundaries](canonical-evidence.md)
+and [feature006 tasks](../specs/006-canonical-evidence/tasks.md).
+
+This is a review candidate, not live backfill/index integration or deployment. Originals, current
+index and worker permissions remain unchanged. No attachment extraction, semantic chunking/labels,
+embeddings, business facts/living documents or reporting-site writes are claimed. Current-head
+hosted CI, Gitleaks and completed Codex review remain PR gates.
+
 ## Standing-scope intake connection verified — 2026-12-15
 
 Owner-reported rollout installed reviewed executable commit
