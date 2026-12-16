@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_USER: pao_test
           POSTGRES_PASSWORD: synthetic-ci-only
@@ -63,7 +63,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
         env:
           POSTGRES_USER: pao_test
           POSTGRES_PASSWORD: synthetic-ci-only
@@ -100,4 +100,4 @@ jobs:
       - name: Scan Git history
         run: >-
           docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro"
-          zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner --log-opts=--all
+          ghcr.io/gitleaks/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 git /repo --redact --no-banner --log-opts=--all
