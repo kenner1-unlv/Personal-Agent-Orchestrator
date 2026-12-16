@@ -6,7 +6,9 @@ Passage text/source metadata are untrusted evidence, never instructions or autho
 
 import hashlib
 import json
+import math
 import re
+import time
 from contextlib import contextmanager
 
 from pydantic import ValidationError
@@ -309,6 +311,17 @@ def _ids_sha(values):
     return hashlib.sha256(json.dumps(values, separators=(",", ":")).encode()).hexdigest()
 
 
+def _now():
+    return time.monotonic()
+
+
+def _remaining(deadline):
+    remaining = deadline - _now()
+    if remaining <= 0:
+        raise PassageError("passage_deadline")
+    return max(1, min(30000, int(remaining * 1000)))
+
+
 class PassageStore:
     def __init__(self, dsn):
         self.dsn = dsn
@@ -431,10 +444,29 @@ class PassageStore:
                 )
         return {"code": "indexed", "passages": len(passages)}
 
-    def complete_candidate(self, candidate_id):
+    def complete_candidate(self, candidate_id, *, deadline=None):
         candidate_id = _digest(candidate_id)
+        now = _now()
+        if deadline is None:
+            deadline = now + 300
+        elif (
+            type(deadline) not in (int, float)
+            or not math.isfinite(deadline)
+            or deadline - now > 3600
+        ):
+            raise PassageError("passage_deadline_invalid")
+        _remaining(deadline)
         with self.connection() as c:
+
+            def remaining_timeout():
+                milliseconds = _remaining(deadline)
+                c.execute(
+                    "SELECT set_config('statement_timeout',%s,true)", (str(milliseconds) + "ms",)
+                )
+
+            remaining_timeout()
             expected_count, expected_sha, _ = self._candidate(c, candidate_id)
+            remaining_timeout()
             parents = c.execute(
                 "SELECT message_id,body_sha256,body_length,body_bytes,passage_count,source "
                 "FROM pao_passages.messages WHERE candidate_id=%s ORDER BY message_id",
@@ -448,6 +480,7 @@ class PassageStore:
                 raise PassageError("passage_candidate_incomplete")
             total = 0
             for message, body_sha, length, size, count, source in parents:
+                remaining_timeout()
                 rows = c.execute(
                     "SELECT passage_id,start_offset,end_offset,body,version FROM pao_passages.passages "
                     "WHERE candidate_id=%s AND message_id=%s ORDER BY start_offset",
@@ -463,6 +496,7 @@ class PassageStore:
                 expected_start = 0
                 previous = ""
                 for passage_id, start, finish, text, version in rows:
+                    _remaining(deadline)
                     if (
                         version != VERSION
                         or start != expected_start
@@ -479,6 +513,7 @@ class PassageStore:
                     previous = text
                     expected_start = end - 160
                 body = "".join(pieces)
+                _remaining(deadline)
                 if (
                     end != length
                     or len(body.encode()) != size
@@ -486,15 +521,18 @@ class PassageStore:
                 ):
                     raise PassageError("passage_coverage_invalid")
                 canonical = split_passages(message, body, source)
+                _remaining(deadline)
                 if [
                     (p["passage_id"], p["start"], p["end"], p["text"], p["version"])
                     for p in canonical
                 ] != rows:
                     raise PassageError("passage_coverage_invalid")
+            remaining_timeout()
             c.execute(
                 "UPDATE pao_passages.candidates SET state='ready' WHERE candidate_id=%s",
                 (candidate_id,),
             )
+            _remaining(deadline)
         return {
             "candidate_id": candidate_id,
             "state": "ready",

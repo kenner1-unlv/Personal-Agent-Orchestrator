@@ -300,6 +300,67 @@ def test_runtime_transactions_have_finite_local_timeouts(store):
 
 
 @pytest.mark.integration
+def test_finalizer_deadline_expires_during_passage_validation_without_ready_commit(
+    store, monkeypatch
+):
+    import pao.passage_store as module
+
+    candidate = digest("candidate")
+    parents = [digest("one"), digest("two")]
+    store.start_candidate(candidate, parents)
+    for parent in parents:
+        store.index_message(
+            candidate, parent, "synthetic body " * 200, source("synthetic body " * 200)
+        )
+    calls = 0
+
+    def clock():
+        nonlocal calls
+        calls += 1
+        return 102.0 if calls > 5 else 100.0
+
+    monkeypatch.setattr(module, "_now", clock)
+    with pytest.raises(PassageError, match="^passage_deadline$"):
+        store.complete_candidate(candidate, deadline=101.0)
+    assert store.stats(candidate)["state"] == "building"
+    monkeypatch.setattr(module, "_now", lambda: 102.0)
+    assert store.complete_candidate(candidate, deadline=110.0)["state"] == "ready"
+
+
+@pytest.mark.integration
+def test_finalizer_checks_deadline_after_expensive_resplit_before_ready(store, monkeypatch):
+    import pao.passage_store as module
+
+    candidate = digest("candidate")
+    parent = digest("one")
+    body = "synthetic body " * 200
+    store.start_candidate(candidate, [parent])
+    store.index_message(candidate, parent, body, source(body))
+    clock = {"now": 100.0}
+    real = module.split_passages
+
+    def expired(*args, **kwargs):
+        result = real(*args, **kwargs)
+        clock["now"] = 102.0
+        return result
+
+    monkeypatch.setattr(module, "_now", lambda: clock["now"])
+    monkeypatch.setattr(module, "split_passages", expired)
+    with pytest.raises(PassageError, match="^passage_deadline$"):
+        store.complete_candidate(candidate, deadline=101.0)
+    assert store.stats(candidate)["state"] == "building"
+
+
+@pytest.mark.parametrize("deadline", [True, float("inf"), float("nan"), "100", 5000.0, 99.0])
+def test_deadline_input_is_finite_future_and_bounded_before_database(deadline, monkeypatch):
+    import pao.passage_store as module
+
+    monkeypatch.setattr(module, "_now", lambda: 100.0)
+    with pytest.raises(PassageError, match="passage_deadline"):
+        PassageStore("unused").complete_candidate(digest("candidate"), deadline=deadline)
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("drift", ["column", "pk", "fk", "index", "checksum"])
 def test_schema_drift_is_refused(store, drift):
     with psycopg.connect(store.dsn) as c:
