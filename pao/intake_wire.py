@@ -14,17 +14,21 @@ from pao.intake_store import IntakeStore
 
 def load_intake(path):
     settings = json.loads(private_text(path))
-    if set(settings) != {"database_url_file", "archive_root", "grant_file"}:
+    required = {"database_url_file", "archive_root", "grant_file"}
+    if not required <= set(settings) or set(settings) - required - {"rag_settings_file"}:
         raise IntakeError("intake_settings_invalid")
 
     def current_grant():
         return FolderGrant.model_validate_json(private_text(Path(settings["grant_file"])))
 
-    return IntakeStore(
+    store = IntakeStore(
         private_text(Path(settings["database_url_file"])),
         Path(settings["archive_root"]),
         current_grant,
     )
+    # Trusted server configuration only. Never selected from a notice/document/worker request.
+    store.rag_settings_file = settings.get("rag_settings_file")
+    return store
 
 
 def dispatch(store, data):
@@ -34,6 +38,12 @@ def dispatch(store, data):
     if not identity.matches(store.grant()):
         raise IntakeError("intake_identity_mismatch")
     action = data.get("action")
+    if action in {"rag_status", "rag_step"} and set(data) == {"action", "identity"}:
+        from pao.rag_bridge import run_action
+
+        return run_action(
+            store, getattr(store, "rag_settings_file", None), process=action == "rag_step"
+        )
     if action == "checkpoint" and set(data) == {"action", "identity"}:
         return store.checkpoint()
     if action == "notice" and set(data) == {"action", "identity", "notice"}:

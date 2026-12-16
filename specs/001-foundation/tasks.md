@@ -46,6 +46,11 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T031 Incremental accepted-data canonical/dedup processing and checkpoint-current RAG views.
+  - [Issue52](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/52),
+    [feature008 tasks](../008-incremental-rag-processing/tasks.md). Raw legitimate delta accepted/
+    rehashed; downstream metadata-only no-copy/currentness processing is tested locally but not
+    installed or claimed current yet. Same folder scope, no model/bot/permission bypass.
 - [ ] T030 Bounded candidate email passage retrieval and synthetic local Bolt evaluation.
   - [Issue #50](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/50),
     [feature007 tasks](../007-bounded-passage-retrieval/tasks.md). Full-body passages and finite

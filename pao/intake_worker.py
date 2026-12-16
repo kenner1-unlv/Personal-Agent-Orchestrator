@@ -257,9 +257,54 @@ def intake_once(settings: FolderSettings, client):
         return _drive(settings, client, control, pending, notice)
 
 
+def follow_rag(settings, client, result, *, max_steps=3):
+    """Keep the authenticated raw receipt even if separate derived processing cannot finish."""
+    if type(max_steps) is not int or not 1 <= max_steps <= 3:
+        raise IntakeError("intake_rag_step_limit")
+    if not result.get("notification_sent") or result.get("code") not in {
+        "intake_ready",
+        "no_observed_changes",
+    }:
+        return {**result, "rag": {"code": "rag_waiting_for_raw", "current": False}}
+    try:
+        from pao.rag_bridge import _metadata
+
+        derived = {"code": "rag_pending", "current": False}
+        for _ in range(max_steps):
+            response = client.call({"action": "rag_step"})
+            if not isinstance(response, dict) or not isinstance(response.get("current"), bool):
+                raise IntakeError("intake_rag_response_invalid")
+            if response["current"] and response.get("code") != "rag_current":
+                raise IntakeError("intake_rag_response_invalid")
+            derived = _metadata(response)
+            for field in ("view", "processing"):
+                if field in response:
+                    derived[field] = _metadata(response[field])
+            if response["current"] or response.get("code") != "rag_pending":
+                break
+        if re.fullmatch(r"[a-f0-9]{64}", str(result.get("snapshot_sha256", ""))):
+            derived["raw_snapshot_sha256"] = result["snapshot_sha256"]
+        _write_private(Path(settings.control_root) / "rag-status.json", derived)
+        return {**result, "rag": derived}
+    except Exception:  # noqa: BLE001 -- raw acceptance survives private processing errors
+        failed = {"code": "rag_processing_failed", "current": False}
+        if re.fullmatch(r"[a-f0-9]{64}", str(result.get("snapshot_sha256", ""))):
+            failed["raw_snapshot_sha256"] = result["snapshot_sha256"]
+        try:
+            _write_private(Path(settings.control_root) / "rag-status.json", failed)
+        except Exception:  # noqa: BLE001 -- report failed persistence, never trust an old cache
+            failed["status_persisted"] = False
+        return {**result, "rag": failed}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--settings", required=True, type=Path)
+    parser.add_argument(
+        "--process-rag",
+        action="store_true",
+        help="Ask the trusted enrolled Orin policy for at most three finite derived-processing steps",
+    )
     parser.add_argument(
         "--identity", action="store_true", help="Print enrollment digests only; no folder/mail data"
     )
@@ -269,7 +314,15 @@ def main():
         result = (
             settings.identity() if args.identity else intake_once(settings, IntakeClient(settings))
         )
+        if args.process_rag and not args.identity:
+            result = follow_rag(settings, IntakeClient(settings), result)
         print(json.dumps(result), flush=True)
+        if (
+            args.process_rag
+            and not args.identity
+            and result.get("rag", {}).get("current") is not True
+        ):
+            return 2
         return 0
     except Exception:  # noqa: BLE001 -- no private payload/configuration/exception output
         print('{"code":"intake_worker_stopped","accepted":false}', flush=True)

@@ -3,6 +3,13 @@
 All changes require a PR to main. Required checks: three Python/platform test jobs, secret scanning,
 and `Codex review` from GitHub Actions. The review gate uses only trusted default-branch code and
 GitHub metadata; it never runs PR source with its write-scoped token. No paid API key is configured.
+
+CI uses digest-pinned Docker official Python/PostgreSQL images from the
+[Docker ECR Public namespace](https://gallery.ecr.aws/docker/) and the pinned v8.24.3 image from
+[Gitleaks' official GHCR package](https://github.com/gitleaks/gitleaks/pkgs/container/gitleaks).
+This avoids unauthenticated Docker Hub token throttling without storing registry credentials or
+skipping recovery/history scans. The Python manifest digest is unchanged from the prior base;
+PostgreSQL remains major17. These CI/build references do not update existing deployed services.
 Unresolved review conversations also block merge. Admin bypass, force pushes and deletion are disabled.
 
 Request review on each new head using an owner/collaborator GitHub comment:

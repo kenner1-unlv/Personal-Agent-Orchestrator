@@ -638,6 +638,40 @@ def test_partial_passage_namespace_fails_backup_closed(database, recovery):
         recovery.backup(dsn)
 
 
+def test_current_rag_membership_and_deduplicated_deliveries_survive_restore(database, recovery):
+    from pao.rag_views import ViewStore
+    from tests.test_rag_views import Harness, message
+
+    dsn, admin = database
+    populated(dsn)
+    harness = Harness(dsn)
+    first = message("restore-a", "Synthetic freight cost USD 12.75.", attachment="same bytes")
+    second = message("restore-b", "Synthetic freight cost USD 15.20.", attachment="same bytes")
+    target_sha, expected = harness.snapshot([first, second])
+    component = harness.component([first, second])
+    started = harness.views.start_view(harness.scope, target_sha, expected)
+    for item in (first, second):
+        record = harness.record(item)
+        harness.views.put_member(started["view_id"], item["id"], record, component)
+    harness.views.complete_view(started["view_id"], expected_snapshot_sha=target_sha)
+    before = harness.views.search(harness.scope, "freight cost", expected_snapshot_sha=target_sha)
+    assert {hit["message_id"] for hit in before} == {first["id"], second["id"]}
+    folder = recovery.backup(dsn)
+    restore = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, restore)["status"] == "verified"
+        restored = ViewStore(restore.connection.get_secret_value())
+        assert restored.stats(harness.scope, target_sha) == harness.views.stats(
+            harness.scope, target_sha
+        )
+        assert (
+            restored.search(harness.scope, "freight cost", expected_snapshot_sha=target_sha)
+            == before
+        )
+    finally:
+        recovery.drop_target(admin, restore)
+
+
 @pytest.mark.parametrize(
     "extra", ["service=uncontrolled", "options=-cstatement_timeout=0", "sslpassword=synthetic-only"]
 )

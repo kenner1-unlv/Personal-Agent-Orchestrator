@@ -1,5 +1,37 @@
 # Implementation status — 2026-12-09
 
+## Incremental canonical/RAG processing current — 2026-12-16
+
+Reviewed runtimeb06bede passed current-head CI/Codex, verified separate installation and actual
+ARM662 tests/1 Windows-only skip. The least-privilege snapshot-lock issue was corrected without
+granting raw history UPDATE. Owner bootstrap reused validated old canonical files and body/vector
+components, processed legitimate new input only, and finished exact accepted-checkpoint-current
+with zero failures/pending work. Independent all-selected-canonical SHA audit, no-copy growth,
+content/delivery links, restricted runtime status and stale-checkpoint refusal passed.
+
+The updated fixed SSH/finite PC launcher is enabled under the same enrolled source/policy. Its
+actual no-change run reported current RAG with zero uploads/derived records/attempts. Originals,
+raw receipt/checkpoint/legacy semantics, enrollment and SSH restrictions remain intact; private
+counts/content/config/reports stay off source. See [actual processing evidence](incremental-rag-processing.md#actual-supervised-processing-acceptance--2026-12-16).
+No watcher/model/bot/answer promotion, extraction or external writes occurred. The separate
+model no-evidence gap remains open. Documentation head needs review; installed runtime staysb06bede.
+
+## Accepted delta; incremental RAG processing candidate — 2026-12-16
+
+Owner identified legitimate newly completed PC exports after the pinned experimental candidate.
+The existing reviewed finite intake accepted only new bytes, reused prior lexical revisions and
+advanced its exact ready checkpoint. Independent receipt/batch/catalog/delta-byte rehash verified
+raw acceptance. No Outlook/export/new download folder/model or deletion action occurred. The
+older experimental RAG candidate remains historical, not a claim of current derived coverage.
+
+[Issue52](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/52) /
+[feature008](../specs/008-incremental-rag-processing/tasks.md) adds finite post-intake canonical
+cleanup/content identity/delivery links and metadata-only RAG snapshot overlays, reusing unchanged
+canonical files/body/vector rows. Exact trusted source membership/freshness and separate raw/RAG
+statuses fail closed. Local PostgreSQL tools662 passed/1 platform skip; Windows469/194 skips.
+Review, separate installation and actual RAG-current acceptance remain gates. See
+[operator boundaries](incremental-rag-processing.md). No bot/model promotion is implied.
+
 ## Candidate built; model-quality gap retained — 2026-12-16
 
 Reviewed executable6368459 passed hosted CI/Codex before separate Orin installation. Actual

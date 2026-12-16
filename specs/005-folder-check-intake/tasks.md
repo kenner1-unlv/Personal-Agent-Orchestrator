@@ -10,7 +10,9 @@
 - [x] Local exact finalized incremental lexical index, unchanged revision reuse and atomic checkpoint.
 - [x] Executable head2688 current-head hosted CI/Codex review, restricted intake enrollment and disabled-scope rejection.
 - [x] Owner-reported real-baseline no-change/checkpoint-reuse acceptance; no new byte batches or pending attempt.
-- [ ] Optional production changed-file acceptance when legitimate completed input appears; never add test messages to private exports.
+- [x] Production changed-file acceptance with legitimate completed input; authenticated durable
+      receipt, exact advanced checkpoint/current legacy ready set and delta archive rehash verified.
+      Actual contents/names/counts stay private; no test messages added to private exports.
 - [ ] Bounded content analysis/classification with source-cited outcomes (not implied by lexical indexing).
 - [ ] Registered living-document targets and staged proposals; apply only within explicit write scope.
 - [ ] Separately specified reporting-site permissions/adapter when available.
