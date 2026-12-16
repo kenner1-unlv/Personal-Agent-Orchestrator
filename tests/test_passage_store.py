@@ -16,6 +16,7 @@ from pao.passage_store import (
     PassageConflict,
     PassageError,
     PassageStore,
+    passage_id,
     split_passages,
 )
 
@@ -290,6 +291,40 @@ def test_same_length_text_corruption_after_ready_cannot_reach_model_packet(store
         c.execute("UPDATE pao_passages.passages SET body=replace(body,'31.75','91.75')")
     with pytest.raises(PassageError, match="passage_hit_invalid"):
         store.search(candidate, "What is the invoice price?")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "field,value", [("archive_id", str(uuid4())), ("object_path", "objects/9999")]
+)
+def test_valid_looking_source_pointer_edit_after_ready_is_rejected(store, field, value):
+    candidate = digest("candidate")
+    parent = digest("parent")
+    body = "Synthetic invoice amount USD 25.00."
+    store.start_candidate(candidate, [parent])
+    store.index_message(candidate, parent, body, source(body))
+    store.complete_candidate(candidate)
+    with psycopg.connect(store.dsn) as c:
+        c.execute(
+            "UPDATE pao_passages.messages SET source=jsonb_set(source,ARRAY[%s]::text[],to_jsonb(%s::text)) "
+            "WHERE candidate_id=%s",
+            (field, value, candidate),
+        )
+    with pytest.raises(PassageError, match="^passage_hit_invalid$"):
+        store.search(candidate, "What is the invoice amount?")
+    with pytest.raises(PassageError, match="^passage_coverage_invalid$"):
+        store.complete_candidate(candidate)
+
+
+def test_source_fingerprint_is_stable_across_dict_order_but_binds_physical_pointer():
+    body = "Original Unicode Málaga invoice"
+    ptr = source(body)
+    args = (digest("parent"), digest(body), 0, len(body), body)
+    expected = passage_id(*args, source=ptr)
+    data = ptr.model_dump(mode="json")
+    assert passage_id(*args, source=dict(reversed(list(data.items())))) == expected
+    for update in ({"archive_id": str(uuid4())}, {"object_path": "objects/0002"}):
+        assert passage_id(*args, source={**data, **update}) != expected
 
 
 @pytest.mark.integration
