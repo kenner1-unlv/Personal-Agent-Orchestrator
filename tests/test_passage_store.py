@@ -293,6 +293,20 @@ def test_same_length_text_corruption_after_ready_cannot_reach_model_packet(store
 
 
 @pytest.mark.integration
+def test_missing_passage_after_ready_is_not_an_ordinary_no_match(store):
+    candidate = digest("candidate")
+    parent = digest("parent")
+    body = "The synthetic invoice amount is USD 25.00."
+    store.start_candidate(candidate, [parent])
+    store.index_message(candidate, parent, body, source(body))
+    store.complete_candidate(candidate)
+    with psycopg.connect(store.dsn) as c:
+        c.execute("DELETE FROM pao_passages.passages WHERE candidate_id=%s", (candidate,))
+    with pytest.raises(PassageError, match="^passage_candidate_incomplete$"):
+        store.search(candidate, "What is the invoice amount?")
+
+
+@pytest.mark.integration
 def test_runtime_transactions_have_finite_local_timeouts(store):
     with store.connection() as c:
         assert c.execute("SHOW statement_timeout").fetchone()[0] == "30s"

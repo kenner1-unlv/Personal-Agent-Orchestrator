@@ -586,7 +586,29 @@ class PassageStore:
                 raise PassageError("passage_query_limit")
         expression = " OR ".join('"' + token + '"' for token in tokens)
         with self.connection() as c:
-            if self._candidate(c, candidate_id, shared=True)[2] != "ready":
+            expected_count, expected_sha, state = self._candidate(c, candidate_id, shared=True)
+            if state != "ready":
+                raise PassageError("passage_candidate_incomplete")
+            parents = c.execute(
+                "SELECT message_id,passage_count,(body_sha256 IS NOT NULL AND body_length IS NOT NULL "
+                "AND body_bytes IS NOT NULL AND source IS NOT NULL) FROM pao_passages.messages "
+                "WHERE candidate_id=%s ORDER BY message_id",
+                (candidate_id,),
+            ).fetchall()
+            if (
+                len(parents) != expected_count
+                or _ids_sha([row[0] for row in parents]) != expected_sha
+                or any(
+                    not row[2] or type(row[1]) is not int or not 0 <= row[1] <= MAX_MESSAGE_PASSAGES
+                    for row in parents
+                )
+            ):
+                raise PassageError("passage_candidate_incomplete")
+            declared = sum(row[1] for row in parents)
+            actual = c.execute(
+                "SELECT count(*) FROM pao_passages.passages WHERE candidate_id=%s", (candidate_id,)
+            ).fetchone()[0]
+            if actual != declared or declared > MAX_CANDIDATE_PASSAGES:
                 raise PassageError("passage_candidate_incomplete")
             if not tokens:
                 return []
