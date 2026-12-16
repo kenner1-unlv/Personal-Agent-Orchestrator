@@ -372,3 +372,23 @@ def test_snapshot_moves_during_config_and_final_check_prevents_send(harness):
     assert result["code"] == "email_trial_stale"
     assert not harness.send_calls
     assert harness.run()["code"] == "email_trial_used"
+
+
+@pytest.mark.parametrize("truthy_or_missing", [None, 1, "true"])
+def test_current_check_requires_exact_true_not_truthiness(harness, truthy_or_missing):
+    harness.current = truthy_or_missing
+    result = harness.run()
+    assert result["code"] == "email_trial_stale"
+    assert harness.config_calls == 0 and not harness.send_calls
+
+
+def test_omitted_enable_is_disabled_and_overlong_lifetime_is_not_authority(harness):
+    del harness.data["enabled"]
+    harness.write_grant()
+    assert harness.run()["code"] == "email_trial_disabled"
+    assert harness.selector_calls == 0
+    harness.data["enabled"] = True
+    harness.data["expires_at"] = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    harness.write_grant()
+    assert harness.run()["code"] != "email_trial_sent"
+    assert harness.selector_calls == harness.config_calls == 0
