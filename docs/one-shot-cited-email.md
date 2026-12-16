@@ -51,8 +51,8 @@ The command does not enable ongoing bot RAG, cloud fallback, tools or index muta
 
 ## Acceptance status
 
-Local tools with disposable PostgreSQL17:714 passed/1 Windows-only skip; Windows Python3.14:
-520 passed/195 database/platform skips. The52 new cases include the real SELECT-only reader,
+Local tools with disposable PostgreSQL17:715 passed/1 Windows-only skip; Windows Python3.14:
+521 passed/195 database/platform skips. The53 new cases include the real SELECT-only reader,
 original/metadata corruption, ambiguity/date ordering, late revocation and one-attempt lifecycle.
-Ruff and format checks pass. Current-head CI/Codex, separate target installation and the single
+Ruff, format and full-history Gitleaks checks pass. Current-head CI/Codex, separate target installation and the single
 live delivery remain pending. No live success is inferred from unit tests or review.
