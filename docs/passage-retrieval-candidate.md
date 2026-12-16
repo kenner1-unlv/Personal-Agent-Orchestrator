@@ -83,7 +83,7 @@ Stop using the operator command to roll back; preserve old index, accepted check
 
 ## Evidence at implementation checkpoint
 
-Local Python3.11/PostgreSQL17 tools suite:600 passed/1 Windows-only skip. Windows3.14:431 passed/
+Local Python3.11/PostgreSQL17 tools suite:603 passed/1 Windows-only skip. Windows3.14:434 passed/
 170 dependency/platform skips. RealPG + real packet/parser + explicitly mocked answer oracle:
 all10 cases pass, including deep evidence absent from the legacy prefix. Independent review
 found text-integrity, finalization-deadline and missing-row gaps; regressions cover their fixes.
@@ -94,4 +94,5 @@ Codex findings fixed before installation: full admitted Source identity is part 
 so changing an otherwise valid archive UUID/path cannot redirect intact text citations. The
 finite correction oracle checks old/current qualifications rather than merely finding the new
 date somewhere in a response; reversals fail while accurate current/obsolete explanations pass.
+Past-tense corrected-to/updated-to explanations are distinguished from current-date assertions.
 Wrong-unit quantity answers also fail. These added cases do not establish general semantic truth.

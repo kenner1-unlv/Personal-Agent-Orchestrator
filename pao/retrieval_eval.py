@@ -268,8 +268,8 @@ def _correction_qualification(answer):
         r"\b(?:obsolete|incorrect|superseded|old)\s+(?:(?:arrival|date|is|was|the|of|on)\s+){0,5}"
         + new,
         old
-        + r"\s+(?:(?:is|was|remains)\s+)?(?:the\s+)?(?:current|correct(?:ed)?|updated|new|final)\b",
-        r"\b(?:current|correct(?:ed)?|updated|new|final)\s+(?:(?:arrival|delivery|date|is|was|now|the|on)\s+){0,5}"
+        + r"\s+(?:(?:is|remains)\s+)?(?:the\s+)?(?:current|correct(?:ed)?|updated|new|final)\b(?!\s+(?:to|into)\b)",
+        r"\b(?:current|correct(?:ed)?|updated|new|final)\s+(?:(?:arrival|delivery|date|is|now|the|on)\s+){0,5}"
         + old,
     )
     return not any(re.search(pattern, text) for pattern in bad_patterns)

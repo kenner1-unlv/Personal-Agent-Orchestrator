@@ -209,6 +209,9 @@ def test_reversed_corrected_and_obsolete_dates_never_pass_the_oracle(answer):
         "The current arrival is 29 July 2027 (previously 24 July 2027).",
         "29 July 2027 is current; 24 July 2027 is obsolete.",
         "The corrected arrival is 2027-07-29, replacing 2027-07-24.",
+        "24 July 2027 was corrected to 29 July 2027.",
+        "24 July 2027 is corrected to 29 July 2027.",
+        "The current arrival was 24 July 2027 but updated to 29 July 2027.",
     ],
 )
 def test_corrected_date_can_preserve_accurately_qualified_history(answer):
