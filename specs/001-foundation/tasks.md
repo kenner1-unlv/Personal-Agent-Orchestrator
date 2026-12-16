@@ -46,6 +46,11 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T029 Canonical evidence cleanup and separate source-linked attachment identity.
+  - [Issue #46](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/46),
+    [feature006 tasks](../006-canonical-evidence/tasks.md). Conservative implementation and
+    synthetic retention/provenance/recovery evidence exist; review, live backfill and extraction
+    remain distinct gates. No current corpus/index mutation or worker permission expansion.
 - [ ] T028 One-shot completed-folder observations and authorized Orin intake/analysis.
   - [Feature 005](../005-folder-check-intake/spec.md) / [delivery tasks](../005-folder-check-intake/tasks.md).
     Producer exists; authenticated notices, standing-scope intake and processing are not yet deployed.
