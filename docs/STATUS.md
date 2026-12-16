@@ -1,5 +1,17 @@
 # Implementation status — 2026-12-09
 
+## One-shot source-cited owner email candidate — 2026-12-16
+
+[Issue54](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/54) /
+[feature009](../specs/009-one-shot-cited-email/tasks.md) scopes one deterministic latest-sender
+excerpt through the existing paired-owner transport. SELECT-only current snapshot/metadata and
+original-byte verification precede a bounded citation. An expiring, settings/owner-bound grant
+and durable stable UUID claim prevent replay, including uncertain/rejected sends. There is no
+polling, model inference, ongoing bot retrieval, attachment extraction or source/index mutation.
+Synthetic lifecycle tests pass locally; selector/real-PG validation, current-head CI/Codex,
+separate reviewed target installation and actual single-send/owner receipt are pending gates.
+See [operator boundaries](one-shot-cited-email.md). No live success is claimed.
+
 ## Incremental canonical/RAG processing current — 2026-12-16
 
 Reviewed runtimeb06bede passed current-head CI/Codex, verified separate installation and actual
