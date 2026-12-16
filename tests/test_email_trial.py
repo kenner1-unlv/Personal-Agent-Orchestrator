@@ -392,3 +392,74 @@ def test_omitted_enable_is_disabled_and_overlong_lifetime_is_not_authority(harne
     harness.write_grant()
     assert harness.run()["code"] != "email_trial_sent"
     assert harness.selector_calls == harness.config_calls == 0
+
+
+@pytest.mark.parametrize("preexisting_directory", [False, True])
+def test_claim_parent_directory_is_synced_before_exclusive_claim_and_send(
+    harness,
+    monkeypatch,
+    preexisting_directory,
+):
+    if preexisting_directory:
+        harness.claim.parent.mkdir(mode=0o700)
+    events = []
+    original_sync = harness.module.sync_directory
+    original_state = harness.module._state
+    original_factory = harness.transport_factory
+
+    def sync(path):
+        events.append(("sync", path))
+        return original_sync(path)
+
+    def state(path, data, *, exclusive=False):
+        if exclusive:
+            assert ("sync", harness.owner_file.parent) in events
+            events.append(("exclusive", path))
+        return original_state(path, data, exclusive=exclusive)
+
+    def factory(token):
+        wrapped = original_factory(token)
+
+        class Transport:
+            def send(self, chat_id, text):
+                assert ("sync", harness.owner_file.parent) in events
+                assert ("exclusive", harness.claim) in events
+                events.append(("send", None))
+                return wrapped.send(chat_id, text)
+
+            def close(self):
+                wrapped.close()
+
+        return Transport()
+
+    monkeypatch.setattr(harness.module, "sync_directory", sync)
+    monkeypatch.setattr(harness.module, "_state", state)
+    monkeypatch.setattr(harness, "transport_factory", factory)
+    assert harness.run()["code"] == "email_trial_sent"
+    parent_sync = events.index(("sync", harness.owner_file.parent))
+    exclusive_claim = events.index(("exclusive", harness.claim))
+    delivery = events.index(("send", None))
+    assert parent_sync < exclusive_claim < delivery
+    assert len(harness.send_calls) == 1
+
+
+def test_claim_parent_sync_failure_prevents_claim_config_and_send(harness, monkeypatch, capsys):
+    marker = "SYNTHETIC_PRIVATE_SYNC_ERROR"
+
+    def fail_parent_sync(path):
+        assert path == harness.owner_file.parent
+        raise OSError(marker + TOKEN)
+
+    def no_claim(*_args, **_kwargs):
+        pytest.fail("A failed parent fsync must prevent even an exclusive claim attempt")
+
+    monkeypatch.setattr(harness.module, "sync_directory", fail_parent_sync)
+    monkeypatch.setattr(harness.module, "_state", no_claim)
+    result = harness.run()
+    assert result["code"] == "email_trial_failed"
+    assert result["delivery_confirmed"] is False
+    assert not harness.claim.exists()
+    assert harness.selector_calls == harness.config_calls == harness.factory_calls == 0
+    assert harness.send_calls == []
+    assert marker not in json.dumps(result)
+    assert_safe(result, capsys)
