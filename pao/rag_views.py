@@ -283,7 +283,7 @@ class ViewStore:
         verify_intake_schema(c)
         row = c.execute(
             "SELECT f.snapshot_sha256,s.inventory,s.sources FROM pao_intake.folders f JOIN pao_intake.snapshots s "
-            "ON s.grant_id=f.grant_id AND s.sha256=f.snapshot_sha256 WHERE f.grant_id=%s FOR SHARE OF f,s",
+            "ON s.grant_id=f.grant_id AND s.sha256=f.snapshot_sha256 WHERE f.grant_id=%s FOR SHARE OF f",
             (scope_id,),
         ).fetchone()
         if row is None:

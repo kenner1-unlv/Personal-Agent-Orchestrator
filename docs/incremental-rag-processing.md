@@ -100,8 +100,8 @@ Database recovery covers metadata/components, not recreation of canonical files/
 
 ## Evidence at preparation
 
-Local full Python3.11/PostgreSQL17 tools661 passed/1 Windows-only skip; Windows3.14 full suite469
-passed/193 dependency/platform skips. Includes20 overlay PG cases,18 processor filesystem/mock
+Local full Python3.11/PostgreSQL17 tools662 passed/1 Windows-only skip; Windows3.14 full suite469
+passed/194 dependency/platform skips. Includes20 overlay PG cases,18 processor filesystem/mock
 cases,17 trusted-policy/protocol cases, real raw-intake/processor partial/resume/authenticated follow-through integration and
 actual disposable dump/restore. Independent review found self-declared source-set and unbounded
 preplanning risks; trusted full-catalog validation and bulk persisted delta-only plans fix them.
@@ -112,3 +112,9 @@ The existing reviewed intake accepted legitimate new exports, with authenticated
 exact advanced ready lexical checkpoint and independent rehash of every newly transferred file.
 PC folder/operational counts, message IDs, hashes, names and contents remain private. No Outlook,
 exporter, replacement download directory, model call or archive deletion was invoked.
+
+Deployment preflight found that locking both folder and snapshot rows unnecessarily required
+UPDATE access to immutable raw snapshot history. Freshness now locks only the authoritative
+folder pointer: this freezes checkpoint advancement while immutable snapshot metadata is read.
+A restricted-role real-PG regression reads/searches current views without raw-snapshot UPDATE.
+Do not widen runtime snapshot-history permissions merely to satisfy a read lock.

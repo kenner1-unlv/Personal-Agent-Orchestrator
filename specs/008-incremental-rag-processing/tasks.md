@@ -7,7 +7,8 @@
 - [x] Canonical/cache/provenance processing, baseline reuse and delta-only passage components.
 - [x] Fixed optional processing protocol/PC follow-through, same scope and unchanged enrollment digest.
 - [x] In-transaction currentness, crash/resume/revocation/deadline/no-copy/adversarial tests and recovery.
-  - Local PostgreSQL17 tools661 passed/1 Windows-only skip; Windows469 passed/193 dependency/platform skips.
+  - Local PostgreSQL17 tools662 passed/1 Windows-only skip; Windows469 passed/194 dependency/platform skips.
+    Restricted-role test proves freshness locks need no UPDATE grant on immutable raw snapshots.
 - [ ] Required local checks, Gitleaks, stacked issue-linked PR and completed exact-head CI/Codex.
 - [ ] Separate reviewed Orin/Windows installation and least-privilege processing policy enrollment.
 - [ ] Actual supervised bootstrap/delta/currentness/no-change reuse acceptance, private evidence only.

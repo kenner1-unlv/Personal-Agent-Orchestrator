@@ -12,7 +12,7 @@ older experimental RAG candidate remains historical, not a claim of current deri
 [feature008](../specs/008-incremental-rag-processing/tasks.md) adds finite post-intake canonical
 cleanup/content identity/delivery links and metadata-only RAG snapshot overlays, reusing unchanged
 canonical files/body/vector rows. Exact trusted source membership/freshness and separate raw/RAG
-statuses fail closed. Local PostgreSQL tools661 passed/1 platform skip; Windows469/193 skips.
+statuses fail closed. Local PostgreSQL tools662 passed/1 platform skip; Windows469/194 skips.
 Review, separate installation and actual RAG-current acceptance remain gates. See
 [operator boundaries](incremental-rag-processing.md). No bot/model promotion is implied.
 

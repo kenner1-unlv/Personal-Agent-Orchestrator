@@ -1,7 +1,11 @@
 """Real disposable PG + synthetic completed exports; no model/network/private corpus."""
 # ruff: noqa: F811 -- imported pytest fixture is intentionally injected by name
 
+from uuid import uuid4
+
 import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from pao.intake_worker import follow_rag, intake_once
 from pao.passage_store import PassageStore
@@ -102,3 +106,50 @@ def test_finite_authenticated_followthrough_uses_same_enrollment_and_no_upload_o
         views.stats(intake.grant.grant_id, intake.store.checkpoint()["snapshot_sha256"])["state"]
         == "current"
     )
+
+
+@pytest.mark.integration
+def test_current_view_reads_do_not_require_updating_immutable_raw_snapshots(intake, tmp_path):
+    root = tmp_path / "processing"
+    root.mkdir(mode=0o700)
+    passages, views = PassageStore(intake.dsn), ViewStore(intake.dsn)
+    passages.initialize()
+    views.initialize()
+    result = process_latest(intake.store, views, passages, root)
+    assert result["state"] == "current"
+    target = intake.store.checkpoint()["snapshot_sha256"]
+    role = "pao_rag_read_test_" + uuid4().hex
+    with connect(intake.dsn) as c:
+        c.execute(
+            sql.SQL("CREATE ROLE {} LOGIN PASSWORD 'synthetic-role-only'").format(
+                sql.Identifier(role)
+            )
+        )
+        c.execute(
+            sql.SQL("GRANT USAGE ON SCHEMA pao_intake,pao_passages,pao_rag TO {}").format(
+                sql.Identifier(role)
+            )
+        )
+        c.execute(
+            sql.SQL(
+                "GRANT SELECT ON ALL TABLES IN SCHEMA pao_intake,pao_passages,pao_rag TO {}"
+            ).format(sql.Identifier(role))
+        )
+        c.execute(
+            sql.SQL(
+                "GRANT UPDATE ON pao_intake.folders,pao_rag.scopes,pao_rag.views,pao_rag.members,pao_passages.candidates,pao_passages.messages TO {}"
+            ).format(sql.Identifier(role))
+        )
+    try:
+        limited = make_conninfo(intake.dsn, user=role, password="synthetic-role-only")
+        with connect(limited) as c:
+            assert not c.execute(
+                "SELECT has_table_privilege(current_user,'pao_intake.snapshots','UPDATE')"
+            ).fetchone()[0]
+        current = ViewStore(limited)
+        assert current.stats(intake.grant.grant_id, target)["state"] == "current"
+        assert current.search(intake.grant.grant_id, "synthetic body", expected_snapshot_sha=target)
+    finally:
+        with connect(intake.dsn) as c:
+            c.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            c.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
