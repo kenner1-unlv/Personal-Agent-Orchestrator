@@ -279,7 +279,7 @@ class ViewStore:
                 c.execute("INSERT INTO pao_rag.migrations VALUES(1,%s)", (CHECKSUM,))
             verify_rag_schema(c)
 
-    def _fresh(self, c, scope_id, expected):
+    def _fresh(self, c, scope_id, expected, *, with_sources=False):
         verify_intake_schema(c)
         row = c.execute(
             "SELECT f.snapshot_sha256,s.inventory,s.sources FROM pao_intake.folders f JOIN pao_intake.snapshots s "
@@ -317,7 +317,15 @@ class ViewStore:
             messages.setdefault(item.message_id, []).append(pointer)
         if len(messages) > MAX_MESSAGES:
             raise RagError("rag_expected_invalid")
-        return {message: source_fingerprint(sources) for message, sources in messages.items()}
+        fingerprints = {
+            message: source_fingerprint(sources) for message, sources in messages.items()
+        }
+        if with_sources:
+            return fingerprints, {
+                message: {s.filename: s.model_dump(mode="json") for s in sources}
+                for message, sources in messages.items()
+            }
+        return fingerprints
 
     def _view(self, c, view_id, *, shared=False):
         row = c.execute(
@@ -563,9 +571,11 @@ class ViewStore:
                 raise RagError("rag_component_limit")
             return row[0]
 
-    def _validate(self, c, view_id, view, *, deadline=None):
+    def _validate(self, c, view_id, view, *, deadline=None, admitted_sources=None):
         if deadline is None:
             deadline = time.monotonic() + 30
+        if admitted_sources is None:
+            raise RagError("rag_sources_invalid")
 
         def check():
             if deadline is not None and time.monotonic() >= deadline:
@@ -591,6 +601,42 @@ class ViewStore:
         components = {r[3] for r in rows}
         if len(components) > MAX_COMPONENTS:
             raise RagError("rag_component_limit")
+        # A ready v1 component is an immutable complete unit. Check its metadata/count
+        # certificate once in bulk, including obsolete parents excluded from this view.
+        component_rows = c.execute(
+            "SELECT candidate_id,expected_count,expected_sha256,state FROM pao_passages.candidates WHERE candidate_id=ANY(%s) FOR SHARE",
+            (sorted(components),),
+        ).fetchall()
+        if len(component_rows) != len(components):
+            raise RagError("rag_component_incomplete")
+        component_parents = {component: [] for component in components}
+        for component, msg, count, indexed in c.execute(
+            "SELECT candidate_id,message_id,passage_count,(body_sha256 IS NOT NULL AND source IS NOT NULL AND body_length IS NOT NULL AND body_bytes IS NOT NULL) FROM pao_passages.messages WHERE candidate_id=ANY(%s) ORDER BY candidate_id,message_id",
+            (sorted(components),),
+        ).fetchall():
+            check()
+            component_parents[component].append((msg, count, indexed))
+        component_counts = dict(
+            c.execute(
+                "SELECT candidate_id,count(*) FROM pao_passages.passages WHERE candidate_id=ANY(%s) GROUP BY candidate_id",
+                (sorted(components),),
+            ).fetchall()
+        )
+        for component, expected_count, expected_sha, state in component_rows:
+            check()
+            parents = component_parents[component]
+            if (
+                state != "ready"
+                or len(parents) != expected_count
+                or hashlib.sha256(_json([r[0] for r in parents]).encode()).hexdigest()
+                != expected_sha
+                or any(
+                    not r[2] or type(r[1]) is not int or not 0 <= r[1] <= MAX_MESSAGE_PASSAGES
+                    for r in parents
+                )
+                or sum(r[1] for r in parents) != component_counts.get(component, 0)
+            ):
+                raise RagError("rag_component_incomplete")
         attachments = {}
         for record_sha, ordinal, docid, link, size in c.execute(
             "SELECT a.record_sha,a.ordinal,a.document_id,a.link,d.size FROM pao_rag.members m "
@@ -629,6 +675,9 @@ class ViewStore:
             if (record_msg, record_fp) != (msgid, fp):
                 raise RagError("rag_source_fingerprint_mismatch")
             body = _body(body)
+            raw_sources = admitted_sources.get(msgid, {})
+            if body != raw_sources.get("body.txt"):
+                raise RagError("rag_source_fingerprint_mismatch")
             stored = attachments.get(record_sha, [])
             links = _links(msgid, [item[2] for item in stored])
             for row, link in zip(stored, links, strict=True):
@@ -638,6 +687,8 @@ class ViewStore:
                     link["source"]["size"],
                 ):
                     raise RagError("rag_record_corrupt")
+                if link["source"] != raw_sources.get(link["source"]["filename"]):
+                    raise RagError("rag_source_fingerprint_mismatch")
             if _record_fp(msgid, fp, body, links) != fingerprint:
                 raise RagError("rag_record_corrupt")
             if (
@@ -678,7 +729,7 @@ class ViewStore:
                 raise RagError("rag_view_unknown")
             if raw[1] != expected:
                 raise RagError("rag_snapshot_stale")
-            admitted = self._fresh(c, raw[0], expected)
+            admitted, admitted_sources = self._fresh(c, raw[0], expected, with_sources=True)
             c.execute(
                 "SELECT ready_view_id FROM pao_rag.scopes WHERE scope_id=%s FOR UPDATE", (raw[0],)
             ).fetchone()
@@ -690,7 +741,9 @@ class ViewStore:
                 raise RagError("rag_expected_mismatch")
             if authorize is not None:
                 authorize()
-            messages, components, passages = self._validate(c, view_id, view, deadline=deadline)
+            messages, components, passages = self._validate(
+                c, view_id, view, deadline=deadline, admitted_sources=admitted_sources
+            )
             self._fresh(c, view[0], expected)
             if time.monotonic() >= deadline:
                 raise RagError("rag_deadline")
@@ -712,7 +765,7 @@ class ViewStore:
         }
 
     def _current(self, c, scope_id, expected):
-        admitted = self._fresh(c, scope_id, expected)
+        admitted, admitted_sources = self._fresh(c, scope_id, expected, with_sources=True)
         ready = c.execute(
             "SELECT ready_view_id FROM pao_rag.scopes WHERE scope_id=%s FOR SHARE", (scope_id,)
         ).fetchone()
@@ -728,7 +781,7 @@ class ViewStore:
             hashlib.sha256(_json(sorted(admitted.items())).encode()).hexdigest(),
         ):
             raise RagError("rag_expected_mismatch")
-        counts = self._validate(c, ready[0], view)
+        counts = self._validate(c, ready[0], view, admitted_sources=admitted_sources)
         return ready[0], counts
 
     def stats(self, scope_id, expected_snapshot_sha):
