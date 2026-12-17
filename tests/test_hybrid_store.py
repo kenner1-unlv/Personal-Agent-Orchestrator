@@ -12,6 +12,7 @@ import pytest
 import test_chat_retrieval as chat_fixtures
 import test_email_extract as email_fixtures
 
+from pao import email_extract as ee
 from pao import hybrid_store as hs
 from pao.corpus import CorpusInventory
 from pao.hybrid_store import HybridConflict, HybridError, HybridStore, embedding_key
@@ -418,16 +419,24 @@ def test_deadline_after_ready_update_rolls_back_publication(hybrid, monkeypatch)
     _corpus, store, hits, candidate = hybrid
     for hit in hits:
         add(store, candidate, hit)
-    checks = []
+    clock = [1000.0]
+    runtime = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(hs, "time", runtime)
+    monkeypatch.setattr(ee, "time", runtime)
+    observed = []
+    execute = hs._BudgetConnection.execute
 
-    def expires(_deadline):
-        checks.append(True)
-        if len(checks) == len(hits) + 3:
-            raise HybridError("hybrid_deadline")
+    def expires(connection, statement, parameters=None):
+        result = execute(connection, statement, parameters)
+        if statement.startswith("UPDATE pao_hybrid.candidates SET state='ready'"):
+            observed.append(True)
+            clock[0] = 1011.0
+        return result
 
-    monkeypatch.setattr(hs, "_check", expires)
+    monkeypatch.setattr(hs._BudgetConnection, "execute", expires)
     with pytest.raises(HybridError, match="deadline"):
-        store.complete_candidate(candidate)
+        store.complete_candidate(candidate, deadline=1010.0)
+    assert observed == [True]
     assert store.stats(candidate)["state"] == "building"
 
 
@@ -489,9 +498,9 @@ def test_search_deadline_expiring_during_selected_validation_returns_no_results(
         add(store, candidate, hit)
     store.complete_candidate(candidate)
     clock = [1000.0]
-    shared_clock = SimpleNamespace(monotonic=lambda: clock[0])
-    monkeypatch.setattr(hs, "time", shared_clock)
-    monkeypatch.setattr("pao.email_extract.time", shared_clock)
+    runtime = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(hs, "time", runtime)
+    monkeypatch.setattr(ee, "time", runtime)
     original = store._windows
 
     def expire(*args, **kwargs):
@@ -521,3 +530,159 @@ def test_search_checks_deadline_immediately_after_metadata_capture(hybrid, monke
         store.search(
             corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0), deadline=1010.0
         )
+
+
+@pytest.mark.integration
+def test_finalizer_shares_deadline_through_stats_capture_and_each_slow_window(hybrid, monkeypatch):
+    _corpus, store, hits, candidate = hybrid
+    for hit in hits:
+        add(store, candidate, hit, split=True)
+    clock = [1000.0]
+    runtime = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(hs, "time", runtime)
+    monkeypatch.setattr(ee, "time", runtime)
+    seen = {"stats": [], "capture": [], "windows": [], "timeouts": []}
+    stats, capture, windows = store.stats, hs._capture, store._windows
+
+    def info(*args, **kwargs):
+        seen["stats"].append(kwargs.get("deadline"))
+        return stats(*args, **kwargs)
+
+    def catalog(*args, **kwargs):
+        seen["capture"].append(kwargs.get("deadline"))
+        return capture(*args, **kwargs)
+
+    def units(*args, **kwargs):
+        seen["windows"].append(kwargs.get("deadline"))
+        return windows(*args, **kwargs)
+
+    monkeypatch.setattr(store, "stats", info)
+    monkeypatch.setattr(hs, "_capture", catalog)
+    monkeypatch.setattr(store, "_windows", units)
+    execute = hs._BudgetConnection.execute
+
+    def slow(connection, statement, parameters=None):
+        result = execute(connection, statement, parameters)
+        if statement.startswith("SELECT spec_fingerprint,dimensions,embedding::text,vector_sha256"):
+            configured = connection.connection.execute("SHOW statement_timeout").fetchone()[0]
+            milliseconds = (
+                float(configured[:-2])
+                if configured.endswith("ms")
+                else float(configured[:-1]) * 1000
+            )
+            seen["timeouts"].append(milliseconds)
+            clock[0] += 0.6
+        return result
+
+    monkeypatch.setattr(hs._BudgetConnection, "execute", slow)
+    with pytest.raises(HybridError, match="deadline"):
+        store.complete_candidate(candidate, deadline=1001.0)
+    assert seen["stats"] == [1001.0]
+    assert seen["capture"] == [1001.0]
+    assert seen["windows"] == [1001.0]
+    assert seen["timeouts"][0] == 1000
+    assert 390 <= seen["timeouts"][1] <= 400
+    assert stats(candidate)["state"] == "building"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("phase", ["all_passages", "start_candidate"])
+def test_heavy_admission_deadline_stops_before_return_or_commit(hybrid, monkeypatch, phase):
+    corpus, store, hits, _candidate = hybrid
+    clock = [1000.0]
+    runtime = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(hs, "time", runtime)
+    monkeypatch.setattr(ee, "time", runtime)
+    execute = hs._BudgetConnection.execute
+    observed = []
+
+    def expire(connection, statement, parameters=None):
+        result = execute(connection, statement, parameters)
+        if (
+            phase == "all_passages" and statement.startswith("SELECT p.candidate_id,p.passage_id")
+        ) or (
+            phase == "start_candidate" and statement.startswith("INSERT INTO pao_hybrid.passages")
+        ):
+            observed.append(True)
+            clock[0] = 1011.0
+        return result
+
+    monkeypatch.setattr(hs._BudgetConnection, "execute", expire)
+    with pytest.raises(HybridError, match="deadline"):
+        if phase == "all_passages":
+            store.all_passages(corpus.mail.scope, corpus.manifest.inventory_sha256, deadline=1010.0)
+        else:
+            store.start_candidate(
+                corpus.mail.scope,
+                corpus.manifest.inventory_sha256,
+                "c" * 64,
+                hits,
+                dimensions=3,
+                deadline=1010.0,
+            )
+    assert observed
+    with connect(corpus.dsn) as c:
+        assert (
+            c.execute(
+                "SELECT count(*) FROM pao_hybrid.candidates WHERE spec_fingerprint=%s", ("c" * 64,)
+            ).fetchone()[0]
+            == 0
+        )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "get_embedding",
+        "put_embedding",
+        "link_passage",
+        "pending_passages",
+        "stats",
+        "candidate_info",
+    ],
+)
+def test_builder_store_operations_respect_shared_sql_budget(hybrid, monkeypatch, operation):
+    _corpus, store, hits, candidate = hybrid
+    hit = hits[0]
+    key = embedding_key(hit["text"], SPEC)
+    store.put_embedding(key, (1, 0, 0), SPEC)
+    unit = {"start": 0, "end": len(hit["text"]), "text": hit["text"], "content_key": key}
+    new_key = embedding_key("Fresh synthetic cache input", SPEC)
+    clock = [1000.0]
+    runtime = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(hs, "time", runtime)
+    monkeypatch.setattr(ee, "time", runtime)
+    execute = hs._BudgetConnection.execute
+    prefixes = {
+        "get_embedding": "SELECT dimensions,embedding::text",
+        "put_embedding": "INSERT INTO pao_hybrid.content",
+        "link_passage": "UPDATE pao_hybrid.passages SET linked=true",
+        "pending_passages": "SELECT passage_id FROM pao_hybrid.passages",
+        "stats": "SELECT count(*) FROM pao_hybrid.passages",
+        "candidate_info": "SELECT count(*) FROM pao_hybrid.passages",
+    }
+    observed = []
+
+    def expires(connection, statement, parameters=None):
+        assert connection.deadline == 1001.0
+        result = execute(connection, statement, parameters)
+        if statement.startswith(prefixes[operation]):
+            observed.append(True)
+            clock[0] = 1002.0
+        return result
+
+    monkeypatch.setattr(hs._BudgetConnection, "execute", expires)
+    with pytest.raises(HybridError, match="deadline"):
+        if operation == "get_embedding":
+            store.get_embedding(key, SPEC, deadline=1001.0)
+        elif operation == "put_embedding":
+            store.put_embedding(new_key, (1, 0, 0), SPEC, deadline=1001.0)
+        elif operation == "link_passage":
+            store.link_passage(candidate, hit, [unit], deadline=1001.0)
+        else:
+            getattr(store, operation)(candidate, deadline=1001.0)
+    assert observed == [True]
+    # No request may publish partial write progress after expiration.
+    assert store.stats(candidate)["linked_passages"] == 0
+    assert store.get_embedding(new_key, SPEC) is None

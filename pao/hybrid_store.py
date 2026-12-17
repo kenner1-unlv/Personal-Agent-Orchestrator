@@ -142,10 +142,10 @@ def _mapping_hash(units):
     ).hexdigest()
 
 
-def _deadline(value=None):
+def _deadline(value=None, *, default=120):
     now = time.monotonic()
     if value is None:
-        return now + 120
+        return now + default
     if type(value) not in (float, int) or not math.isfinite(value) or not now < value <= now + 3600:
         raise HybridError("hybrid_deadline")
     return value
@@ -293,7 +293,7 @@ class HybridStore:
         self._fresh(c, row[0], row[1], lock=lock if lock_source is None else lock_source)
         return row
 
-    def _actual_hits(self, c, scope, snapshot):
+    def _actual_hits(self, c, scope, snapshot, *, deadline=None):
         identity = view_identity(scope, snapshot)
         count, total = c.execute(
             "SELECT count(*),coalesce(sum(octet_length(p.body)),0) FROM pao_rag.members a JOIN pao_passages.passages p ON p.candidate_id=a.component_candidate_id AND p.message_id=a.message_id WHERE a.view_id=%s",
@@ -305,8 +305,11 @@ class HybridStore:
             "SELECT p.candidate_id,p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source FROM pao_rag.members a JOIN pao_passages.passages p ON p.candidate_id=a.component_candidate_id AND p.message_id=a.message_id JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id WHERE a.view_id=%s ORDER BY p.passage_id",
             (identity,),
         ).fetchall()
-        return {
-            r[1]: (
+        result = {}
+        for r in rows:
+            if deadline is not None:
+                _check(deadline)
+            result[r[1]] = (
                 _hit(
                     {
                         "passage_id": r[1],
@@ -320,24 +323,35 @@ class HybridStore:
                 ),
                 r[0],
             )
-            for r in rows
-        }
+        return result
 
-    def all_passages(self, scope_id, snapshot_sha):
+    def all_passages(self, scope_id, snapshot_sha, *, deadline=None):
+        deadline = _deadline(deadline)
         scope, snapshot = _scope(scope_id), _sha(snapshot_sha)
-        manifest, _records = _capture(self.dsn, scope, max_records=50000)
+        manifest, _records = _capture(self.dsn, scope, max_records=50000, deadline=deadline)
+        _check(deadline)
         if manifest.inventory_sha256 != snapshot:
             raise HybridError("hybrid_snapshot_stale")
-        with self.connection(readonly=True) as c:
+        with self.connection(readonly=True, deadline=deadline) as c:
             self._fresh(c, scope, snapshot)
             return tuple(
                 hit | {"candidate_id": component}
-                for hit, component in self._actual_hits(c, scope, snapshot).values()
+                for hit, component in self._actual_hits(
+                    c, scope, snapshot, deadline=deadline
+                ).values()
             )
 
     def start_candidate(
-        self, scope_id, snapshot_sha, spec_fingerprint, expected_passage_sources, *, dimensions=768
+        self,
+        scope_id,
+        snapshot_sha,
+        spec_fingerprint,
+        expected_passage_sources,
+        *,
+        dimensions=768,
+        deadline=None,
     ):
+        deadline = _deadline(deadline, default=300)
         scope, snapshot, spec = _scope(scope_id), _sha(snapshot_sha), _sha(spec_fingerprint)
         if (
             type(dimensions) is not int
@@ -348,15 +362,17 @@ class HybridStore:
             raise HybridError("hybrid_expected_invalid")
         expected = {}
         for value in expected_passage_sources:
+            _check(deadline)
             hit = _hit(value)
             if hit["passage_id"] in expected:
                 raise HybridError("hybrid_expected_invalid")
             expected[hit["passage_id"]] = hit
-        manifest, _records = _capture(self.dsn, scope, max_records=50000)
+        manifest, _records = _capture(self.dsn, scope, max_records=50000, deadline=deadline)
+        _check(deadline)
         if manifest.inventory_sha256 != snapshot:
             raise HybridError("hybrid_snapshot_stale")
         identity = candidate_identity(scope, snapshot, spec)
-        with self.connection() as c:
+        with self.connection(deadline=deadline) as c:
             self._fresh(c, scope, snapshot)
             c.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK + 711,))
             registered = c.execute(
@@ -365,7 +381,7 @@ class HybridStore:
             ).fetchall()
             if registered and registered != [(dimensions,)]:
                 raise HybridConflict("hybrid_spec_dimensions_conflict")
-            actual = self._actual_hits(c, scope, snapshot)
+            actual = self._actual_hits(c, scope, snapshot, deadline=deadline)
             if {key: value[0] for key, value in actual.items()} != expected:
                 raise HybridError("hybrid_expected_mismatch")
             checksum = _hash(sorted((key, _hash(hit)) for key, hit in expected.items()))
@@ -383,6 +399,7 @@ class HybridStore:
             ):
                 raise HybridConflict("hybrid_candidate_conflict")
             for key, (hit, component) in actual.items():
+                _check(deadline)
                 c.execute(
                     "INSERT INTO pao_hybrid.passages VALUES(%s,%s,%s,%s,%s,%s,%s,%s::jsonb,false,0,'') ON CONFLICT DO NOTHING",
                     (
@@ -401,11 +418,13 @@ class HybridStore:
             self._fresh(c, scope, snapshot, lock=True)
         return identity
 
-    def put_embedding(self, content_key, vector, spec_fingerprint):
+    def put_embedding(self, content_key, vector, spec_fingerprint, *, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
         key, spec = _sha(content_key), _sha(spec_fingerprint)
         value = _vector(vector, len(vector) if isinstance(vector, (tuple, list)) else 0)
         fingerprint = _vector_hash(value)
-        with self.connection() as c:
+        with self.connection(deadline=deadline) as c:
             c.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK + 711,))
             registered = c.execute(
                 "SELECT DISTINCT dimensions FROM pao_hybrid.candidates WHERE spec_fingerprint=%s",
@@ -432,8 +451,10 @@ class HybridStore:
             )
         return True
 
-    def get_embedding(self, content_key, spec_fingerprint):
-        with self.connection(readonly=True) as c:
+    def get_embedding(self, content_key, spec_fingerprint, *, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
+        with self.connection(readonly=True, deadline=deadline) as c:
             row = c.execute(
                 "SELECT dimensions,embedding::text,vector_sha256,spec_fingerprint FROM pao_hybrid.content WHERE content_key=%s",
                 (_sha(content_key),),
@@ -483,14 +504,18 @@ class HybridStore:
             raise HybridError("hybrid_windows_incomplete")
         return result
 
-    def link_passage(self, candidate_id, hit, embedding_units):
+    def link_passage(self, candidate_id, hit, embedding_units, *, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
         hit = _hit(hit)
-        with self.connection() as c:
+        with self.connection(deadline=deadline) as c:
             row = self._candidate(c, candidate_id, lock=True)
             actual = self._passage(c, candidate_id, hit["passage_id"])
             if actual != hit:
                 raise HybridError("hybrid_hit_mismatch")
-            units = self._windows(c, candidate_id, hit, embedding_units, row[2], row[3])
+            units = self._windows(
+                c, candidate_id, hit, embedding_units, row[2], row[3], deadline=deadline
+            )
             old = c.execute(
                 "SELECT ordinal,start_offset,end_offset,content_key,eligible FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s ORDER BY ordinal",
                 (candidate_id, hit["passage_id"]),
@@ -551,10 +576,12 @@ class HybridStore:
             }
         )
 
-    def pending_passages(self, candidate_id, *, limit=16):
+    def pending_passages(self, candidate_id, *, limit=16, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
         if type(limit) is not int or not 1 <= limit <= 16:
             raise HybridError("hybrid_limit_invalid")
-        with self.connection(readonly=True) as c:
+        with self.connection(readonly=True, deadline=deadline) as c:
             self._candidate(c, candidate_id)
             ids = c.execute(
                 "SELECT passage_id FROM pao_hybrid.passages WHERE candidate_id=%s AND NOT linked ORDER BY passage_id LIMIT %s",
@@ -579,9 +606,13 @@ class HybridStore:
     def complete_candidate(self, candidate_id, *, deadline=None):
         deadline = _deadline(deadline)
         manifest, _records = _capture(
-            self.dsn, self.stats(candidate_id)["scope_id"], max_records=50000
+            self.dsn,
+            self.stats(candidate_id, deadline=deadline)["scope_id"],
+            max_records=50000,
+            deadline=deadline,
         )
-        with self.connection() as c:
+        _check(deadline)
+        with self.connection(deadline=deadline) as c:
             row = self._candidate(c, candidate_id, lock=True, lock_source=False)
             if manifest.inventory_sha256 != row[1]:
                 raise HybridError("hybrid_snapshot_stale")
@@ -601,7 +632,10 @@ class HybridStore:
                     {"start": start, "end": end, "text": hit["text"][start:end], "content_key": key}
                     for _ord, start, end, key, _eligible in stored
                 ]
-                if self._windows(c, candidate_id, hit, units, row[2], row[3]) != stored:
+                if (
+                    self._windows(c, candidate_id, hit, units, row[2], row[3], deadline=deadline)
+                    != stored
+                ):
                     raise HybridError("hybrid_mapping_invalid")
                 certificate = c.execute(
                     "SELECT linked,unit_count,mapping_sha256 FROM pao_hybrid.passages WHERE candidate_id=%s AND passage_id=%s",
@@ -626,8 +660,10 @@ class HybridStore:
             )
             _check(deadline)
 
-    def stats(self, candidate_id):
-        with self.connection(readonly=True) as c:
+    def stats(self, candidate_id, *, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
+        with self.connection(readonly=True, deadline=deadline) as c:
             row = self._candidate(c, candidate_id)
             linked = c.execute(
                 "SELECT count(*) FROM pao_hybrid.passages WHERE candidate_id=%s AND linked",
@@ -644,8 +680,8 @@ class HybridStore:
                 "linked_passages": linked,
             }
 
-    def candidate_info(self, candidate_id):
-        return self.stats(candidate_id)
+    def candidate_info(self, candidate_id, *, deadline=None):
+        return self.stats(candidate_id, deadline=deadline)
 
     def search(self, scope_id, snapshot, fingerprint, query_vector, *, limit=20, deadline=None):
         deadline = _deadline(deadline)
