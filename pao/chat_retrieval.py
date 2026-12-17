@@ -22,13 +22,13 @@ class ChatRetrievalError(ValueError):
     """Fixed public-safe code; no question, evidence, path or credential values."""
 
 
-def _expression(query, limit):
+def _expression(query, limit, *, maximum=8):
     if (
         not isinstance(query, str)
         or not query.strip()
         or "\x00" in query
         or type(limit) is not int
-        or not 1 <= limit <= 8
+        or not 1 <= limit <= maximum
     ):
         raise ChatRetrievalError("chat_retrieval_query_invalid")
     try:
@@ -70,15 +70,84 @@ class RagReader:
             raise ChatRetrievalError("chat_retrieval_unavailable") from None
 
     def _search(self, expression, limit):
+        return self._select(expression, limit, verify_originals=True)
+
+    def candidate_search(self, query, limit=20):
+        """Provisional scoped keyword ranks only; originals MUST be verified later.
+
+        No archive path access or model call occurs here. Text/identity/source are
+        checked against the captured accepted catalog, but not original file bytes.
+        """
+        expression = _expression(query, limit, maximum=20)
+        try:
+            return self._select(expression, limit, verify_originals=False)
+        except ChatRetrievalError:
+            raise
+        except Exception:  # noqa: BLE001 -- no private PG/source diagnostics
+            raise ChatRetrievalError("chat_retrieval_unavailable") from None
+
+    def verify_hits(self, hits, snapshot, *, max_hits=16):
+        """Verify only CURRENT indexed selections, then independently hash originals.
+
+        Self-consistent caller-provided passage IDs are not authority. Every exact
+        core must also exist in this scope's ready view at the accepted snapshot.
+        Ranking metadata is intentionally excluded from the normalized result.
+        """
+        if (
+            type(max_hits) is not int
+            or not 1 <= max_hits <= 16
+            or not isinstance(hits, (tuple, list))
+            or len(hits) > max_hits
+            or not isinstance(snapshot, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", snapshot)
+        ):
+            raise ChatRetrievalError("chat_retrieval_verification_invalid")
+        try:
+            requested = [_hit(item) for item in hits]
+            if len({item["passage_id"] for item in requested}) != len(requested):
+                raise ChatRetrievalError("chat_retrieval_verification_invalid")
+            _, selected = self._select(
+                "",
+                max_hits,
+                verify_originals=True,
+                requested=requested,
+                expected_snapshot=snapshot,
+                max_files=16,
+            )
+            return [_hit(item) for item in selected]
+        except ChatRetrievalError:
+            raise
+        except Exception:  # noqa: BLE001 -- no private files/PG/errors in caller output
+            raise ChatRetrievalError("chat_retrieval_unavailable") from None
+
+    def _select(
+        self,
+        expression,
+        limit,
+        *,
+        verify_originals,
+        requested=None,
+        expected_snapshot=None,
+        max_files=8,
+    ):
         budget = _Budget(
             TrialLimits(
-                max_messages=8, max_files=8, deadline_seconds=15, max_input_bytes=32 * 1024 * 1024
+                max_messages=max_files,
+                max_files=max_files,
+                deadline_seconds=15,
+                max_input_bytes=32 * 1024 * 1024,
             )
         )
-        archive = private_root(self.archive_root)
+        # Preserve ordinary search's archive-root validation even for no results.
+        # Provisional ranks and index-membership checks need no filesystem access.
+        archive = (
+            private_root(self.archive_root) if verify_originals and requested is None else None
+        )
         manifest, _records = _capture(self._dsn, self.scope_id, max_records=50000)
         budget.check()
         snapshot = manifest.inventory_sha256
+        if expected_snapshot is not None and expected_snapshot != snapshot:
+            raise ChatRetrievalError("chat_retrieval_snapshot_unavailable")
         identity = view_identity(self.scope_id, snapshot)
         bodies = {
             m.message_id: next(s for s in m.sources if s.filename == "body.txt")
@@ -107,21 +176,34 @@ class RagReader:
             ).fetchone()[0]
             if corrupt:
                 raise ChatRetrievalError("chat_retrieval_index_incomplete")
-            rows = (
-                c.execute(
-                    "WITH q AS(SELECT websearch_to_tsquery('simple'::regconfig,%s) query) "
-                    "SELECT member.component_candidate_id,p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version "
-                    "FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id "
-                    "JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id,q "
-                    "WHERE member.view_id=%s AND p.search @@ q.query "
-                    "ORDER BY ts_rank_cd(p.search,q.query) DESC,p.message_id,p.start_offset LIMIT %s",
-                    (expression, identity, limit),
-                ).fetchall()
-                if expression
-                else []
-            )
+            if requested is not None:
+                rows = (
+                    c.execute(
+                        "SELECT member.component_candidate_id,p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version "
+                        "FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id "
+                        "JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id "
+                        "WHERE member.view_id=%s AND p.passage_id=ANY(%s) LIMIT %s",
+                        (identity, [item["passage_id"] for item in requested], limit + 1),
+                    ).fetchall()
+                    if requested
+                    else []
+                )
+            else:
+                rows = (
+                    c.execute(
+                        "WITH q AS(SELECT websearch_to_tsquery('simple'::regconfig,%s) query) "
+                        "SELECT member.component_candidate_id,p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version "
+                        "FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id "
+                        "JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id,q "
+                        "WHERE member.view_id=%s AND p.search @@ q.query "
+                        "ORDER BY ts_rank_cd(p.search,q.query) DESC,p.message_id,p.start_offset LIMIT %s",
+                        (expression, identity, limit),
+                    ).fetchall()
+                    if expression
+                    else []
+                )
         budget.check()
-        hits, verified = [], {}
+        hits = []
         for candidate, stored, message, start, end, text, sha, source, version in rows:
             if version != VERSION:
                 raise ChatRetrievalError("chat_retrieval_hit_invalid")
@@ -139,13 +221,36 @@ class RagReader:
             pointer = Source.model_validate_json(json.dumps(item["source"]))
             if message not in bodies or pointer != bodies[message]:
                 raise ChatRetrievalError("chat_retrieval_source_mismatch")
-            if message not in verified:
-                raw = _read_source(archive, pointer, budget, keep=True, maximum=4 * 1024 * 1024)
-                verified[message] = raw.decode("utf-8")
-            original = verified[message]
-            if end > len(original) or original[start:end] != text:
-                raise ChatRetrievalError("chat_retrieval_passage_mismatch")
             hits.append(item | {"candidate_id": candidate, "view_id": identity, "version": version})
+        if requested is not None:
+            indexed = {item["passage_id"]: item for item in hits}
+            if (
+                len(indexed) != len(hits)
+                or len(hits) != len(requested)
+                or any(
+                    item["passage_id"] not in indexed or _hit(indexed[item["passage_id"]]) != item
+                    for item in requested
+                )
+            ):
+                raise ChatRetrievalError("chat_retrieval_not_indexed")
+            hits = [indexed[item["passage_id"]] for item in requested]
+        if verify_originals and hits:
+            archive, verified = (
+                archive if archive is not None else private_root(self.archive_root),
+                {},
+            )
+            for item in hits:
+                pointer = Source.model_validate_json(json.dumps(item["source"]))
+                key = pointer.model_dump_json()
+                if key not in verified:
+                    raw = _read_source(archive, pointer, budget, keep=True, maximum=4 * 1024 * 1024)
+                    verified[key] = raw.decode("utf-8")
+                original = verified[key]
+                if (
+                    item["end"] > len(original)
+                    or original[item["start"] : item["end"]] != item["text"]
+                ):
+                    raise ChatRetrievalError("chat_retrieval_passage_mismatch")
         budget.check()
         self.assert_current(snapshot)
         return snapshot, hits
