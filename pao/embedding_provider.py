@@ -1,0 +1,168 @@
+"""Pinned local EmbeddingGemma boundary. No model download, retries or fallback."""
+
+import hashlib
+import json
+import math
+import threading
+import time
+from typing import Annotated, Literal
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field
+
+from pao.hybrid_math import normalize_vector
+
+
+class EmbeddingError(ValueError):
+    """Fixed safe errors only; no input, response, vector or underlying HTTP error."""
+
+
+class EmbeddingSpec(BaseModel):
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    model: Literal["embeddinggemma:300m"] = "embeddinggemma:300m"
+    digest: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+    dimensions: Literal[768] = 768
+    prompt_version: Literal["embeddinggemma-retrieval-v1"] = "embeddinggemma-retrieval-v1"
+    normalization_version: Literal["l2-v1"] = "l2-v1"
+    window_version: Literal["utf8-1024-v1"] = "utf8-1024-v1"
+    max_input_bytes: Annotated[int, Field(ge=256, le=8192)] = 8192
+    max_input_chars: Annotated[int, Field(ge=1, le=8192)] = 8192
+    query_max_bytes: Annotated[int, Field(ge=1, le=1024)] = 1024
+    batch_size: Annotated[int, Field(ge=1, le=16)] = 16
+    timeout_seconds: Annotated[int, Field(ge=1, le=60)] = 60
+    keepalive_seconds: Annotated[int, Field(ge=0, le=300)] = 60
+
+    @property
+    def fingerprint(self):
+        semantic = self.model_dump(
+            include={
+                "model",
+                "digest",
+                "dimensions",
+                "prompt_version",
+                "normalization_version",
+                "window_version",
+            }
+        )
+        serialized = json.dumps(semantic, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(serialized.encode()).hexdigest()
+
+
+class OllamaEmbeddingProvider:
+    """One bounded local batch at a time; validate pinned digest before and after."""
+
+    def __init__(self, spec: EmbeddingSpec, client: httpx.Client | None = None):
+        try:
+            self.spec = EmbeddingSpec.model_validate_json(spec.model_dump_json())
+        except (ValueError, AttributeError, TypeError):
+            raise EmbeddingError("embedding_spec_invalid") from None
+        self._client = client if client is not None else httpx.Client(trust_env=False)
+        self._slot = threading.Lock()
+
+    def close(self):
+        self._client.close()
+
+    def _request(self, method, path, deadline, payload=None):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise EmbeddingError("embedding_deadline")
+        try:
+            with self._client.stream(
+                method,
+                "http://127.0.0.1:11434" + path,
+                json=payload,
+                timeout=remaining,
+                follow_redirects=False,
+            ) as response:
+                if response.status_code != 200:
+                    raise EmbeddingError("embedding_transport_rejected")
+                body = bytearray()
+                for chunk in response.iter_bytes(chunk_size=65536):
+                    if time.monotonic() > deadline:
+                        raise EmbeddingError("embedding_deadline")
+                    body.extend(chunk)
+                    if len(body) > 1024 * 1024:
+                        raise EmbeddingError("embedding_response_too_large")
+                value = json.loads(body)
+                if not isinstance(value, dict) or "error" in value:
+                    raise EmbeddingError("embedding_response_invalid")
+                return value
+        except httpx.TimeoutException:
+            raise EmbeddingError("embedding_deadline") from None
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as error:
+            if isinstance(error, EmbeddingError):
+                raise
+            raise EmbeddingError("embedding_transport_failed") from None
+
+    def _assert_digest(self, deadline):
+        value = self._request("GET", "/api/tags", deadline)
+        models = value.get("models")
+        if not isinstance(models, list) or len(models) > 256:
+            raise EmbeddingError("embedding_model_unverified")
+        matches = [
+            item
+            for item in models
+            if isinstance(item, dict) and item.get("name") == self.spec.model
+        ]
+        if len(matches) != 1:
+            raise EmbeddingError("embedding_model_unverified")
+        digest = matches[0].get("digest")
+        if digest not in (self.spec.digest, "sha256:" + self.spec.digest):
+            raise EmbeddingError("embedding_model_changed")
+
+    def _embed(self, inputs):
+        if not self._slot.acquire(blocking=False):
+            raise EmbeddingError("embedding_busy")
+        try:
+            deadline = time.monotonic() + self.spec.timeout_seconds
+            self._assert_digest(deadline)
+            value = self._request(
+                "POST",
+                "/api/embed",
+                deadline,
+                {
+                    "model": self.spec.model,
+                    "input": inputs,
+                    "truncate": False,
+                    "dimensions": self.spec.dimensions,
+                    "keep_alive": self.spec.keepalive_seconds,
+                },
+            )
+            vectors = value.get("embeddings")
+            if not isinstance(vectors, list) or len(vectors) != len(inputs):
+                raise EmbeddingError("embedding_vectors_invalid")
+            try:
+                result = tuple(normalize_vector(vector, self.spec.dimensions) for vector in vectors)
+                if any(not all(math.isfinite(x) for x in vector) for vector in result):
+                    raise ValueError("finite")
+            except (ValueError, TypeError, OverflowError):
+                raise EmbeddingError("embedding_vectors_invalid") from None
+            self._assert_digest(deadline)
+            return result
+        finally:
+            self._slot.release()
+
+    def _text(self, value, *, query=False):
+        if not isinstance(value, str) or not value.strip() or "\x00" in value:
+            raise EmbeddingError("embedding_input_invalid")
+        try:
+            bound = self.spec.query_max_bytes if query else self.spec.max_input_bytes
+            if len(value) > self.spec.max_input_chars or len(value.encode("utf-8")) > bound:
+                raise ValueError("size")
+            formatted = (
+                "task: search result | query: " if query else "title: none | text: "
+            ) + value
+            if len(formatted.encode("utf-8")) > self.spec.max_input_bytes:
+                raise ValueError("formatted_size")
+            return formatted
+        except (UnicodeError, ValueError):
+            raise EmbeddingError("embedding_input_invalid") from None
+
+    def embed_documents(self, texts):
+        if not isinstance(texts, (list, tuple)) or not 1 <= len(texts) <= self.spec.batch_size:
+            raise EmbeddingError("embedding_batch_invalid")
+        return self._embed([self._text(text) for text in texts])
+
+    def embed_query(self, question):
+        return self._embed([self._text(question, query=True)])[0]

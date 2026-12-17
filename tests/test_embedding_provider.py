@@ -1,0 +1,254 @@
+"""Mock HTTP only; pinning, bounds and task formats without any model/network call."""
+
+import json
+import math
+
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from pao.embedding_provider import EmbeddingError, EmbeddingSpec, OllamaEmbeddingProvider
+
+PIN = "a" * 64
+
+
+def tags(digest=PIN):
+    return {"models": [{"name": "embeddinggemma:300m", "digest": digest}]}
+
+
+def vector():
+    return [3.0, 4.0] + [0.0] * 766
+
+
+class API:
+    def __init__(self):
+        self.calls = []
+        self.tag_values = [tags(), tags()]
+        self.reply = None
+        self.status = 200
+        self.during_embed = lambda: None
+
+    def __call__(self, request):
+        assert str(request.url).startswith("http://127.0.0.1:11434/api/")
+        self.calls.append((request.method, request.url.path, json.loads(request.content or "null")))
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json=self.tag_values.pop(0))
+        assert request.url.path == "/api/embed" and request.method == "POST"
+        self.during_embed()
+        payload = json.loads(request.content)
+        value = (
+            self.reply
+            if self.reply is not None
+            else {
+                "model": "embeddinggemma:300m",
+                "embeddings": [vector() for _ in payload["input"]],
+            }
+        )
+        return httpx.Response(self.status, json=value)
+
+
+@pytest.fixture
+def provider():
+    api = API()
+    client = httpx.Client(transport=httpx.MockTransport(api), trust_env=False)
+    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
+    yield instance, api
+    instance.close()
+
+
+def test_document_batch_exact_formats_pinning_and_normalization(provider):
+    instance, api = provider
+    result = instance.embed_documents(["Synthetic sailing delay.", "Synthetic GBP 12.50."])
+    assert len(result) == 2 and all(len(row) == 768 for row in result)
+    assert result[0][:2] == pytest.approx((0.6, 0.8))
+    assert math.fsum(x * x for x in result[0]) == pytest.approx(1)
+    assert [path for _, path, _ in api.calls] == ["/api/tags", "/api/embed", "/api/tags"]
+    payload = api.calls[1][2]
+    assert payload == {
+        "model": "embeddinggemma:300m",
+        "truncate": False,
+        "dimensions": 768,
+        "keep_alive": 60,
+        "input": [
+            "title: none | text: Synthetic sailing delay.",
+            "title: none | text: Synthetic GBP 12.50.",
+        ],
+    }
+
+
+def test_query_task_prefix_and_unicode_are_not_normalized_or_clipped(provider):
+    instance, api = provider
+    query = "Who offered €12.50 for café delivery?"
+    assert instance.embed_query(query)[:2] == pytest.approx((0.6, 0.8))
+    assert api.calls[1][2]["input"] == ["task: search result | query: " + query]
+
+
+def test_spec_fingerprint_binds_semantics_not_operational_batch_timeout():
+    first = EmbeddingSpec(digest=PIN)
+    assert (
+        first.fingerprint
+        == EmbeddingSpec(
+            digest=PIN, timeout_seconds=5, batch_size=1, keepalive_seconds=0, max_input_bytes=1024
+        ).fingerprint
+    )
+    assert first.fingerprint != EmbeddingSpec(digest="b" * 64).fingerprint
+    with pytest.raises(ValidationError):
+        first.digest = "b" * 64
+    assert len(first.fingerprint) == 64
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"model": "remote/model"},
+        {"digest": "not-pinned"},
+        {"dimensions": 384},
+        {"timeout_seconds": 61},
+        {"batch_size": 17},
+        {"keepalive_seconds": 301},
+        {"max_input_bytes": 8193},
+        {"query_max_bytes": 1025},
+        {"extra": "rejected"},
+        {"timeout_seconds": "10"},
+        {"prompt_version": "unknown"},
+    ],
+)
+def test_spec_is_strict_bounded_and_fixed_model(settings):
+    with pytest.raises(ValidationError):
+        EmbeddingSpec(**({"digest": PIN} | settings))
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [[], ["x"] * 17, [""], ["  "], [None], ["x\x00y"], ["x" * 8192], ["🙂" * 2048], ["\ud800"]],
+)
+def test_document_limits_include_formatted_prefix_and_reject_before_http(provider, texts):
+    instance, api = provider
+    with pytest.raises(EmbeddingError, match="^embedding_(input|batch)_invalid$"):
+        instance.embed_documents(texts)
+    assert not api.calls
+
+
+@pytest.mark.parametrize("query", ["x" * 1025, "🙂" * 257, "", None])
+def test_question_byte_limits_are_not_python_character_limits(provider, query):
+    instance, api = provider
+    with pytest.raises(EmbeddingError, match="^embedding_input_invalid$"):
+        instance.embed_query(query)
+    assert not api.calls
+
+
+@pytest.mark.parametrize(
+    "tagvalue",
+    [tags("b" * 64), {"models": []}, {"models": [{}]}, {"models": [tags()["models"][0]] * 2}, {}],
+)
+def test_unpinned_or_ambiguous_model_rejected_without_embed(provider, tagvalue):
+    instance, api = provider
+    api.tag_values = [tagvalue]
+    with pytest.raises(EmbeddingError):
+        instance.embed_query("Synthetic question?")
+    assert len(api.calls) == 1 and api.calls[0][1] == "/api/tags"
+
+
+def test_digest_changed_during_embed_discards_vectors_no_retry(provider):
+    instance, api = provider
+    api.tag_values = [tags(), tags("b" * 64)]
+    with pytest.raises(EmbeddingError, match="^embedding_model_changed$"):
+        instance.embed_documents(["Synthetic source"])
+    assert len(api.calls) == 3
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {},
+        {"embeddings": []},
+        {"embeddings": [[1.0]]},
+        {"embeddings": [[0.0] * 768]},
+        {"embeddings": [[True] * 768]},
+        {"embeddings": [["private-source"] * 768]},
+        {"embeddings": [vector(), vector()]},
+    ],
+)
+def test_bad_vectors_fail_closed_without_private_diagnostics(provider, reply):
+    instance, api = provider
+    api.reply = reply
+    with pytest.raises(EmbeddingError, match="^embedding_vectors_invalid$"):
+        instance.embed_query("Synthetic private question")
+    assert len(api.calls) == 2
+
+
+@pytest.mark.parametrize("status", [302, 400, 429, 500])
+def test_http_rejection_has_no_redirect_retry_or_raw_error(provider, status):
+    instance, api = provider
+    api.status = status
+    api.reply = {"error": "synthetic-private-text-must-not-escape"}
+    with pytest.raises(EmbeddingError, match="^embedding_transport_rejected$"):
+        instance.embed_query("Synthetic question")
+    assert len(api.calls) == 2
+
+
+def test_single_flight_rejects_reentrancy_without_extra_requests(provider):
+    instance, api = provider
+
+    def concurrent():
+        with pytest.raises(EmbeddingError, match="^embedding_busy$"):
+            instance.embed_query("Second synthetic question")
+
+    api.during_embed = concurrent
+    assert instance.embed_query("First synthetic question")
+    assert len(api.calls) == 3
+
+
+def test_failed_request_releases_single_flight_slot(provider):
+    instance, api = provider
+    api.tag_values = [tags("b" * 64), tags(), tags()]
+    with pytest.raises(EmbeddingError):
+        instance.embed_query("Synthetic question")
+    assert instance.embed_query("Synthetic question")
+
+
+def test_response_size_and_invalid_json_never_leak_input_or_error():
+    for raw, expected in [
+        (b"x" * (1024 * 1024 + 1), "embedding_response_too_large"),
+        (b"private-invalid-json", "embedding_transport_failed"),
+    ]:
+        client = httpx.Client(
+            transport=httpx.MockTransport(lambda _, raw=raw: httpx.Response(200, content=raw))
+        )
+        instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
+        with pytest.raises(EmbeddingError, match="^" + expected + "$"):
+            instance.embed_query("Synthetic private question")
+        instance.close()
+
+
+def test_timeout_is_safe_and_does_not_retry():
+    calls = []
+
+    def timeout(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("synthetic-private-response", request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(timeout))
+    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
+    with pytest.raises(EmbeddingError, match="^embedding_deadline$"):
+        instance.embed_query("Synthetic question")
+    assert len(calls) == 1
+    instance.close()
+
+
+def test_production_client_disables_environment_proxy_and_is_fixed_loopback(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr("pao.embedding_provider.httpx.Client", FakeClient)
+    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN))
+    assert calls == [{"trust_env": False}]
+    instance.close()
+    assert calls[-1] == "closed"
+
