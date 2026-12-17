@@ -94,7 +94,7 @@ def build():
         "linked_passages": len(linked),
     }
 
-    def verify(values, _snapshot, *, max_hits):
+    def verify(values, _snapshot, *, max_hits, deadline=None):
         assert max_hits == 16
         if flags["fail"]:
             raise ValueError("synthetic source integrity failed")
@@ -106,7 +106,7 @@ def build():
         calls.extend(texts)
         return [(1.0,) + (0.0,) * 767 for _ in texts]
 
-    def link(_identity, value, units):
+    def link(_identity, value, units, *, deadline=None):
         assert all(u["content_key"] in cache for u in units)
         linked.add(value["passage_id"])
 
@@ -117,18 +117,20 @@ def build():
 
     store = SimpleNamespace(
         dsn="synthetic",
-        candidate_info=lambda _: info(),
-        all_passages=lambda *args: data,
+        candidate_info=lambda _, **kwargs: info(),
+        all_passages=lambda *args, **kwargs: data,
         start_candidate=lambda *args, **kwargs: identity,
-        pending_passages=lambda _, limit: tuple(v for v in data if v["passage_id"] not in linked)[
-            :limit
-        ],
-        get_embedding=lambda key, fp: cache.get(key),
-        put_embedding=lambda key, v, fp: cache.setdefault(key, v),
+        pending_passages=lambda _, limit, **kwargs: tuple(
+            v for v in data if v["passage_id"] not in linked
+        )[:limit],
+        get_embedding=lambda key, fp, **kwargs: cache.get(key),
+        put_embedding=lambda key, v, fp, **kwargs: cache.setdefault(key, v),
         link_passage=link,
         complete_candidate=complete,
     )
-    reader = SimpleNamespace(scope_id=scope, assert_current=lambda _: True, verify_hits=verify)
+    reader = SimpleNamespace(
+        scope_id=scope, assert_current=lambda _, **kwargs: True, verify_hits=verify
+    )
     embedder = SimpleNamespace(spec=spec, embed_documents=embed)
     builder = HybridBuilder(store, reader, embedder, spec, lock_factory=lambda *args: nullcontext())
     return SimpleNamespace(

@@ -32,10 +32,10 @@ def pipeline():
         v | {"semantic_score": 0.8, "hybrid_candidate_id": identity} for v in reversed(values)
     ]
 
-    def current(_snapshot):
+    def current(_snapshot, **kwargs):
         return state["current"]
 
-    def verify(selected, snapshot, *, max_hits):
+    def verify(selected, snapshot, *, max_hits, deadline=None):
         assert snapshot == SNAPSHOT and max_hits == 8
         calls["verified"] = list(selected)
         return [_hit(v) for v in selected]
@@ -45,7 +45,7 @@ def pipeline():
         assert deadline is not None
         return (1.0,) + (0.0,) * 767
 
-    def info(_identity):
+    def info(_identity, **kwargs):
         return {
             "candidate_id": identity,
             "scope_id": SCOPE,
@@ -59,7 +59,7 @@ def pipeline():
 
     lexical = SimpleNamespace(
         scope_id=SCOPE,
-        candidate_search=lambda q, limit: (SNAPSHOT, lexical_values),
+        candidate_search=lambda q, limit, **kwargs: (SNAPSHOT, lexical_values),
         assert_current=current,
         verify_hits=verify,
     )
@@ -228,8 +228,8 @@ def test_final_current_check_cannot_return_after_query_deadline(pipeline, monkey
         pipeline.lexical_values.clear()
     original = pipeline.reader.assert_current
 
-    def late(snapshot):
-        original(snapshot)
+    def late(snapshot, **kwargs):
+        original(snapshot, **kwargs)
         now[0] = 191.0
 
     pipeline.reader.assert_current = late

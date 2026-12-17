@@ -55,10 +55,10 @@ class HybridRagReader:
     def close(self):
         self.embedder.close()
 
-    def _ready(self, snapshot):
+    def _ready(self, snapshot, *, deadline=None):
         fp = self.settings.embedding.fingerprint
         identity = candidate_identity(self.scope_id, snapshot, fp)
-        info = self.store.candidate_info(identity)
+        info = self.store.candidate_info(identity, deadline=deadline)
         if (
             info["candidate_id"] != identity
             or str(info["scope_id"]) != str(self.scope_id)
@@ -75,11 +75,18 @@ class HybridRagReader:
             raise HybridReadError("hybrid_generation_unavailable")
         return info
 
-    def assert_current(self, snapshot):
+    def assert_current(self, snapshot, *, deadline=None):
         try:
-            if self.lexical.assert_current(snapshot) is False:
+            deadline = (
+                deadline
+                if deadline is not None
+                else time.monotonic() + min(30, self.settings.query_deadline_seconds)
+            )
+            if self.lexical.assert_current(snapshot, deadline=deadline) is False:
                 raise HybridReadError("hybrid_generation_unavailable")
-            self._ready(snapshot)
+            self._ready(snapshot, deadline=deadline)
+            if time.monotonic() >= deadline:
+                raise HybridReadError("hybrid_query_deadline")
         except Exception:  # noqa: BLE001 -- do not expose DB/source details
             raise HybridReadError("hybrid_generation_unavailable") from None
 
@@ -88,16 +95,16 @@ class HybridRagReader:
             raise HybridReadError("hybrid_query_invalid")
         try:
             deadline = time.monotonic() + self.settings.query_deadline_seconds
-            snapshot, lexical = self.lexical.candidate_search(question, limit=20)
+            snapshot, lexical = self.lexical.candidate_search(question, limit=20, deadline=deadline)
             if time.monotonic() >= deadline:
                 raise HybridReadError("hybrid_query_deadline")
-            info = self._ready(snapshot)
-            if self.lexical.assert_current(snapshot) is False:
+            info = self._ready(snapshot, deadline=deadline)
+            if self.lexical.assert_current(snapshot, deadline=deadline) is False:
                 raise HybridReadError("hybrid_generation_unavailable")
             if info["expected_passages"] == 0:
                 if lexical:
                     raise HybridReadError("hybrid_generation_unavailable")
-                self.assert_current(snapshot)
+                self.assert_current(snapshot, deadline=deadline)
                 if time.monotonic() >= deadline:
                     raise HybridReadError("hybrid_query_deadline")
                 return snapshot, []
@@ -139,7 +146,7 @@ class HybridRagReader:
                 semantic_weight=self.settings.semantic_weight,
                 limit=limit,
             )
-            verified = self.lexical.verify_hits(ranked, snapshot, max_hits=8)
+            verified = self.lexical.verify_hits(ranked, snapshot, max_hits=8, deadline=deadline)
             if time.monotonic() >= deadline:
                 raise HybridReadError("hybrid_query_deadline")
             if not isinstance(verified, (list, tuple)) or len(verified) != len(ranked):
@@ -147,7 +154,7 @@ class HybridRagReader:
             proofs = [_hit(item) for item in verified]
             if [_hit(item) for item in ranked] != proofs:
                 raise HybridReadError("hybrid_results_invalid")
-            self.assert_current(snapshot)
+            self.assert_current(snapshot, deadline=deadline)
             if time.monotonic() >= deadline:
                 raise HybridReadError("hybrid_query_deadline")
             # Ranking metadata is deterministic, but only original-verified text reaches Bolt.

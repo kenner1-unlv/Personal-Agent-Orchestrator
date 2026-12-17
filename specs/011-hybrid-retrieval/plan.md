@@ -34,8 +34,11 @@ architecture additions. Real Orin/model/backfill/owner quality evidence remains 
 conservative UTF8/NFKC bytes including prefix,32 per original passage, contiguous exact offsets.
 Build step at most16 passages/8 embedding batches/90 seconds; one embedding batch<=16 and total
 pin/embed/pin request deadline<=60seconds, one flight. Candidate<=100k passages/300k windows,
+with cancellation covering slow headers and buffered body reads, and slot ownership through cleanup.
 original batch verification16 files/32MiB/15s. Global operator build scope lock is nonblocking.
 Fingerprints include semantic model/format/window identity, exclude scheduling knobs. Candidate
+SQL deadlines apply throughout metadata/cache/finalization; bounded connection/bootstrap setup
+retains existing5s connect/initial60s statement allowances, so no hard real-time SLA is claimed.
 readiness requires exact current coverage, cached float-vector hashes and every mapping certificate
 checked before ranked LIMIT; blank windows retain coverage but cannot win cosine ranking. Heavy
 build/finalize hold candidate locks, not intake source locks; short final source CAS gates publication.

@@ -6,10 +6,11 @@ Every selected passage is independently checked against its accepted immutable b
 
 import json
 import re
+import time
 from pathlib import Path
 
 from pao.cleanup_trial import TrialLimits, _Budget, _read_source
-from pao.email_extract import _capture, _scope, assert_current_snapshot
+from pao.email_extract import _capture, _CaptureBudget, _scope, assert_current_snapshot
 from pao.export_store import private_root
 from pao.knowledge import Source
 from pao.passage_store import STOPWORDS, VERSION
@@ -20,6 +21,17 @@ from pao.schema import connect
 
 class ChatRetrievalError(ValueError):
     """Fixed public-safe code; no question, evidence, path or credential values."""
+
+
+class _OriginalBudget(_Budget):
+    def __init__(self, limits, deadline):
+        super().__init__(limits)
+        self.deadline = deadline
+
+    def check(self):
+        super().check()
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise ChatRetrievalError("chat_retrieval_deadline")
 
 
 def _expression(query, limit, *, maximum=8):
@@ -54,9 +66,12 @@ class RagReader:
         self.scope_id = _scope(scope_id)
         self.archive_root = Path(archive_root)
 
-    def assert_current(self, snapshot):
+    def assert_current(self, snapshot, *, deadline=None):
         try:
-            assert_current_snapshot(self._dsn, self.scope_id, snapshot)
+            if deadline is None:
+                assert_current_snapshot(self._dsn, self.scope_id, snapshot)
+            else:
+                assert_current_snapshot(self._dsn, self.scope_id, snapshot, deadline=deadline)
         except Exception:  # noqa: BLE001 -- never expose private database errors
             raise ChatRetrievalError("chat_retrieval_snapshot_unavailable") from None
 
@@ -72,7 +87,7 @@ class RagReader:
     def _search(self, expression, limit):
         return self._select(expression, limit, verify_originals=True)
 
-    def candidate_search(self, query, limit=20):
+    def candidate_search(self, query, limit=20, *, deadline=None):
         """Provisional scoped keyword ranks only; originals MUST be verified later.
 
         No archive path access or model call occurs here. Text/identity/source are
@@ -80,13 +95,13 @@ class RagReader:
         """
         expression = _expression(query, limit, maximum=20)
         try:
-            return self._select(expression, limit, verify_originals=False)
+            return self._select(expression, limit, verify_originals=False, deadline=deadline)
         except ChatRetrievalError:
             raise
         except Exception:  # noqa: BLE001 -- no private PG/source diagnostics
             raise ChatRetrievalError("chat_retrieval_unavailable") from None
 
-    def verify_hits(self, hits, snapshot, *, max_hits=16):
+    def verify_hits(self, hits, snapshot, *, max_hits=16, deadline=None):
         """Verify only CURRENT indexed selections, then independently hash originals.
 
         Self-consistent caller-provided passage IDs are not authority. Every exact
@@ -113,6 +128,7 @@ class RagReader:
                 requested=requested,
                 expected_snapshot=snapshot,
                 max_files=16,
+                deadline=deadline,
             )
             return [_hit(item) for item in selected]
         except ChatRetrievalError:
@@ -129,21 +145,32 @@ class RagReader:
         requested=None,
         expected_snapshot=None,
         max_files=8,
+        deadline=None,
     ):
-        budget = _Budget(
+        budget = _OriginalBudget(
             TrialLimits(
                 max_messages=max_files,
                 max_files=max_files,
                 deadline_seconds=15,
                 max_input_bytes=32 * 1024 * 1024,
-            )
+            ),
+            deadline,
         )
+        if deadline is not None:
+            deadline = min(deadline, budget.started + budget.limits.deadline_seconds)
+            budget.deadline = deadline
+        budget.check()
         # Preserve ordinary search's archive-root validation even for no results.
         # Provisional ranks and index-membership checks need no filesystem access.
         archive = (
             private_root(self.archive_root) if verify_originals and requested is None else None
         )
-        manifest, _records = _capture(self._dsn, self.scope_id, max_records=50000)
+        manifest, _records = _capture(
+            self._dsn,
+            self.scope_id,
+            max_records=50000,
+            **({"deadline": deadline} if deadline is not None else {}),
+        )
         budget.check()
         snapshot = manifest.inventory_sha256
         if expected_snapshot is not None and expected_snapshot != snapshot:
@@ -153,9 +180,11 @@ class RagReader:
             m.message_id: next(s for s in m.sources if s.filename == "body.txt")
             for m in manifest.messages
         }
-        self.assert_current(snapshot)
+        self.assert_current(snapshot, **({"deadline": deadline} if deadline is not None else {}))
         with connect(self._dsn) as c:
             c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            if deadline is not None:
+                c = _CaptureBudget(c, deadline, max_seconds=10)
             c.execute("SET LOCAL statement_timeout='10s'")
             c.execute("SET LOCAL lock_timeout='3s'")
             current = c.execute(
@@ -252,5 +281,5 @@ class RagReader:
                 ):
                     raise ChatRetrievalError("chat_retrieval_passage_mismatch")
         budget.check()
-        self.assert_current(snapshot)
+        self.assert_current(snapshot, **({"deadline": deadline} if deadline is not None else {}))
         return snapshot, hits

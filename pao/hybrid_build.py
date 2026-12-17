@@ -114,8 +114,10 @@ class HybridBuilder:
         self.store, self.reader, self.embedder = store, original_reader, embedder
         self.lock = lock_factory or scope_build_lock
 
-    def _info(self, identity):
-        info = self.store.candidate_info(identity)
+    def _info(self, identity, *, deadline=None):
+        if deadline is not None:
+            _check(deadline)
+        info = self.store.candidate_info(identity, deadline=deadline)
         if (
             str(info["scope_id"]) != str(self.reader.scope_id)
             or info["spec_fingerprint"] != self.spec.fingerprint
@@ -126,21 +128,25 @@ class HybridBuilder:
             != identity
         ):
             raise HybridBuildError("hybrid_builder_identity_mismatch")
-        if self.reader.assert_current(info["snapshot_sha256"]) is False:
+        if self.reader.assert_current(info["snapshot_sha256"], deadline=deadline) is False:
             raise HybridBuildError("hybrid_builder_snapshot_stale")
+        if deadline is not None:
+            _check(deadline)
         return info
 
     def start(self, snapshot):
+        deadline = time.monotonic() + 300
         with self.lock(self.store.dsn, self.reader.scope_id):
-            if self.reader.assert_current(snapshot) is False:
+            if self.reader.assert_current(snapshot, deadline=deadline) is False:
                 raise HybridBuildError("hybrid_builder_snapshot_stale")
-            passages = self.store.all_passages(self.reader.scope_id, snapshot)
+            passages = self.store.all_passages(self.reader.scope_id, snapshot, deadline=deadline)
             return self.store.start_candidate(
                 self.reader.scope_id,
                 snapshot,
                 self.spec.fingerprint,
                 passages,
                 dimensions=self.spec.dimensions,
+                deadline=deadline,
             )
 
     def step(self, candidate_id, *, max_passages=16, max_requests=8, deadline_seconds=90):
@@ -156,14 +162,16 @@ class HybridBuilder:
         deadline = time.monotonic() + deadline_seconds
         counts = {"embedding_requests": 0, "embedded_windows": 0, "reused_windows": 0}
         with self.lock(self.store.dsn, self.reader.scope_id):
-            info = self._info(candidate_id)
+            info = self._info(candidate_id, deadline=deadline)
             if info["state"] == "ready":
                 return safe_progress(info) | counts
             pending = verification_prefix(
-                self.store.pending_passages(candidate_id, limit=max_passages)
+                self.store.pending_passages(candidate_id, limit=max_passages, deadline=deadline)
             )
             # Before any document embedding, prove the selected text against current originals.
-            verified = self.reader.verify_hits(list(pending), info["snapshot_sha256"], max_hits=16)
+            verified = self.reader.verify_hits(
+                list(pending), info["snapshot_sha256"], max_hits=16, deadline=deadline
+            )
             if [_hit(p) for p in pending] != verified:
                 raise HybridBuildError("hybrid_builder_source_mismatch")
             plans, examined, available, missing = [], set(), set(), {}
@@ -176,7 +184,10 @@ class HybridBuilder:
                     key = unit["content_key"]
                     if key not in examined:
                         examined.add(key)
-                        if self.store.get_embedding(key, self.spec.fingerprint) is None:
+                        if (
+                            self.store.get_embedding(key, self.spec.fingerprint, deadline=deadline)
+                            is None
+                        ):
                             missing[key] = unit["text"]
                         else:
                             available.add(key)
@@ -199,25 +210,25 @@ class HybridBuilder:
                     raise HybridBuildError("hybrid_builder_vectors_invalid")
                 for (key, _text), vector in zip(batch, vectors, strict=True):
                     _check(deadline)
-                    self.store.put_embedding(key, vector, self.spec.fingerprint)
+                    self.store.put_embedding(key, vector, self.spec.fingerprint, deadline=deadline)
                     available.add(key)
                     counts["embedded_windows"] += 1
             for hit, units in plans:
                 if not all(unit["content_key"] in available for unit in units):
                     continue
                 _check(deadline)
-                if self.reader.assert_current(info["snapshot_sha256"]) is False:
+                if self.reader.assert_current(info["snapshot_sha256"], deadline=deadline) is False:
                     raise HybridBuildError("hybrid_builder_snapshot_stale")
-                self.store.link_passage(candidate_id, hit, units)
+                self.store.link_passage(candidate_id, hit, units, deadline=deadline)
             _check(deadline)
-            return safe_progress(self._info(candidate_id)) | counts
+            return safe_progress(self._info(candidate_id, deadline=deadline)) | counts
 
     def finalize(self, candidate_id, *, deadline_seconds=300):
         if type(deadline_seconds) is not int or not 1 <= deadline_seconds <= 3600:
             raise HybridBuildError("hybrid_finalize_limits_invalid")
         deadline = time.monotonic() + deadline_seconds
         with self.lock(self.store.dsn, self.reader.scope_id):
-            self._info(candidate_id)
+            self._info(candidate_id, deadline=deadline)
             self.store.complete_candidate(candidate_id, deadline=deadline)
             _check(deadline)
-            return safe_progress(self._info(candidate_id))
+            return safe_progress(self._info(candidate_id, deadline=deadline))

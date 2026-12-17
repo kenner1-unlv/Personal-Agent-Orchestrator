@@ -127,8 +127,8 @@ def _scope(value):
 class _CaptureBudget:
     """Optional shared caller deadline, including schema/catalog queries in capture."""
 
-    def __init__(self, connection, deadline):
-        self.connection, self.deadline = connection, deadline
+    def __init__(self, connection, deadline, *, max_seconds=15):
+        self.connection, self.deadline, self.max_seconds = connection, deadline, max_seconds
 
     def check(self):
         try:
@@ -147,7 +147,7 @@ class _CaptureBudget:
         remaining = self.check()
         self.connection.execute(
             "SELECT set_config('statement_timeout',%s,true)",
-            (str(max(1, int(min(15, remaining) * 1000))),),
+            (str(max(1, int(min(self.max_seconds, remaining) * 1000))),),
         )
         self.check()
         result = self.connection.execute(statement, parameters)
@@ -239,12 +239,14 @@ def _capture(dsn, scope_id, *, max_records, deadline=None):
     return manifest, records
 
 
-def assert_current_snapshot(dsn, scope_id, snapshot_sha256):
+def assert_current_snapshot(dsn, scope_id, snapshot_sha256, *, deadline=None):
     scope_id = _scope(scope_id)
     if not isinstance(snapshot_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot_sha256):
         raise EmailExtractError("email_snapshot_invalid")
     with connect(dsn) as c:
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        if deadline is not None:
+            c = _CaptureBudget(c, deadline, max_seconds=10)
         c.execute("SET LOCAL statement_timeout='10s'")
         row = c.execute(
             "SELECT f.snapshot_sha256,v.snapshot_sha256,v.scope_id,v.state FROM pao_intake.folders f "

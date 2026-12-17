@@ -10,8 +10,12 @@ into the existing bounded/cited Bolt path. Proposed gates include no-identifier/
 correct-answer evaluation, complete current-source coverage, memory/latency/residency and reviewed
 DB migration/restore/rollback. Owner authorized code on PR59: pinned local embedding/math,
 versioned exact pgvector store/image, resumable finite backfill/CLI, calibrated opt-in reader and
-synthetic fact-span plus final-packet evaluation are implemented as a candidate. Full checks/review
-are in progress; mocked vectors are not real semantic/model quality. No LIVE model/database/runtime
+synthetic fact-span plus final-packet evaluation are implemented as a candidate. Local Linux tests
+with actual disposable PG17+pgvector:1055 passed/1 platform skip; Windows802 passed/254 database/
+platform skips. Ruff/format pass. Review found and fixed slow-stream HTTP cancellation and shared
+finalization/metadata/cache deadline propagation; six awaiting-header/drip cases verify cleanup.
+Fresh current-head CI/Codex remains the external merge gate. Mocked vectors are not real semantic/
+model quality. No LIVE model/database/runtime
 change. [Scoring formulas](hybrid-scoring.md) and [operator contract](hybrid-operations.md) are explicit.
 Metadata identity/chronology and living documents remain separate; existing owner acceptance is
 not marked complete by this plan.

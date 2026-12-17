@@ -47,6 +47,12 @@ passages,8 embedding POST batches and90 seconds. The source batch shrinks when d
 bodies would exceed32MiB, so valid large bodies still make progress. One source-scope build lock
 prevents concurrent operator builds without blocking intake rows. Parent step deadlines cap
 embedding HTTP timeouts, rather than starting a fresh60-second budget at the last moment.
+Embedding I/O uses cancellable asynchronous deadlines even for slowly trickled headers/bodies;
+the synchronous caller's single-flight slot is held until response/client cleanup completes.
+Substantive metadata/cache/window/finalization SQL shares its parent deadline and remaining
+statement timeout. These are not hard real-time wall-clock guarantees: connection/bootstrap
+precedes wrapping and retains the database layer's fixed5s connection/initial60s statement
+allowance. Expired work is rejected rather than reported as a successful result/publication.
 
 Original text is never silently truncated or rewritten. Fixed window version fits at most1024
 conservative original/NFKC UTF8 bytes including prefix, with at most32 windows per passage. Server
@@ -92,3 +98,12 @@ rollback and complete private coverage, then owner Telegram usefulness/receipt a
 Preserve existing source/delivery revocation and guarded rollback. Hybrid query budget adds to
 graceful shutdown: use the actual provider.shutdown_timeout_seconds plus margin, not the prior
 lexical-only180s service grace blindly. No sender/chronology, attachment, planner, reranker or living-doc scope.
+
+## Implementation validation evidence
+
+Local Linux full suite with actual disposable PostgreSQL17+pgvector1.0.0:1055 passed/1 platform
+skip; Windows802 passed/254 database/platform skips. Includes original-to-vector-to-mocked-Bolt
+integration, explicit empty/missing handling, vector custom backup/disposable restore, mapping/
+cache corruption before ranking, lock/CAS tests and six real-await slow-header/drip cancellation
+cases. Embeddings and Bolt in these tests are mocked, not real model-quality evidence. No live
+Orin change occurred. Fresh current-head CI/Codex is tracked on PR59 after the review fixes.
