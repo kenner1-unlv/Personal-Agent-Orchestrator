@@ -36,6 +36,7 @@ CREATE TABLE pao_hybrid.passages(
  passage_id text NOT NULL,component_id text NOT NULL,message_id text NOT NULL,
  start_offset integer NOT NULL,end_offset integer NOT NULL,text_sha256 text NOT NULL,
  source jsonb NOT NULL,linked boolean NOT NULL DEFAULT false,unit_count integer NOT NULL DEFAULT 0,
+ mapping_sha256 text NOT NULL DEFAULT '',
  PRIMARY KEY(candidate_id,passage_id),
  FOREIGN KEY(component_id,passage_id) REFERENCES pao_passages.passages(candidate_id,passage_id)
 );
@@ -130,6 +131,14 @@ def _vector_hash(value):
     ).hexdigest()
 
 
+def _mapping_hash(units):
+    # Integer fields and a validated SHA key cannot contain the delimiters. Match
+    # the server-side ordered aggregation exactly, without JSON float/space rules.
+    return hashlib.sha256(
+        ",".join(f"{ordinal}:{start}:{end}:{key}" for ordinal, start, end, key in units).encode()
+    ).hexdigest()
+
+
 def _deadline(value=None):
     now = time.monotonic()
     if value is None:
@@ -163,7 +172,7 @@ def verify_hybrid_schema(c):
     columns = {
         "migrations": "version:integer:NO checksum:text:NO",
         "candidates": "candidate_id:text:NO scope_id:uuid:NO snapshot_sha256:text:NO spec_fingerprint:text:NO dimensions:integer:NO expected_count:integer:NO expected_sha256:text:NO state:text:NO",
-        "passages": "candidate_id:text:NO passage_id:text:NO component_id:text:NO message_id:text:NO start_offset:integer:NO end_offset:integer:NO text_sha256:text:NO source:jsonb:NO linked:boolean:NO unit_count:integer:NO",
+        "passages": "candidate_id:text:NO passage_id:text:NO component_id:text:NO message_id:text:NO start_offset:integer:NO end_offset:integer:NO text_sha256:text:NO source:jsonb:NO linked:boolean:NO unit_count:integer:NO mapping_sha256:text:NO",
         "content": "content_key:text:NO spec_fingerprint:text:NO dimensions:integer:NO embedding:USER-DEFINED:NO vector_sha256:text:NO",
         "windows": "candidate_id:text:NO passage_id:text:NO ordinal:integer:NO start_offset:integer:NO end_offset:integer:NO content_key:text:NO",
     }
@@ -349,7 +358,7 @@ class HybridStore:
                 raise HybridConflict("hybrid_candidate_conflict")
             for key, (hit, component) in actual.items():
                 c.execute(
-                    "INSERT INTO pao_hybrid.passages VALUES(%s,%s,%s,%s,%s,%s,%s,%s::jsonb,false,0) ON CONFLICT DO NOTHING",
+                    "INSERT INTO pao_hybrid.passages VALUES(%s,%s,%s,%s,%s,%s,%s,%s::jsonb,false,0,'') ON CONFLICT DO NOTHING",
                     (
                         identity,
                         key,
@@ -454,6 +463,12 @@ class HybridStore:
             if old:
                 if old != units:
                     raise HybridConflict("hybrid_link_conflict")
+                certificate = c.execute(
+                    "SELECT linked,unit_count,mapping_sha256 FROM pao_hybrid.passages WHERE candidate_id=%s AND passage_id=%s",
+                    (candidate_id, hit["passage_id"]),
+                ).fetchone()
+                if certificate != (True, len(units), _mapping_hash(units)):
+                    raise HybridError("hybrid_mapping_invalid")
                 return False
             if row[6] != "building":
                 raise HybridConflict("hybrid_ready_immutable")
@@ -471,8 +486,8 @@ class HybridStore:
                     (candidate_id, hit["passage_id"], ordinal, start, end, key),
                 )
             c.execute(
-                "UPDATE pao_hybrid.passages SET linked=true,unit_count=%s WHERE candidate_id=%s AND passage_id=%s",
-                (len(units), candidate_id, hit["passage_id"]),
+                "UPDATE pao_hybrid.passages SET linked=true,unit_count=%s,mapping_sha256=%s WHERE candidate_id=%s AND passage_id=%s",
+                (len(units), _mapping_hash(units), candidate_id, hit["passage_id"]),
             )
         return True
 
@@ -552,6 +567,12 @@ class HybridStore:
                     for _ord, start, end, key in stored
                 ]
                 self._windows(c, candidate_id, hit, units, row[2], row[3])
+                certificate = c.execute(
+                    "SELECT linked,unit_count,mapping_sha256 FROM pao_hybrid.passages WHERE candidate_id=%s AND passage_id=%s",
+                    (candidate_id, pid),
+                ).fetchone()
+                if certificate != (True, len(stored), _mapping_hash(stored)):
+                    raise HybridError("hybrid_mapping_invalid")
                 total += len(stored)
                 if total > MAX_UNITS:
                     raise HybridError("hybrid_window_limit")
@@ -605,8 +626,12 @@ class HybridStore:
                 raise HybridError("hybrid_embedding_invalid")
             self._coverage(c, identity, row)
             if c.execute(
-                "SELECT count(*) FROM pao_hybrid.passages e WHERE candidate_id=%s AND (NOT linked OR unit_count<1 OR unit_count<>(SELECT count(*) FROM pao_hybrid.windows w WHERE w.candidate_id=e.candidate_id AND w.passage_id=e.passage_id))",
-                (identity,),
+                "WITH mappings AS(SELECT candidate_id,passage_id,count(*) AS units,"
+                "encode(sha256(convert_to(string_agg(ordinal::text||':'||start_offset::text||':'||end_offset::text||':'||content_key,',' ORDER BY ordinal),'UTF8')),'hex') AS checksum "
+                "FROM pao_hybrid.windows WHERE candidate_id=%s GROUP BY candidate_id,passage_id) "
+                "SELECT count(*) FROM pao_hybrid.passages e LEFT JOIN mappings m USING(candidate_id,passage_id) "
+                "WHERE e.candidate_id=%s AND (NOT e.linked OR e.unit_count<1 OR e.unit_count<>coalesce(m.units,0) OR e.mapping_sha256<>coalesce(m.checksum,''))",
+                (identity, identity),
             ).fetchone()[0]:
                 raise HybridError("hybrid_candidate_incomplete")
             query = _vector(query_vector, row[3])

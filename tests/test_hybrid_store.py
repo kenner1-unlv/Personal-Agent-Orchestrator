@@ -275,3 +275,33 @@ def test_valid_corruption_outside_top_limit_still_blocks_before_ranking(hybrid):
         )
     with pytest.raises(HybridError, match="embedding_invalid"):
         store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0), limit=1)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("corruption", ["valid_content_swap", "range", "ordinal"])
+def test_every_mapping_certificate_checked_before_top_limit(hybrid, corruption):
+    corpus, store, hits, candidate = hybrid
+    units = add(store, candidate, hits[0], (1, 0, 0))
+    add(store, candidate, hits[1], (0, 1, 0))
+    store.complete_candidate(candidate)
+    replacement = embedding_key("Synthetic unrelated valid embedding", SPEC)
+    store.put_embedding(replacement, (-1, 0, 0), SPEC)
+    with connect(corpus.dsn) as c:
+        if corruption == "valid_content_swap":
+            c.execute(
+                "UPDATE pao_hybrid.windows SET content_key=%s WHERE candidate_id=%s AND passage_id=%s",
+                (replacement, candidate, hits[0]["passage_id"]),
+            )
+        elif corruption == "range":
+            c.execute(
+                "UPDATE pao_hybrid.windows SET start_offset=start_offset+1 WHERE candidate_id=%s AND passage_id=%s",
+                (candidate, hits[0]["passage_id"]),
+            )
+        else:
+            c.execute(
+                "UPDATE pao_hybrid.windows SET ordinal=ordinal+9 WHERE candidate_id=%s AND passage_id=%s",
+                (candidate, hits[0]["passage_id"]),
+            )
+    assert units
+    with pytest.raises(HybridError, match="candidate_incomplete"):
+        store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0), limit=1)
