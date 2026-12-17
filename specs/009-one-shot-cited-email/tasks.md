@@ -15,5 +15,10 @@ reader login disabled, claim retained; no automatic replay. Exact sender input i
 another authorized trial. Owner receipt remains unconfirmed. This documentation head needs fresh
 CI/Codex; installed executable remains the previously reviewed b71f3d7.
 
+Exact-address follow-up returned missing and sent one API-acknowledged not-found response.
+Names are persisted; matching completion metadata lacks a usable SMTP sender identity. Original
+MSG address availability is not established. Both grants/reader login disabled; no replay.
+Selected-email citation/receipt acceptance remains open, not satisfied by either status response.
+
 No bot/history upgrade, inference, attachment parsing, actions, cloud, original/index mutation,
 permissions beyond explicit SELECT-only source reader or automatic resend.

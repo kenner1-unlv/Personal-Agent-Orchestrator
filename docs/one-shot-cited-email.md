@@ -69,3 +69,12 @@ is required before a subsequent authorized trial. The used grant and reader logi
 the non-replayable claim/audit remain private. Temporary synthetic PG was removed; the existing
 chat service remains running without upgrade/restart. Physical owner receipt is unconfirmed.
 This evidence-only documentation head requires fresh CI/Codex; installed code stays b71f3d7.
+
+An owner-supplied exact-address follow-up used a new expiring grant and returned `missing`;
+Telegram acknowledged one not-found response, not an email excerpt. The new grant and reader
+login were disabled afterward, with both claims retained. A deterministic metadata-only audit
+confirmed matching sender names are saved, but those matching completion records have no usable
+SMTP identity in the current sender field and no additional address-like metadata field. This
+does not establish that the original MSG containers lack addresses. No private names, addresses,
+subjects or bodies entered diagnostics. Verified sender enrichment and a normal Telegram
+retrieval route remain unimplemented; the normal chat still receives no email evidence.

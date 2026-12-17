@@ -25,6 +25,12 @@ claim retained, temporary synthetic database removed and existing chat still run
 Exact sender input and separate owner receipt remain open; no resend occurred. This evidence-only
 documentation head requires fresh CI/Codex. Installed executable remains b71f3d7.
 
+Exact-address follow-up returned missing and acknowledged a not-found response, not an email.
+Metadata-only audit confirms matching sender names are saved, but matching completion records
+lack usable SMTP sender identity/address fields; original MSG availability is not established.
+New grant/reader login disabled, both claims retained. Normal Telegram chat is still not wired
+to email retrieval. See the one-shot evidence above; selected-email acceptance remains open.
+
 ## Incremental canonical/RAG processing current — 2026-12-16
 
 Reviewed runtimeb06bede passed current-head CI/Codex, verified separate installation and actual
