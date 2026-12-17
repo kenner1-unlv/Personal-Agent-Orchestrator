@@ -489,7 +489,9 @@ def test_search_deadline_expiring_during_selected_validation_returns_no_results(
         add(store, candidate, hit)
     store.complete_candidate(candidate)
     clock = [1000.0]
-    monkeypatch.setattr(hs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    shared_clock = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(hs, "time", shared_clock)
+    monkeypatch.setattr("pao.email_extract.time", shared_clock)
     original = store._windows
 
     def expire(*args, **kwargs):
