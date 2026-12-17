@@ -1,5 +1,17 @@
 # Implementation status — 2026-12-09
 
+## Planned next slice: hybrid semantic retrieval — 2026-12-17
+
+[Issue58 / T034](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58) records the
+owner-requested improvement from identifier/word-matching toward natural document questions.
+[Concrete plan](hybrid-retrieval-plan.md): benchmark candidate EmbeddingGemma on existing Ollama,
+versioned vectors in pgvector/PostgreSQL17, retained lexical search and deterministic rank fusion
+into the existing bounded/cited Bolt path. Proposed gates include no-identifier/paraphrase recall,
+correct-answer evaluation, complete current-source coverage, memory/latency/residency and reviewed
+DB migration/restore/rollback. This is planning only; no semantic model/database/runtime change.
+Metadata identity/chronology and living documents remain separate; existing owner acceptance is
+not marked complete by this plan.
+
 ## Normal Telegram document retrieval candidate — 2026-12-16
 
 [Issue56](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/56) /

@@ -1,5 +1,21 @@
 # Next roadmap slice: durable state → Bolt provider → Telegram
 
+## Current next slice — natural-language hybrid retrieval, 2026-12-17
+
+Normal Telegram questions are connected to current read-only lexical RAG; see [status](STATUS.md)
+and [deployment evidence](telegram-rag.md). Owner usefulness/real-question acceptance remains separate
+from synthetic checks. The next retrieval improvement is [issue58 / T034](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58):
+candidate EmbeddingGemma through existing Ollama, pgvector in existing PostgreSQL17, retained
+full-text search, deterministic rank fusion and the existing verified evidence/Bolt answer path.
+
+The [concrete hybrid plan](hybrid-retrieval-plan.md) defines model/version/coverage tracking,
+20+20 candidate fusion into8 candidates/4 budgeted passages, incremental derived-vector backfill,
+Orin performance/model-residency checks and natural-question tests without exact identifiers.
+This is planned only: no embedding installation, pgvector change or semantic promotion occurred.
+Sender identity/date recovery, latest-email proof and living-document calculations remain distinct.
+
+The older sections below describe the historical delivery sequence, not current missing capabilities.
+
 ## Update after live chat acceptance — 2026-12-14
 
 The sequence below is historical planning; recovery and owner Telegram acceptance are now

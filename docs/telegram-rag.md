@@ -1,5 +1,10 @@
 # Telegram / local Bolt document answers
 
+**Next improvement:** [issue58 / T034 hybrid retrieval](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58)
+adds meaning-based search alongside the current lexical path. The [concrete plan](hybrid-retrieval-plan.md)
+names the proposed embedding model, PostgreSQL extension, incremental vector backfill, rank fusion
+and no-identifier quality tests. It is not installed or enabled by this documentation update.
+
 [Issue56](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/56) /
 [feature010](../specs/010-telegram-rag/tasks.md). This is the normal owner chat connection,
 not the separate one-shot operator relay in issue54.
