@@ -25,6 +25,8 @@ corpus = chat_fixtures.corpus
 def database(monkeypatch):
     admin = os.environ.get("PAO_TEST_VECTOR_DATABASE_URL")
     if not admin:
+        if os.environ.get("PAO_REQUIRE_VECTOR") == "1":
+            pytest.fail("Required disposable vector PostgreSQL configuration is missing")
         pytest.skip("Explicit disposable pgvector database not configured")
     monkeypatch.setenv("PAO_TEST_DATABASE_URL", admin)
     yield from email_fixtures.database.__wrapped__()
