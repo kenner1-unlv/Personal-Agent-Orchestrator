@@ -686,3 +686,264 @@ def test_builder_store_operations_respect_shared_sql_budget(hybrid, monkeypatch,
     # No request may publish partial write progress after expiration.
     assert store.stats(candidate)["linked_passages"] == 0
     assert store.get_embedding(new_key, SPEC) is None
+
+
+def bulk_items(hits):
+    embeddings, links = [], []
+    for index, hit in enumerate(hits):
+        key = embedding_key(hit["text"], SPEC)
+        vector = (1, 0, 0) if index == 0 else (0, 1, 0)
+        embeddings.append((key, vector))
+        links.append(
+            (hit, [{"start": 0, "end": len(hit["text"]), "text": hit["text"], "content_key": key}])
+        )
+    return embeddings, links
+
+
+@pytest.mark.integration
+def test_bulk_scalar_equivalence_and_one_connection_per_operation(hybrid, monkeypatch):
+    corpus, store, hits, candidate = hybrid
+    embeddings, links = bulk_items(hits)
+    connections = []
+    original = hs.connect
+
+    def counted(dsn):
+        connections.append(True)
+        return original(dsn)
+
+    monkeypatch.setattr(hs, "connect", counted)
+    assert store.put_embeddings(embeddings, SPEC) == 2
+    assert len(connections) == 1
+    connections.clear()
+    cached = store.get_embeddings([key for key, _vec in embeddings], SPEC)
+    assert len(connections) == 1
+    assert cached == {key: store.get_embedding(key, SPEC) for key, _vec in embeddings}
+    assert store.put_embeddings(embeddings, SPEC) == 0
+    assert store.put_embedding(*embeddings[0], SPEC) is False
+    assert store.link_passage(candidate, *links[0]) is True
+    connections.clear()
+    assert store.link_passages(candidate, links) == 1
+    assert len(connections) == 1
+    assert store.link_passages(candidate, links) == 0
+    assert store.link_passage(candidate, *links[1]) is False
+    store.complete_candidate(candidate)
+    assert (
+        len(store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0))) == 2
+    )
+
+
+@pytest.mark.integration
+def test_bulk_cache_checks_wrong_spec_dimensions_and_corrupt_hash(hybrid):
+    corpus, store, hits, _candidate = hybrid
+    embeddings, _links = bulk_items(hits)
+    store.put_embeddings(embeddings, SPEC)
+    store.start_candidate(
+        corpus.mail.scope, corpus.manifest.inventory_sha256, "c" * 64, hits, dimensions=3
+    )
+    with pytest.raises(HybridError):
+        store.get_embeddings([embeddings[0][0]], "c" * 64)
+    with pytest.raises(HybridError):
+        store.put_embeddings([("d" * 64, (1, 0))], SPEC)
+    with connect(corpus.dsn) as c:
+        c.execute(
+            "UPDATE pao_hybrid.content SET vector_sha256=%s WHERE content_key=%s",
+            ("0" * 64, embeddings[1][0]),
+        )
+    with pytest.raises(HybridError, match="embedding_invalid"):
+        store.get_embeddings([key for key, _vec in embeddings], SPEC)
+
+
+@pytest.mark.integration
+def test_bulk_duplicate_and_existing_conflict_never_partially_commit(hybrid):
+    _corpus, store, hits, _candidate = hybrid
+    embeddings, _links = bulk_items(hits)
+    key = embeddings[0][0]
+    with pytest.raises(HybridConflict):
+        store.put_embeddings([(key, (1, 0, 0)), (key, (0, 1, 0))], SPEC)
+    assert store.get_embedding(key, SPEC) is None
+    assert store.put_embeddings([(key, (1, 0, 0)), (key, (1, 0, 0))], SPEC) == 1
+    with pytest.raises(HybridConflict):
+        store.put_embeddings([embeddings[1], (key, (0, 1, 0))], SPEC)
+    assert store.get_embedding(embeddings[1][0], SPEC) is None
+
+
+@pytest.mark.integration
+def test_concurrent_bulk_conflict_rolls_back_losing_batch(hybrid):
+    corpus, store, _hits, _candidate = hybrid
+    common = embedding_key("Common synthetic input", SPEC)
+    sides = [embedding_key("Distinct synthetic side " + str(i), SPEC) for i in range(2)]
+
+    def work(index):
+        vector = (1, 0, 0) if index == 0 else (0, 1, 0)
+        try:
+            return store.put_embeddings([(sides[index], vector), (common, vector)], SPEC)
+        except HybridConflict:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(work, range(2)))
+    assert results.count(2) == 1 and results.count("conflict") == 1
+    loser = results.index("conflict")
+    assert store.get_embedding(sides[loser], SPEC) is None
+    with connect(corpus.dsn) as c:
+        assert c.execute("SELECT count(*) FROM pao_hybrid.content").fetchone()[0] == 2
+
+
+@pytest.mark.integration
+def test_postinsert_bulk_reread_detects_noncooperating_writer_conflict(hybrid, monkeypatch):
+    corpus, store, _hits, _candidate = hybrid
+    common = embedding_key("Racing synthetic input", SPEC)
+    side = embedding_key("Racing independent side", SPEC)
+    original = store._get_embeddings
+    raced = []
+
+    def race(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if not raced:
+            raced.append(True)
+            vector = (0.0, 1.0, 0.0)
+            with connect(corpus.dsn) as c:
+                c.execute(
+                    "INSERT INTO pao_hybrid.content VALUES(%s,%s,3,'[0,1,0]'::vector,%s)",
+                    (common, SPEC, hs._vector_hash(vector)),
+                )
+        return result
+
+    monkeypatch.setattr(store, "_get_embeddings", race)
+    with pytest.raises(HybridConflict):
+        store.put_embeddings([(common, (1, 0, 0)), (side, (1, 0, 0))], SPEC)
+    assert store.get_embedding(common, SPEC) == (0.0, 1.0, 0.0)
+    assert store.get_embedding(side, SPEC) is None
+
+
+@pytest.mark.integration
+def test_second_parent_mapping_failure_does_not_link_first_parent(hybrid):
+    _corpus, store, hits, candidate = hybrid
+    embeddings, links = bulk_items(hits)
+    store.put_embeddings(embeddings, SPEC)
+    links[1][1][0]["start"] = 1
+    with pytest.raises(HybridError, match="windows_invalid"):
+        store.link_passages(candidate, links)
+    assert store.stats(candidate)["linked_passages"] == 0
+
+
+@pytest.mark.integration
+def test_bulk_mapping_conflicting_duplicate_refuses_before_any_link(hybrid):
+    _corpus, store, hits, candidate = hybrid
+    embeddings, links = bulk_items(hits)
+    store.put_embeddings(embeddings, SPEC)
+    forged = [dict(unit) for unit in links[0][1]]
+    forged[0]["start"] = 1
+    with pytest.raises(HybridConflict):
+        store.link_passages(candidate, [links[0], (links[0][0], forged)])
+    assert store.stats(candidate)["linked_passages"] == 0
+
+
+@pytest.mark.integration
+def test_bulk_link_final_source_cas_rolls_back_all_members(hybrid, monkeypatch):
+    corpus, store, hits, candidate = hybrid
+    embeddings, links = bulk_items(hits)
+    store.put_embeddings(embeddings, SPEC)
+    paused, release = Event(), Event()
+    original = store._windows
+
+    def wait(*args, **kwargs):
+        value = original(*args, **kwargs)
+        paused.set()
+        assert release.wait(timeout=5)
+        return value
+
+    monkeypatch.setattr(store, "_windows", wait)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(store.link_passages, candidate, links)
+        try:
+            assert paused.wait(timeout=5)
+            changed = corpus.manifest.inventory.model_copy(update={"incomplete_messages": 1})
+            digest = hashlib.sha256(changed.model_dump_json().encode()).hexdigest()
+            with connect(corpus.dsn) as c:
+                c.execute("SET LOCAL lock_timeout='1s'")
+                c.execute(
+                    "INSERT INTO pao_intake.snapshots SELECT %s,grant_id,%s::jsonb,sources FROM pao_intake.snapshots WHERE grant_id=%s AND sha256=%s",
+                    (
+                        digest,
+                        changed.model_dump_json(),
+                        corpus.mail.scope,
+                        corpus.manifest.inventory_sha256,
+                    ),
+                )
+                c.execute(
+                    "UPDATE pao_intake.folders SET snapshot_sha256=%s WHERE grant_id=%s",
+                    (digest, corpus.mail.scope),
+                )
+        finally:
+            release.set()
+        with pytest.raises(HybridError, match="snapshot_stale"):
+            future.result(timeout=5)
+    with connect(corpus.dsn) as c:
+        assert (
+            c.execute(
+                "SELECT count(*) FROM pao_hybrid.windows WHERE candidate_id=%s", (candidate,)
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            c.execute(
+                "SELECT count(*) FROM pao_hybrid.passages WHERE candidate_id=%s AND linked",
+                (candidate,),
+            ).fetchone()[0]
+            == 0
+        )
+
+
+@pytest.mark.parametrize("operation", ["get", "put", "link"])
+def test_bulk_bounds_fail_before_database(operation):
+    store = HybridStore("unused")
+    with pytest.raises(HybridError, match="batch_invalid"):
+        if operation == "get":
+            store.get_embeddings(["a" * 64] * 513, SPEC)
+        elif operation == "put":
+            store.put_embeddings([("a" * 64, (1, 0, 0))] * 129, SPEC)
+        else:
+            store.link_passages("a" * 64, [({}, [])] * 17)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("operation", ["get", "put", "link"])
+def test_bulk_deadline_expiration_never_returns_or_commits_partial_batch(
+    hybrid, monkeypatch, operation
+):
+    _corpus, store, hits, candidate = hybrid
+    embeddings, links = bulk_items(hits)
+    store.put_embeddings(embeddings, SPEC)
+    new_key = embedding_key("Synthetic deadline batch", SPEC)
+    clock = [1000.0]
+    runtime = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(hs, "time", runtime)
+    monkeypatch.setattr(ee, "time", runtime)
+    execute = hs._BudgetConnection.execute
+    prefixes = {
+        "get": "SELECT content_key,dimensions,embedding::text",
+        "put": "INSERT INTO pao_hybrid.content",
+        "link": "UPDATE pao_hybrid.passages e SET",
+    }
+    observed = []
+
+    def expire(connection, statement, parameters=None):
+        assert connection.deadline == 1010.0
+        result = execute(connection, statement, parameters)
+        if statement.startswith(prefixes[operation]):
+            observed.append(True)
+            clock[0] = 1011.0
+        return result
+
+    monkeypatch.setattr(hs._BudgetConnection, "execute", expire)
+    with pytest.raises(HybridError, match="deadline"):
+        if operation == "get":
+            store.get_embeddings([key for key, _vector in embeddings], SPEC, deadline=1010.0)
+        elif operation == "put":
+            store.put_embeddings([(new_key, (1, 0, 0))], SPEC, deadline=1010.0)
+        else:
+            store.link_passages(candidate, links, deadline=1010.0)
+    assert observed == [True]
+    assert store.get_embedding(new_key, SPEC) is None
+    assert store.stats(candidate)["linked_passages"] == 0
