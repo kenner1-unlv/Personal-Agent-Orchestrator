@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 
 from pao.chat_evidence import (
+    CAPABILITY,
     EXHAUSTIVE_LIMITATION,
     LATEST_LIMITATION,
     NOT_FOUND,
@@ -302,3 +303,29 @@ def test_reader_error_and_malformed_current_message_are_fixed_safe(pipeline):
     assert ask(provider) == UNAVAILABLE
     assert provider.reply([{"role": "assistant", "content": "wrong role"}]) == UNAVAILABLE
     assert not base.calls
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Can you see my emails?",
+        "can you access the RAG?",
+        "Can you search documents?",
+        "Can you read the email?",
+    ],
+)
+def test_capability_route_is_deterministic_without_coverage_claim(pipeline, question):
+    provider, base, reader, policy = pipeline
+    assert ask(provider, question) == CAPABILITY
+    assert not base.calls and not reader.searches and policy["checks"] == 1
+    assert "current" not in CAPABILITY and "Attachments" in CAPABILITY
+
+
+def test_capability_route_cannot_bypass_revocation_or_specific_question(pipeline):
+    provider, base, reader, policy = pipeline
+    policy["enabled"] = False
+    assert ask(provider, "Can you access my emails?") == UNAVAILABLE
+    assert not base.calls and not reader.searches
+    policy["enabled"] = True
+    ask(provider, "Can you read my emails and tell me the offered price?")
+    assert len(base.calls) == 1 and reader.searches

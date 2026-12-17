@@ -18,6 +18,15 @@ EXHAUSTIVE_LIMITATION = (
     "Ranked passages are not a complete inventory. "
     "I can't verify collection-wide counts, totals or exhaustive lists with this retrieval path."
 )
+CAPABILITY = (
+    "Read-only document retrieval is enabled. Ask a specific question about indexed email body "
+    "text; I will cite sources. Attachments and latest-sender lookup are not supported yet."
+)
+_CAPABILITY = re.compile(
+    r"can\s+you\s+(?:see|access|search|read)\s+(?:(?:my|the)\s+)?"
+    r"(?:e-?mails?|documents?|rag)[?!.\s]*",
+    re.IGNORECASE,
+)
 _GREETING = re.compile(
     r"(?:hi|hello|hey|good morning|good afternoon|good evening|thanks|thank you)[.!?\s]*",
     re.IGNORECASE,
@@ -80,6 +89,8 @@ class EvidenceProvider:
                 return UNAVAILABLE
             if len(question.encode("utf-8")) > 1024:
                 return UNAVAILABLE
+            if _CAPABILITY.fullmatch(question.strip()):
+                return CAPABILITY
             if _GREETING.fullmatch(question.strip()):
                 answer = self.base.reply([{"role": "user", "content": question}])
                 self.policy_check()
