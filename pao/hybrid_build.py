@@ -174,7 +174,7 @@ class HybridBuilder:
             )
             if [_hit(p) for p in pending] != verified:
                 raise HybridBuildError("hybrid_builder_source_mismatch")
-            plans, examined, available, missing = [], set(), set(), {}
+            plans, inputs = [], {}
             for hit in verified:
                 _check(deadline)
                 units = embedding_windows(hit, self.spec)
@@ -182,20 +182,21 @@ class HybridBuilder:
                 for unit in units:
                     _check(deadline)
                     key = unit["content_key"]
-                    if key not in examined:
-                        examined.add(key)
-                        if (
-                            self.store.get_embedding(key, self.spec.fingerprint, deadline=deadline)
-                            is None
-                        ):
-                            missing[key] = unit["text"]
-                        else:
-                            available.add(key)
-                    if key in available:
-                        counts["reused_windows"] += 1
+                    inputs.setdefault(key, unit["text"])
+            cached = (
+                self.store.get_embeddings(tuple(inputs), self.spec.fingerprint, deadline=deadline)
+                if inputs
+                else {}
+            )
+            if not isinstance(cached, dict) or set(cached) - inputs.keys():
+                raise HybridBuildError("hybrid_builder_cache_invalid")
+            available = set(cached)
+            counts["reused_windows"] = sum(
+                unit["content_key"] in available for _hit_value, units in plans for unit in units
+            )
             # Pack across passages, not just within one passage: one bounded API batch
             # can carry16 independent inputs while identical input keys are computed once.
-            items = list(missing.items())
+            items = [(key, text) for key, text in inputs.items() if key not in available]
             for offset in range(0, len(items), self.spec.batch_size):
                 if counts["embedding_requests"] >= max_requests:
                     break
@@ -208,18 +209,22 @@ class HybridBuilder:
                 _check(deadline)
                 if not isinstance(vectors, (tuple, list)) or len(vectors) != len(batch):
                     raise HybridBuildError("hybrid_builder_vectors_invalid")
-                for (key, _text), vector in zip(batch, vectors, strict=True):
-                    _check(deadline)
-                    self.store.put_embedding(key, vector, self.spec.fingerprint, deadline=deadline)
-                    available.add(key)
-                    counts["embedded_windows"] += 1
-            for hit, units in plans:
-                if not all(unit["content_key"] in available for unit in units):
-                    continue
-                _check(deadline)
+                values = [
+                    (key, vector) for (key, _text), vector in zip(batch, vectors, strict=True)
+                ]
+                self.store.put_embeddings(values, self.spec.fingerprint, deadline=deadline)
+                available.update(key for key, _vector in values)
+                counts["embedded_windows"] += len(values)
+            complete = [
+                (hit, units)
+                for hit, units in plans
+                if all(unit["content_key"] in available for unit in units)
+            ]
+            _check(deadline)
+            if complete:
                 if self.reader.assert_current(info["snapshot_sha256"], deadline=deadline) is False:
                     raise HybridBuildError("hybrid_builder_snapshot_stale")
-                self.store.link_passage(candidate_id, hit, units, deadline=deadline)
+                self.store.link_passages(candidate_id, complete, deadline=deadline)
             _check(deadline)
             return safe_progress(self._info(candidate_id, deadline=deadline)) | counts
 

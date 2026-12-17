@@ -20,9 +20,16 @@
 - [x] T011 [US3] Update issue58 and docs/STATUS.md with actual code/test evidence; do not claim mock scores are real semantic/model accuracy.
 
 ## Later adoption gates (not this code-only task)
+- [x] T015 Implement measured bounded bulk backfill transactions and operator-only pinned metadata reuse, retaining per-batch original proof; fresh review required before installation.
 - [ ] T012 Benchmark real pinned EmbeddingGemma/Bolt on Orin: held-out quality, latency, memory/residency and service impact; reviewed report.
 - [ ] T013 Separately review/install PG image/extension, candidate private incremental backfill/complete coverage and rollback; integrate bounded source-update processing before unattended semantic operation.
 - [ ] T014 Owner supervised Telegram natural question, useful cited answer and receipt acceptance.
+
+Owner authorized these adoption gates before merge. Real synthetic held-out recall/packet recall
+12/12 (lexical4/12), and four end-to-end Bolt cases passed. Backup/disposable restore and the
+same-version vector-capable PostgreSQL image are staged. Backfill is incomplete; the bot remains
+lexical. T012/T013 remain open for remaining performance/coverage checks; T014 is not yet run.
+Earlier no-live-change statements below describe the initial code-only stage, not current staging.
 
 T003/T004 independent;T005/T006 depend APIs;T008 follows reader/build;T009 follows actual pipeline;
 T010 precedes publishing final readiness;T012-T014 remain explicit future gates. No new live model,

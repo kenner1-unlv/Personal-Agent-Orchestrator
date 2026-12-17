@@ -91,6 +91,25 @@ calibration before held-out evaluation. Mock embeddings prove mechanics, never r
 
 ## Promotion remains separate
 
+### Authorized supervised trial (2026-12-17)
+
+The owner subsequently authorized pre-merge staging. Actual Orin synthetic measurements and
+the in-progress private backfill are recorded in [status](STATUS.md). Bot activation and owner
+acceptance remain pending; the following code-only statements describe the earlier delivery.
+
+Measured metadata and per-window connection overhead justified bounded bulk cache reads
+(maximum512 keys), vector writes (maximum128 items), and parent links (maximum16) in one
+transaction per operation. No connection pool or permission expansion is introduced. Bulk
+validation/conflict checks and final source CAS remain atomic, including rollback on a later
+invalid parent. Existing scalar APIs remain compatible.
+
+Finite operator drivers may reuse one `RagReader(cache_snapshot=True)` across bounded steps.
+This opt-in retains only immutable accepted metadata: currentness, exact membership/source and
+ready-view identity are checked on reuse, and selected originals are independently hashed and
+range-verified every batch. Source advance fails rather than silently rebinding. Normal bot
+readers retain the default uncached mode; final publication still performs fresh full proof.
+Do not activate partial coverage or treat cached metadata as proof of unchanged source bytes.
+
 No live model install, PG image/schema change, private vector backfill or bot setting change has
 been performed by this code task. Adoption requires current-head CI/Codex, real pinned embeddings
 and Bolt quality, Orin latency/memory/residency/service-impact measurements, reviewed backup/restore/

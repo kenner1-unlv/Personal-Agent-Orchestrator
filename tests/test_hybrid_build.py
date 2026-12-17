@@ -115,6 +115,18 @@ def build():
             raise HybridBuildError("incomplete")
         flags["ready"] = True
 
+    def put_batch(values, _fp, **kwargs):
+        added = sum(key not in cache for key, _vector in values)
+        for key, vector in values:
+            cache.setdefault(key, vector)
+        return added
+
+    def link_batch(identity, values, **kwargs):
+        before = len(linked)
+        for item, units in values:
+            link(identity, item, units)
+        return len(linked) - before
+
     store = SimpleNamespace(
         dsn="synthetic",
         candidate_info=lambda _, **kwargs: info(),
@@ -126,6 +138,9 @@ def build():
         get_embedding=lambda key, fp, **kwargs: cache.get(key),
         put_embedding=lambda key, v, fp, **kwargs: cache.setdefault(key, v),
         link_passage=link,
+        get_embeddings=lambda keys, fp, **kwargs: {key: cache[key] for key in keys if key in cache},
+        put_embeddings=put_batch,
+        link_passages=link_batch,
         complete_candidate=complete,
     )
     reader = SimpleNamespace(

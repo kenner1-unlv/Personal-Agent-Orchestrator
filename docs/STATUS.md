@@ -2,6 +2,21 @@
 
 ## Hybrid semantic retrieval implementation candidate — 2026-12-17
 
+Owner subsequently authorized a supervised pre-merge rollout. PR59/issue58 remain open.
+Actual pinned EmbeddingGemma on Orin achieved held-out fact Recall@8 and final-packet recall
+12/12 versus lexical4/12, with calibration frozen before held-out queries. Four synthetic
+end-to-end Bolt answers passed after a trusted-prompt paraphrase correction; warm answers were
+about3s, first cold answer15s. These are synthetic results, not private-answer acceptance.
+Private backups of all application databases were verified by disposable restore. The same
+PostgreSQL17.12 cluster now uses the reviewed vector-capable image; originals remain unchanged.
+The bot remains on its prior lexical image while private vector backfill is incomplete.
+Measured backfill overhead prompted bounded bulk transactions and an operator-only pinned
+metadata cache; each selected original still requires independent filesystem/content proof.
+These optimizations need fresh current-head CI/Codex before installation. No pooling, new
+permissions, cloud, tool execution or unattended semantic promotion is enabled.
+
+Earlier code-only evidence follows; its no-live-change statements describe that earlier stage.
+
 [Issue58 / T034](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58) records the
 owner-requested improvement from identifier/word-matching toward natural document questions.
 [Concrete plan](hybrid-retrieval-plan.md) and [feature011](../specs/011-hybrid-retrieval/tasks.md): candidate EmbeddingGemma on existing Ollama,
