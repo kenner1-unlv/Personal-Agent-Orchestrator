@@ -1,5 +1,36 @@
 # Implementation status — 2026-12-09
 
+## One-shot source-cited owner email candidate — 2026-12-16
+
+[Issue54](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/54) /
+[feature009](../specs/009-one-shot-cited-email/tasks.md) scopes one deterministic latest-sender
+excerpt through the existing paired-owner transport. SELECT-only current snapshot/metadata and
+original-byte verification precede a bounded citation. An expiring, settings/owner-bound grant
+and durable stable UUID claim prevent replay, including uncertain/rejected sends. There is no
+polling, model inference, ongoing bot retrieval, attachment extraction or source/index mutation.
+Local synthetic tools with disposable PostgreSQL17:718 passed/1 Windows-only skip; Windows
+Python3.14:524 passed/195 database/platform skips. This includes28 selector cases (real SELECT-only
+role) and28 delivery lifecycle cases, including first-use claim-directory persistence and failure
+before token consumption. Ruff/format pass. Current-head CI/Codex, separate reviewed
+target installation and actual single-send/owner receipt remain pending gates.
+See [operator boundaries](one-shot-cited-email.md). No live success is claimed.
+
+Executable b71f3d7 subsequently passed hosted CI and completed clean current-head Codex review;
+the first review's parent-directory persistence finding was fixed and resolved. Separate verified
+Orin installation passed56 actual ARM synthetic tests, including disposable SELECT-only PG.
+Private default-off policy refusal and SELECT-only grants were verified without token disclosure.
+The actual finite selector returned ambiguous sender and one clarification received API acknowledgement;
+no email excerpt/selected-email citation was delivered. Grant and reader login are disabled, audit
+claim retained, temporary synthetic database removed and existing chat still running unchanged.
+Exact sender input and separate owner receipt remain open; no resend occurred. This evidence-only
+documentation head requires fresh CI/Codex. Installed executable remains b71f3d7.
+
+Exact-address follow-up returned missing and acknowledged a not-found response, not an email.
+Metadata-only audit confirms matching sender names are saved, but matching completion records
+lack usable SMTP sender identity/address fields; original MSG availability is not established.
+New grant/reader login disabled, both claims retained. Normal Telegram chat is still not wired
+to email retrieval. See the one-shot evidence above; selected-email acceptance remains open.
+
 ## Incremental canonical/RAG processing current — 2026-12-16
 
 Reviewed runtimeb06bede passed current-head CI/Codex, verified separate installation and actual
