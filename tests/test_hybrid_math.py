@@ -146,3 +146,25 @@ def test_leg_size_and_identity_validation(leg):
 
 def test_empty_legs_are_empty_not_a_fallback():
     assert reciprocal_rank_fusion([], []) == []
+
+
+def test_extreme_weight_rejection_does_not_leak_overflow_exception():
+    with pytest.raises(HybridMathError, match="^hybrid_rank_settings_invalid$"):
+        reciprocal_rank_fusion([], [], lexical_weight=10**1000)
+
+
+def test_equal_fusion_score_uses_best_leg_before_passage_id():
+    result = reciprocal_rank_fusion(
+        [hit("Z"), hit("A")],
+        [hit("X"), hit("A"), hit("Y"), hit("W"), hit("Z")],
+        k=1,
+    )
+    assert result[0]["fusion_score"] == result[1]["fusion_score"]
+    assert [item["passage_id"] for item in result[:2]] == ["Z", "A"]
+
+
+def test_semantic_score_is_transient_not_source_identity_or_probability():
+    result = reciprocal_rank_fusion([hit("A")], [hit("A", semantic_score=0.75)])
+    assert result[0]["lexical_rank"] == result[0]["semantic_rank"] == 1
+    assert "semantic_score" not in result[0]
+    assert result[0]["fusion_score"] == pytest.approx(2 / 61)

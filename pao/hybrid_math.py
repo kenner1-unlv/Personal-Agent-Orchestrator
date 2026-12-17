@@ -45,7 +45,7 @@ def cosine_similarity(a, b):
     return max(-1.0, min(1.0, math.fsum(x * y for x, y in zip(first, second, strict=True))))
 
 
-_RANK_FIELDS = {"score", "rank", "fusion_score", "lexical_rank", "semantic_rank"}
+_RANK_FIELDS = {"score", "rank", "semantic_score", "fusion_score", "lexical_rank", "semantic_rank"}
 
 
 def reciprocal_rank_fusion(
@@ -60,7 +60,7 @@ def reciprocal_rank_fusion(
     if type(k) is not int or not 1 <= k <= 1000 or type(limit) is not int or not 1 <= limit <= 8:
         raise HybridMathError("hybrid_rank_settings_invalid")
     for weight in (lexical_weight, semantic_weight):
-        if type(weight) not in (float, int) or not math.isfinite(weight) or not 0 < weight <= 10:
+        if type(weight) not in (float, int) or not 0 < weight <= 10 or not math.isfinite(weight):
             raise HybridMathError("hybrid_rank_settings_invalid")
     merged = {}
     for name, hits in (("lexical", lexical), ("semantic", semantic)):

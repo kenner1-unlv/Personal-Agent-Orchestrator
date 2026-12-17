@@ -8,7 +8,7 @@ import time
 from typing import Annotated, Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pao.hybrid_math import normalize_vector
 
@@ -33,6 +33,13 @@ class EmbeddingSpec(BaseModel):
     timeout_seconds: Annotated[int, Field(ge=1, le=60)] = 60
     keepalive_seconds: Annotated[int, Field(ge=0, le=300)] = 60
 
+    @field_validator("dimensions", mode="before")
+    @classmethod
+    def exact_dimension_type(cls, value):
+        if type(value) is not int:
+            raise ValueError("embedding_dimensions_invalid")
+        return value
+
     @property
     def fingerprint(self):
         semantic = self.model_dump(
@@ -47,6 +54,15 @@ class EmbeddingSpec(BaseModel):
         )
         serialized = json.dumps(semantic, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(serialized.encode()).hexdigest()
+
+
+def _unique_pairs(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("embedding_duplicate_json")
+        value[key] = item
+    return value
 
 
 class OllamaEmbeddingProvider:
@@ -84,13 +100,15 @@ class OllamaEmbeddingProvider:
                     body.extend(chunk)
                     if len(body) > 1024 * 1024:
                         raise EmbeddingError("embedding_response_too_large")
-                value = json.loads(body)
+                value = json.loads(body, object_pairs_hook=_unique_pairs)
                 if not isinstance(value, dict) or "error" in value:
                     raise EmbeddingError("embedding_response_invalid")
+                if time.monotonic() > deadline:
+                    raise EmbeddingError("embedding_deadline")
                 return value
         except httpx.TimeoutException:
             raise EmbeddingError("embedding_deadline") from None
-        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as error:
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError, RecursionError) as error:
             if isinstance(error, EmbeddingError):
                 raise
             raise EmbeddingError("embedding_transport_failed") from None
@@ -130,6 +148,8 @@ class OllamaEmbeddingProvider:
                 },
             )
             vectors = value.get("embeddings")
+            if "model" in value and value["model"] != self.spec.model:
+                raise EmbeddingError("embedding_model_changed")
             if not isinstance(vectors, list) or len(vectors) != len(inputs):
                 raise EmbeddingError("embedding_vectors_invalid")
             try:

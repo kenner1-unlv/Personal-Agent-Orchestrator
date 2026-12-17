@@ -252,3 +252,78 @@ def test_production_client_disables_environment_proxy_and_is_fixed_loopback(monk
     instance.close()
     assert calls[-1] == "closed"
 
+
+def test_dimensions_are_strict_integer_not_equal_float():
+    with pytest.raises(ValidationError):
+        EmbeddingSpec(digest=PIN, dimensions=768.0)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"models":[],"models":[{"name":"embeddinggemma:300m","digest":"' + PIN.encode() + b'"}]}',
+        b'{"models":[{"name":"embeddinggemma:300m","digest":"wrong","digest":"'
+        + PIN.encode()
+        + b'"}]}',
+    ],
+)
+def test_duplicate_json_fields_cannot_redefine_pinned_identity(raw):
+    calls = []
+
+    def response(request):
+        calls.append(request)
+        return httpx.Response(200, content=raw)
+
+    instance = OllamaEmbeddingProvider(
+        EmbeddingSpec(digest=PIN), httpx.Client(transport=httpx.MockTransport(response))
+    )
+    with pytest.raises(EmbeddingError, match="^embedding_transport_failed$"):
+        instance.embed_query("Synthetic query")
+    assert len(calls) == 1
+    instance.close()
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e999"])
+def test_nonfinite_json_coordinates_are_not_returned(number):
+    def response(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json=tags())
+        raw = '{"embeddings":[[' + number + "," + ",".join(["0"] * 767) + "]]}"
+        return httpx.Response(200, content=raw.encode())
+
+    instance = OllamaEmbeddingProvider(
+        EmbeddingSpec(digest=PIN), httpx.Client(transport=httpx.MockTransport(response))
+    )
+    with pytest.raises(EmbeddingError, match="^embedding_vectors_invalid$"):
+        instance.embed_query("Synthetic query")
+    instance.close()
+
+
+def test_shared_deadline_covers_all_three_http_operations(provider, monkeypatch):
+    instance, api = provider
+    now = [100.0]
+    monkeypatch.setattr("pao.embedding_provider.time.monotonic", lambda: now[0])
+    # HTTP completes within its own timeout, but the entire pin/embed/pin sequence
+    # must not reset the 60-second wall budget at the post-embedding check.
+    api.during_embed = lambda: now.__setitem__(0, 161.0)
+    with pytest.raises(EmbeddingError, match="^embedding_deadline$"):
+        instance.embed_query("Synthetic query")
+    assert len(api.calls) == 2
+
+
+def test_embed_response_cannot_name_another_model(provider):
+    instance, api = provider
+    api.reply = {"model": "another-model", "embeddings": [vector()]}
+    with pytest.raises(EmbeddingError, match="^embedding_model_changed$"):
+        instance.embed_query("Synthetic query")
+
+
+def test_excessively_nested_json_is_fixed_error_not_parser_exception():
+    raw = b'{"models":' + b"[" * 10000 + b"]" * 10000 + b"}"
+    client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=raw)))
+    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
+    # Python JSON decoder recursion behavior varies; either reject at parsing or
+    # reject the decoded invalid tags shape, never expose the parser exception.
+    with pytest.raises(EmbeddingError, match="^embedding_(transport_failed|model_unverified)$"):
+        instance.embed_query("Synthetic query")
+    instance.close()
