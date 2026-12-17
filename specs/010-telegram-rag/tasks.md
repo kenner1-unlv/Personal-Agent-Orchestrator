@@ -16,11 +16,17 @@
 
 ## US3 — Controls and deployment
 - [x] T009 [US3] Test binding changes, disabled policy, pause/cancel and no generic fallback in tests/test_chat_rag_config.py.
-- [ ] T010 [US3] Run Ruff/format/full pytest/disposable PG/Gitleaks; completed current-head CI/Codex on issue-linked PR.
-- [ ] T011 [US3] Separately install reviewed image/private read-only mounts/settings and synthetic target/model validation; docs/telegram-rag.md.
+- [x] T010 [US3] Run Ruff/format/full pytest/disposable PG/Gitleaks; executable519cd7e completed current-head CI/Codex on PR57.
+- [x] T011 [US3] Separately install reviewed image/private read-only mounts/settings and synthetic target/model validation; docs/telegram-rag.md.
 - [ ] T012 [US3] Owner supervised Telegram question and separate receipt/answer-quality confirmation; docs/telegram-rag.md.
 
 ## Dependencies and parallel work
 T001-T003 precede integration. T004 and T005 have distinct modules and can proceed in parallel.
 T006-T009 require both implementations. T010 precedes any deployment. T011 precedes T012.
 No sender enrichment, attachment extraction, cloud, actions, new schema or model replacement.
+
+Actual ARM90 synthetic tests and 2 finite real Bolt fact checks passed; missing evidence made zero
+additional calls. Default-disabled refusal, readonly role/current source access, controlled restart,
+single-poller lock and atomic policy replacement visibility passed. Normal chat retrieval is enabled;
+owner private-question confirmation remains pending. This evidence-only head requires fresh review;
+installed executable remains519cd7e. No full corpus/attachment/latest-sender claim is implied.

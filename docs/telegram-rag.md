@@ -58,8 +58,10 @@ Hashes cover the UTF8 text returned by private_text (surrounding whitespace stri
    source or copy credentials into the image. Preserve the prior image, private settings and compose
    invocation; existing accepted/indexed data is unchanged.
 3. Provision a dedicated read-only role for the accepted/index metadata, no schema ownership/DDL/
-   writes. Mount its private credential file, policy and original archive read-only to the existing
-   non-root chat service. Leave other Orin services and the intake worker unchanged.
+   writes. Mount the private settings/policy/reader directory and original archive read-only to the
+   existing non-root chat service. Run with the settings path inside that directory. Directory
+   mounting is essential: atomic host file replacement must be visible to the running process;
+   individual file binds can retain an old inode. Leave other services/intake worker unchanged.
 4. Prepare disabled settings first and prove refusal. Run the synthetic validation helper against
    an explicitly disposable database and actual loopback Bolt; output safe aggregate flags only.
 5. Recreate only the existing chat service after checking it is idle, with no competing poller.
@@ -85,3 +87,28 @@ The finite synthetic device helper checks two supported facts (one hostile sourc
 zero additional model calls, with explicit disposable-database prefix and cleanup verification.
 Hosted review, separate actual device/model validation, installation and owner live-question
 acceptance remain pending. No successful live bot answer is claimed.
+
+### Actual supervised deployment — 2026-12-16
+
+Executable519cd7e passed all hosted jobs and completed clean current-head Codex review, with zero
+unresolved threads, before separate hash-verified Orin installation. All90 new synthetic cases
+passed on ARM, including disposable SELECT-only PG, privacy and delivery/restart controls. The
+actual loopback Bolt answered both finite synthetic fact cases correctly, including a hostile
+source. Missing evidence added zero calls; total model calls2, no retries; temporary DB/role cleanup
+passed. This is bounded synthetic quality evidence, not proof of arbitrary business-answer accuracy.
+
+The actual runtime image passed default-disabled refusal with networking disabled and no Telegram
+token mounted. Dedicated role grants were verified SELECT-only. Current accepted source metadata
+and access/hash verification for one original body passed in the runtime container without printing
+private values. The existing single chat service was switched to the reviewed image, with a readonly
+config directory/reader credentials/archive, no tools/cloud and unchanged local context profile.
+The previous image/settings remain available for guarded rollback; no corpus re-ingestion occurred.
+
+Controlled same-image restart restored the single-poller lock and unless-stopped startup policy;
+this was not a host reboot/power-loss test. Directory-mounted configuration was separately verified
+to observe atomic host policy replacement, then restored enabled. Final service health passed and
+the temporary synthetic PG container was removed. Normal owner document questions are now routed
+to retrieval/Bolt. Owner receipt/answer-quality confirmation remains pending, requested separately;
+no private source, question, answer, owner IDs or token bytes entered coding diagnostics.
+
+This evidence-only documentation head needs fresh CI/Codex; installed executable remains519cd7e.
