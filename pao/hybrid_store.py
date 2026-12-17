@@ -466,7 +466,104 @@ class HybridStore:
                 raise HybridError("hybrid_embedding_invalid")
             return value
 
-    def _windows(self, c, identity, hit, units, spec, dimensions, *, deadline=None):
+    def _get_embeddings(self, c, keys, spec, *, deadline=None):
+        registered = c.execute(
+            "SELECT DISTINCT dimensions FROM pao_hybrid.candidates WHERE spec_fingerprint=%s",
+            (spec,),
+        ).fetchall()
+        if len(registered) != 1:
+            raise HybridError("hybrid_spec_dimensions_invalid")
+        dimensions = registered[0][0]
+        rows = c.execute(
+            "SELECT content_key,dimensions,embedding::text,vector_sha256,spec_fingerprint FROM pao_hybrid.content WHERE content_key=ANY(%s)",
+            (list(keys),),
+        ).fetchall()
+        result = {}
+        for key, size, raw, checksum, actual_spec in rows:
+            if deadline is not None:
+                _check(deadline)
+            value = _vector(json.loads(raw), size)
+            if actual_spec != spec or size != dimensions or checksum != _vector_hash(value):
+                raise HybridError("hybrid_embedding_invalid")
+            result[key] = value
+        return result
+
+    def get_embeddings(self, keys, spec_fingerprint, *, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
+        spec = _sha(spec_fingerprint)
+        if not isinstance(keys, (list, tuple)) or len(keys) > 512:
+            raise HybridError("hybrid_batch_invalid")
+        keys = tuple(dict.fromkeys(_sha(key) for key in keys))
+        if not keys:
+            return {}
+        with self.connection(readonly=True, deadline=deadline) as c:
+            return self._get_embeddings(c, keys, spec, deadline=deadline)
+
+    def put_embeddings(self, items, spec_fingerprint, *, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
+        spec = _sha(spec_fingerprint)
+        if not isinstance(items, (tuple, list)) or len(items) > 128:
+            raise HybridError("hybrid_batch_invalid")
+        admitted = {}
+        for item in items:
+            if deadline is not None:
+                _check(deadline)
+            if not isinstance(item, (tuple, list)) or len(item) != 2:
+                raise HybridError("hybrid_batch_invalid")
+            key, raw = item
+            key = _sha(key)
+            value = _vector(raw, len(raw) if isinstance(raw, (tuple, list)) else 0)
+            if key in admitted and admitted[key] != value:
+                raise HybridConflict("hybrid_embedding_conflict")
+            admitted[key] = value
+        if not admitted:
+            return 0
+        dimensions = len(next(iter(admitted.values())))
+        if any(len(v) != dimensions for v in admitted.values()):
+            raise HybridError("hybrid_spec_dimensions_invalid")
+        with self.connection(deadline=deadline) as c:
+            c.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK + 711,))
+            old = self._get_embeddings(c, tuple(admitted), spec, deadline=deadline)
+            if any(value != admitted[key] for key, value in old.items()):
+                raise HybridConflict("hybrid_embedding_conflict")
+            registered = c.execute(
+                "SELECT DISTINCT dimensions FROM pao_hybrid.candidates WHERE spec_fingerprint=%s",
+                (spec,),
+            ).fetchall()
+            if registered != [(dimensions,)]:
+                raise HybridError("hybrid_spec_dimensions_invalid")
+            missing = {key: value for key, value in admitted.items() if key not in old}
+            if (
+                c.execute("SELECT count(*) FROM pao_hybrid.content").fetchone()[0] + len(missing)
+                > MAX_UNITS
+            ):
+                raise HybridError("hybrid_content_limit")
+            payload = [
+                {
+                    "content_key": key,
+                    "dimensions": dimensions,
+                    "embedding": _vector_sql(value),
+                    "vector_sha256": _vector_hash(value),
+                }
+                for key, value in missing.items()
+            ]
+            inserted = (
+                c.execute(
+                    "INSERT INTO pao_hybrid.content SELECT content_key,%s,dimensions,embedding::public.vector,vector_sha256 FROM jsonb_to_recordset(%s::jsonb) AS v(content_key text,dimensions integer,embedding text,vector_sha256 text) ON CONFLICT DO NOTHING RETURNING content_key",
+                    (spec, _json(payload)),
+                ).fetchall()
+                if payload
+                else []
+            )
+            # Re-read even after ON CONFLICT: a concurrent noncooperating writer
+            # must never turn conflicting immutable content into silent success.
+            if self._get_embeddings(c, tuple(admitted), spec, deadline=deadline) != admitted:
+                raise HybridConflict("hybrid_embedding_conflict")
+            return len(inserted)
+
+    def _windows(self, c, identity, hit, units, spec, dimensions, *, deadline=None, cached=None):
         if deadline is not None and not isinstance(c, _BudgetConnection):
             c = _BudgetConnection(c, deadline)
         if not isinstance(units, (tuple, list)) or not 1 <= len(units) <= MAX_WINDOWS:
@@ -486,15 +583,18 @@ class HybridStore:
                 or key != embedding_key(text, spec)
             ):
                 raise HybridError("hybrid_windows_invalid")
-            row = c.execute(
-                "SELECT spec_fingerprint,dimensions,embedding::text,vector_sha256 FROM pao_hybrid.content WHERE content_key=%s",
-                (key,),
-            ).fetchone()
-            if (
-                not row
-                or row[:2] != (spec, dimensions)
-                or row[3] != _vector_hash(_vector(json.loads(row[2]), dimensions))
-            ):
+            if cached is None:
+                row = c.execute(
+                    "SELECT spec_fingerprint,dimensions,embedding::text,vector_sha256 FROM pao_hybrid.content WHERE content_key=%s",
+                    (key,),
+                ).fetchone()
+                if (
+                    not row
+                    or row[:2] != (spec, dimensions)
+                    or row[3] != _vector_hash(_vector(json.loads(row[2]), dimensions))
+                ):
+                    raise HybridError("hybrid_embedding_missing")
+            elif key not in cached or len(cached[key]) != dimensions:
                 raise HybridError("hybrid_embedding_missing")
             result.append((ordinal, start, end, key, bool(text.strip())))
             previous, covered = start, end
@@ -550,6 +650,116 @@ class HybridStore:
                 (len(units), _mapping_hash(units), candidate_id, hit["passage_id"]),
             )
         return True
+
+    def link_passages(self, candidate_id, items, *, deadline=None):
+        if deadline is not None:
+            deadline = _deadline(deadline)
+        if not isinstance(items, (tuple, list)) or len(items) > 16:
+            raise HybridError("hybrid_batch_invalid")
+        admitted = {}
+        keys = []
+        for item in items:
+            if deadline is not None:
+                _check(deadline)
+            if not isinstance(item, (tuple, list)) or len(item) != 2:
+                raise HybridError("hybrid_batch_invalid")
+            hit, units = _hit(item[0]), item[1]
+            if not isinstance(units, (tuple, list)) or not 1 <= len(units) <= MAX_WINDOWS:
+                raise HybridError("hybrid_windows_invalid")
+            for unit in units:
+                if not isinstance(unit, dict) or set(unit) != {
+                    "start",
+                    "end",
+                    "text",
+                    "content_key",
+                }:
+                    raise HybridError("hybrid_windows_invalid")
+                keys.append(_sha(unit["content_key"]))
+            pid = hit["passage_id"]
+            value = (hit, units)
+            if pid in admitted and admitted[pid] != value:
+                raise HybridConflict("hybrid_link_conflict")
+            admitted[pid] = value
+        if not admitted:
+            return 0
+        with self.connection(deadline=deadline) as c:
+            row = self._candidate(c, candidate_id, lock=True, lock_source=False)
+            cached = self._get_embeddings(c, tuple(dict.fromkeys(keys)), row[2], deadline=deadline)
+            pending = {}
+            for pid, (hit, raw_units) in admitted.items():
+                if deadline is not None:
+                    _check(deadline)
+                if self._passage(c, candidate_id, pid) != hit:
+                    raise HybridError("hybrid_hit_mismatch")
+                units = self._windows(
+                    c,
+                    candidate_id,
+                    hit,
+                    raw_units,
+                    row[2],
+                    row[3],
+                    deadline=deadline,
+                    cached=cached,
+                )
+                old = c.execute(
+                    "SELECT ordinal,start_offset,end_offset,content_key,eligible FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s ORDER BY ordinal",
+                    (candidate_id, pid),
+                ).fetchall()
+                if old:
+                    if old != units:
+                        raise HybridConflict("hybrid_link_conflict")
+                    certificate = c.execute(
+                        "SELECT linked,unit_count,mapping_sha256 FROM pao_hybrid.passages WHERE candidate_id=%s AND passage_id=%s",
+                        (candidate_id, pid),
+                    ).fetchone()
+                    if certificate != (True, len(units), _mapping_hash(units)):
+                        raise HybridError("hybrid_mapping_invalid")
+                else:
+                    if row[6] != "building":
+                        raise HybridConflict("hybrid_ready_immutable")
+                    pending[pid] = units
+            added = sum(len(units) for units in pending.values())
+            if (
+                c.execute(
+                    "SELECT count(*) FROM pao_hybrid.windows WHERE candidate_id=%s", (candidate_id,)
+                ).fetchone()[0]
+                + added
+                > MAX_UNITS
+            ):
+                raise HybridError("hybrid_window_limit")
+            if pending:
+                windows = [
+                    {
+                        "passage_id": pid,
+                        "ordinal": ordinal,
+                        "start_offset": start,
+                        "end_offset": end,
+                        "content_key": key,
+                        "eligible": eligible,
+                    }
+                    for pid, units in pending.items()
+                    for ordinal, start, end, key, eligible in units
+                ]
+                c.execute(
+                    "INSERT INTO pao_hybrid.windows SELECT %s,passage_id,ordinal,start_offset,end_offset,content_key,eligible FROM jsonb_to_recordset(%s::jsonb) AS w(passage_id text,ordinal integer,start_offset integer,end_offset integer,content_key text,eligible boolean)",
+                    (candidate_id, _json(windows)),
+                )
+                receipts = [
+                    {
+                        "passage_id": pid,
+                        "unit_count": len(units),
+                        "mapping_sha256": _mapping_hash(units),
+                    }
+                    for pid, units in pending.items()
+                ]
+                updated = c.execute(
+                    "UPDATE pao_hybrid.passages e SET linked=true,unit_count=r.unit_count,mapping_sha256=r.mapping_sha256 FROM jsonb_to_recordset(%s::jsonb) AS r(passage_id text,unit_count integer,mapping_sha256 text) WHERE e.candidate_id=%s AND e.passage_id=r.passage_id RETURNING e.passage_id",
+                    (_json(receipts), candidate_id),
+                ).fetchall()
+                if {r[0] for r in updated} != set(pending):
+                    raise HybridError("hybrid_mapping_invalid")
+            self._fresh(c, row[0], row[1], lock=True)
+            return len(pending)
 
     def _passage(self, c, identity, pid):
         row = c.execute(
