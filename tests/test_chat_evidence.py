@@ -130,9 +130,16 @@ def test_no_evidence_never_calls_model(pipeline):
 
 def test_unfittable_passages_never_call_model(pipeline):
     provider, base, reader, _ = pipeline
-    base.context = ContextSettings(interactive=ContextProfile(max_input_bytes=1024))
+    base.context = ContextSettings(interactive=ContextProfile(max_input_bytes=2048))
     reader.hits = make_hits(body="untrusted synthetic fact " * 100)
     assert ask(provider) == NOT_FOUND
+    assert not base.calls
+
+
+def test_too_small_trusted_instruction_frame_is_rejected_without_model_or_clipping(pipeline):
+    provider, base, _reader, _ = pipeline
+    base.context = ContextSettings(interactive=ContextProfile(max_input_bytes=1024))
+    assert ask(provider) == UNAVAILABLE
     assert not base.calls
 
 

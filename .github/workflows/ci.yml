@@ -26,19 +26,18 @@ jobs:
     name: recovery (PostgreSQL 17)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
-        env:
-          POSTGRES_USER: pao_test
-          POSTGRES_PASSWORD: synthetic-ci-only
-          POSTGRES_DB: pao_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U pao_test -d pao_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - name: Build pinned PostgreSQL17 with pgvector
+        run: docker build -f Dockerfile.pgvector -t pao-vector-ci-db .
+      - name: Start disposable vector database
+        run: |
+          docker run --detach --name pao-vector-ci --env POSTGRES_USER=pao_test --env POSTGRES_PASSWORD=synthetic-ci-only --env POSTGRES_DB=pao_test --publish 127.0.0.1:55433:5432 pao-vector-ci-db
+          for attempt in {1..30}; do
+            if docker exec pao-vector-ci pg_isready -U pao_test -d pao_test; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       - run: docker build --target test -t pao-recovery-test .
       - name: Verify non-root reviewed application imports
         run: >-
@@ -48,9 +47,38 @@ jobs:
           -c 'import pao.chat_runner, pao.deploy_admin, pao.recovery_cli; print("nonroot-import-verified")'
       - run: >-
           docker run --rm --network host
-          --env PAO_TEST_DATABASE_URL=postgresql://pao_test:synthetic-ci-only@127.0.0.1:5432/pao_test
-          --env PAO_REQUIRE_RECOVERY=1 --entrypoint /opt/pao-venv/bin/python
+          --env PAO_TEST_DATABASE_URL=postgresql://pao_test:synthetic-ci-only@127.0.0.1:55433/pao_test
+          --env PAO_TEST_VECTOR_DATABASE_URL=postgresql://pao_test:synthetic-ci-only@127.0.0.1:55433/pao_test
+          --env PAO_REQUIRE_RECOVERY=1 --env PAO_REQUIRE_VECTOR=1 --entrypoint /opt/pao-venv/bin/python
           pao-recovery-test -m pytest -q
+      - name: Remove disposable vector database
+        if: always()
+        run: docker rm -f pao-vector-ci
+  hybrid-vector-arm:
+    name: hybrid-vector (ARM64, PostgreSQL17)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Dockerfile.pgvector -t pao-vector-ci-db .
+      - name: Start disposable ARM vector database
+        run: |
+          docker run --detach --name pao-vector-ci --env POSTGRES_USER=pao_test --env POSTGRES_PASSWORD=synthetic-ci-only --env POSTGRES_DB=pao_test --publish 127.0.0.1:55433:5432 pao-vector-ci-db
+          for attempt in {1..30}; do
+            if docker exec pao-vector-ci pg_isready -U pao_test -d pao_test; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: docker build --target test -t pao-hybrid-arm-test .
+      - run: >-
+          docker run --rm --network host
+          --env PAO_TEST_DATABASE_URL=postgresql://pao_test:synthetic-ci-only@127.0.0.1:55433/pao_test
+          --env PAO_TEST_VECTOR_DATABASE_URL=postgresql://pao_test:synthetic-ci-only@127.0.0.1:55433/pao_test
+          --env PAO_REQUIRE_RECOVERY=1 --env PAO_REQUIRE_VECTOR=1
+          --entrypoint /opt/pao-venv/bin/python pao-hybrid-arm-test -m pytest -q
+      - name: Remove disposable vector database
+        if: always()
+        run: docker rm -f pao-vector-ci
   tests:
     name: tests (${{ matrix.os }}, ${{ matrix.python }})
     timeout-minutes: 15
