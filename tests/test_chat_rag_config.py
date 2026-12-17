@@ -132,8 +132,9 @@ def test_existing_conversation_routes_verified_evidence_and_honors_pause(pause_d
                 {"role": "user", "content": "When is PO715 delivery?"},
             ]
 
-        def finish(self, _id, answer, *, attempt):
+        def finish(self, _id, answer, *, attempt, evidence=False):
             assert attempt == 1
+            assert evidence is True
             if self.paused:
                 return False
             self.reply = answer

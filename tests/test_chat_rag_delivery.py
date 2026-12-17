@@ -66,6 +66,44 @@ def test_restart_cannot_reconstruct_delivery_authority_from_persisted_answer(sto
     assert not sent
 
 
+def test_removing_retrieval_configuration_cannot_bypass_persisted_evidence_origin(store):
+    engine, _, _, sent = pipeline(store)
+    store.receive(update(text="When is the synthetic delivery?"))
+    assert engine.generate_once() and row(store)["kind"] == "evidence"
+    store.recover()
+    plain = SimpleNamespace(reply=lambda _: "Plain chat without retrieval")
+    restarted = Conversation(store, plain, engine.telegram)
+    assert restarted.send_once() and row(store)["state"] == "failed"
+    assert not sent
+
+
+def test_evidence_kind_preserves_pause_and_uncertain_turn_barrier(store):
+    engine, _, _, _ = pipeline(store)
+    store.receive(update(text="When is the synthetic delivery?"))
+    assert engine.generate_once()
+    message = store.outgoing()
+    assert message["kind"] == "evidence"
+    store.delivered(1, None)
+    store.receive(update(2, "Another synthetic question"))
+    assert store.claim() is None
+    store.receive(update(3, "/status"))
+    assert "Chat blocked" in row(store, 3)["reply"]
+    store.receive(update(4, "/pause"))
+    assert row(store, 2)["state"] == "cancelled" and row(store)["state"] == "uncertain"
+
+
+def test_pause_cancels_ready_evidence_and_resume_does_not_replay_it(store):
+    engine, _, _, sent = pipeline(store)
+    store.receive(update(text="When is the synthetic delivery?"))
+    assert engine.generate_once()
+    store.receive(update(2, "/pause"))
+    assert row(store)["state"] == "cancelled"
+    store.receive(update(3, "/resume"))
+    while engine.send_once():
+        pass
+    assert row(store)["state"] == "cancelled" and all("Sources:" not in s for s in sent)
+
+
 def test_revoked_document_access_does_not_block_owner_controls(store):
     engine, _, flags, sent = pipeline(store)
     flags["enabled"] = False

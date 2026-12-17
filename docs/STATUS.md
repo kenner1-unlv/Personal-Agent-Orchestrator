@@ -7,7 +7,7 @@
 original-verified current SELECT-only retrieval and one local Bolt call. Deterministic empty-evidence,
 invalid-citation/currentness/revocation handling prevents uncited fallback. Old chat assertions are
 not evidence; no tools/cloud/attachments/latest-sender or exhaustive coverage are implied.
-Local disposable PostgreSQL17 suite805 passed/1 Windows-only skip; Windows594 passed/212
+Local disposable PostgreSQL17 suite808 passed/1 Windows-only skip; Windows594 passed/215
 database/platform skips. Ruff/format and Gitleaks pass. Same-read policy/settings/credential and
 runtime-owner races were fixed with regressions. Send-time scope/currentness checks reject queued
 revoked/stale replies and restart-without-proof as known unsent, leaving owner controls available.

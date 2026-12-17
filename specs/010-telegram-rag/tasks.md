@@ -24,4 +24,3 @@
 T001-T003 precede integration. T004 and T005 have distinct modules and can proceed in parallel.
 T006-T009 require both implementations. T010 precedes any deployment. T011 precedes T012.
 No sender enrichment, attachment extraction, cloud, actions, new schema or model replacement.
-

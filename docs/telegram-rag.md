@@ -29,7 +29,10 @@ There is no email sending, filesystem execution, desktop action, new poller or l
 Immediately before Telegram network I/O, factual delivery rechecks the bound policy and source
 snapshot using a single in-memory reply-digest proof. Revoked/stale replies become known `failed`
 without a network attempt or retry, not uncertain sends. Control replies remain available. A queued
-answer surviving restart has no current proof and is withheld; the owner can ask again. Existing
+answer surviving restart has no current proof and is withheld; the owner can ask again. Its origin
+is atomically persisted in the existing unconstrained inbox.kind as `evidence`, so removing the
+retrieval setting cannot bypass the delivery gate. Pause/history/uncertain-turn barriers handle
+both ordinary chat and evidence kinds. Existing
 uncertain sends are never replayed. This adds no schema or reconstructed authority from answer text.
 
 ## Trusted configuration
@@ -66,12 +69,16 @@ Hashes cover the UTF8 text returned by private_text (surrounding whitespace stri
    DSN, owner identifiers, queries, source text or generated business answers. The owner asks their
    private question in Telegram and confirms receipt/quality separately.
 7. Roll back only the chat image/settings/mount configuration if needed, never the accepted corpus
-   or original files. Never blindly resend/replay an uncertain outgoing message.
+   or original files. Before starting a pre-feature binary, stop the only sender and reconcile
+   `evidence` rows in known-unsent queued/processing/ready states to failed; preserve sent/uncertain
+   evidence and reconcile sending as uncertain. Old binaries do not understand the new origin tag.
+   Do not start an old sender while a ready evidence row remains. Never blindly resend/replay an
+   uncertain outgoing message.
 
 ## Current evidence
 
-Full local disposable PostgreSQL17 suite:805 passed/1 Windows-only skip. Windows Python3.14:
-594 passed/212 database/platform skips. Ruff/format and Gitleaks hooks/history pass. Synthetic tests
+Full local disposable PostgreSQL17 suite:808 passed/1 Windows-only skip. Windows Python3.14:
+594 passed/215 database/platform skips. Ruff/format and Gitleaks hooks/history pass. Synthetic tests
 cover SELECT-only source integrity, full Conversation answer/control behavior, same-read policy/
 settings/reader snapshots, runtime-recipient binding and send-time/restart proof rejection.
 The finite synthetic device helper checks two supported facts (one hostile source) and no-evidence
