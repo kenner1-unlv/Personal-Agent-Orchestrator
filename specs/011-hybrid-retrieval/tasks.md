@@ -16,7 +16,7 @@
 ## US3 — Safe composition and quality
 - [x] T008 [US3] Wire optional default-off calibrated hybrid policy in pao/chat_rag_config.py, close/grace/delivery lifecycle in pao/chat_evidence.py, test unchanged lexical mode and no silent fallback.
 - [x] T009 [US3] Add36-answerable/6-absent fact-span oracle and finite synthetic benchmark in pao/hybrid_eval.py and pao/hybrid_benchmark.py.
-- [ ] T010 [US3] Add Linux/ARM vector CI and disposable recovery evidence in .github/workflows/ci.yml; run Ruff/format/full tests/Gitleaks/current-head Codex for PR59.
+- [x] T010 [US3] Add Linux/ARM vector CI and disposable recovery evidence in .github/workflows/ci.yml; executable cda836c passed full checks/current-head CI and clean completed Codex for PR59.
 - [x] T011 [US3] Update issue58 and docs/STATUS.md with actual code/test evidence; do not claim mock scores are real semantic/model accuracy.
 
 ## Later adoption gates (not this code-only task)
@@ -27,3 +27,8 @@
 T003/T004 independent;T005/T006 depend APIs;T008 follows reader/build;T009 follows actual pipeline;
 T010 precedes publishing final readiness;T012-T014 remain explicit future gates. No new live model,
 DB image/schema, backfill or bot change during this task. No sender/chronology/attachment/living-doc scope.
+
+Code cda836c passed all hosted jobs (including x86/ARM vector suites) and completed clean Codex
+review with both first-review findings fixed/resolved. Local vector full1055 passed/1 skip;
+Windows802 passed/254 database/platform skips. This task-checkbox evidence-only follow-up needs
+its own current-head checks before merge; no executable or live state changed.
