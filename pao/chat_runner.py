@@ -13,6 +13,7 @@ import psycopg
 
 from pao.chat import Conversation
 from pao.chat_config import ChatConfig
+from pao.chat_rag_config import connect_retrieval
 from pao.chat_store import ChatStore
 from pao.chat_transport import BoltProvider, BoundaryError, TelegramTransport
 
@@ -137,6 +138,7 @@ def main():
             print("chat_schema_verified", flush=True)
         else:
             provider = BoltProvider(config.base_url, config.model, context=config.context)
+            provider = connect_retrieval(config, provider, runtime_owner=owner)
             telegram = TelegramTransport(config.token)
             serve(store, provider, telegram)
     except (OSError, ValueError, KeyError, TypeError, psycopg.Error, BoundaryError):

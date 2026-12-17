@@ -61,7 +61,7 @@ class EvidenceProvider:
 
     @property
     def shutdown_timeout_seconds(self):
-        return self.base.shutdown_timeout_seconds
+        return self.base.shutdown_timeout_seconds + 45
 
     def close(self):
         self.base.close()

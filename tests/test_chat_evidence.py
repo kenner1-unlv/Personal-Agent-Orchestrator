@@ -116,7 +116,7 @@ def test_valid_answer_has_only_verified_immutable_provenance(pipeline):
     assert len(base.calls) == 1 and reader.searches == [("What is the offer?", 8)]
     assert len(reader.checks) >= 2 and policy["checks"] >= 2
     assert provider.context is base.context
-    assert provider.shutdown_timeout_seconds == 125
+    assert provider.shutdown_timeout_seconds == 170
     provider.close()
     assert base.closed
 

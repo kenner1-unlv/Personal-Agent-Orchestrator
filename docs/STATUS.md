@@ -1,5 +1,17 @@
 # Implementation status — 2026-12-09
 
+## Normal Telegram document retrieval candidate — 2026-12-16
+
+[Issue56](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/56) /
+[feature010](../specs/010-telegram-rag/tasks.md) connects the existing owner chat to bounded,
+original-verified current SELECT-only retrieval and one local Bolt call. Deterministic empty-evidence,
+invalid-citation/currentness/revocation handling prevents uncited fallback. Old chat assertions are
+not evidence; no tools/cloud/attachments/latest-sender or exhaustive coverage are implied.
+Local synthetic reader/wrapper/policy/Conversation tests are being integrated; full checks,
+current-head review, separate installation and actual owner/model acceptance remain gates.
+The deployed bot remains its prior chat-only image until those gates pass. See
+[operator contract](telegram-rag.md). No corpus re-ingestion or source mutation occurs.
+
 ## One-shot source-cited owner email candidate — 2026-12-16
 
 [Issue54](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/54) /
