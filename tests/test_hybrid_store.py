@@ -1,14 +1,17 @@
 """Synthetic exact pgvector candidate tests; explicitly disposable vector DB only."""
 
+import hashlib
 import json
 import math
 import os
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 import test_chat_retrieval as chat_fixtures
 import test_email_extract as email_fixtures
 
+from pao import hybrid_store as hs
 from pao.corpus import CorpusInventory
 from pao.hybrid_store import HybridConflict, HybridError, HybridStore, embedding_key
 from pao.rag_process import process_latest
@@ -278,7 +281,7 @@ def test_valid_corruption_outside_top_limit_still_blocks_before_ranking(hybrid):
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("corruption", ["valid_content_swap", "range", "ordinal"])
+@pytest.mark.parametrize("corruption", ["valid_content_swap", "range", "ordinal", "eligibility"])
 def test_every_mapping_certificate_checked_before_top_limit(hybrid, corruption):
     corpus, store, hits, candidate = hybrid
     units = add(store, candidate, hits[0], (1, 0, 0))
@@ -297,11 +300,129 @@ def test_every_mapping_certificate_checked_before_top_limit(hybrid, corruption):
                 "UPDATE pao_hybrid.windows SET start_offset=start_offset+1 WHERE candidate_id=%s AND passage_id=%s",
                 (candidate, hits[0]["passage_id"]),
             )
-        else:
+        elif corruption == "ordinal":
             c.execute(
                 "UPDATE pao_hybrid.windows SET ordinal=ordinal+9 WHERE candidate_id=%s AND passage_id=%s",
+                (candidate, hits[0]["passage_id"]),
+            )
+        else:
+            c.execute(
+                "UPDATE pao_hybrid.windows SET eligible=NOT eligible WHERE candidate_id=%s AND passage_id=%s",
                 (candidate, hits[0]["passage_id"]),
             )
     assert units
     with pytest.raises(HybridError, match="candidate_incomplete"):
         store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0), limit=1)
+
+
+@pytest.mark.integration
+def test_blank_units_preserve_coverage_but_never_win_max_or_top_limit(hybrid):
+    corpus, store, _hits, _candidate = hybrid
+    first = corpus.mail.add(
+        "first", "2027-01-01T12:00:00Z", body=" \u2003\t\nFactual synthetic text."
+    )
+    blank = corpus.mail.add("blank-only", "2027-01-03T12:00:00Z", body=" \u2003\t\n")
+    current = corpus.mail.manifest()
+    publish(corpus, current)
+    hits = store.all_passages(corpus.mail.scope, current.inventory_sha256)
+    candidate = store.start_candidate(
+        corpus.mail.scope, current.inventory_sha256, SPEC, hits, dimensions=3
+    )
+    for hit in hits:
+        if hit["message_id"] == first:
+            units = []
+            for start, end, vector in ((0, 4, (1, 0, 0)), (4, len(hit["text"]), (0, 1, 0))):
+                text = hit["text"][start:end]
+                key = embedding_key(text, SPEC)
+                store.put_embedding(key, vector, SPEC)
+                units.append({"start": start, "end": end, "text": text, "content_key": key})
+            store.link_passage(candidate, hit, units)
+        elif hit["message_id"] == blank:
+            add(store, candidate, hit, (1, 0, 0))
+        else:
+            add(store, candidate, hit, (0.6, 0.8, 0))
+    store.complete_candidate(candidate)
+    assert store.stats(candidate)["linked_passages"] == 3
+    result = store.search(corpus.mail.scope, current.inventory_sha256, SPEC, (1, 0, 0), limit=1)
+    assert len(result) == 1 and result[0]["message_id"] == corpus.second
+    all_hits = store.search(corpus.mail.scope, current.inventory_sha256, SPEC, (1, 0, 0))
+    assert {h["message_id"] for h in all_hits} == {first, corpus.second}
+    mixed = next(h for h in all_hits if h["message_id"] == first)
+    assert mixed["semantic_score"] == pytest.approx(0)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("phase", ["start", "complete"])
+def test_heavy_candidate_work_never_blocks_raw_intake_checkpoint(hybrid, monkeypatch, phase):
+    corpus, store, hits, candidate = hybrid
+    for hit in hits:
+        add(store, candidate, hit)
+    paused, release = Event(), Event()
+    target = "_actual_hits" if phase == "start" else "_windows"
+    original = getattr(store, target)
+
+    def wait(*args, **kwargs):
+        result = original(*args, **kwargs)
+        paused.set()
+        assert release.wait(timeout=5)
+        return result
+
+    monkeypatch.setattr(store, target, wait)
+
+    def work():
+        if phase == "start":
+            return store.start_candidate(
+                corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, hits, dimensions=3
+            )
+        return store.complete_candidate(candidate)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(work)
+        try:
+            assert paused.wait(timeout=5)
+            changed = corpus.manifest.inventory.model_copy(update={"incomplete_messages": 1})
+            digest = hashlib.sha256(changed.model_dump_json().encode()).hexdigest()
+            with connect(corpus.dsn) as c:
+                c.execute("SET LOCAL lock_timeout='1s'")
+                c.execute(
+                    "INSERT INTO pao_intake.snapshots SELECT %s,grant_id,%s::jsonb,sources FROM pao_intake.snapshots WHERE grant_id=%s AND sha256=%s",
+                    (
+                        digest,
+                        changed.model_dump_json(),
+                        corpus.mail.scope,
+                        corpus.manifest.inventory_sha256,
+                    ),
+                )
+                c.execute(
+                    "UPDATE pao_intake.folders SET snapshot_sha256=%s WHERE grant_id=%s",
+                    (digest, corpus.mail.scope),
+                )
+        finally:
+            release.set()
+        with pytest.raises(HybridError, match="snapshot_stale"):
+            future.result(timeout=5)
+    with connect(corpus.dsn) as c:
+        assert (
+            c.execute(
+                "SELECT state FROM pao_hybrid.candidates WHERE candidate_id=%s", (candidate,)
+            ).fetchone()[0]
+            == "building"
+        )
+
+
+@pytest.mark.integration
+def test_deadline_after_ready_update_rolls_back_publication(hybrid, monkeypatch):
+    _corpus, store, hits, candidate = hybrid
+    for hit in hits:
+        add(store, candidate, hit)
+    checks = []
+
+    def expires(_deadline):
+        checks.append(True)
+        if len(checks) == len(hits) + 3:
+            raise HybridError("hybrid_deadline")
+
+    monkeypatch.setattr(hs, "_check", expires)
+    with pytest.raises(HybridError, match="deadline"):
+        store.complete_candidate(candidate)
+    assert store.stats(candidate)["state"] == "building"

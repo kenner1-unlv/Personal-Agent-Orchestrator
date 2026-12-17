@@ -49,7 +49,7 @@ CREATE TABLE pao_hybrid.content(
 CREATE TABLE pao_hybrid.windows(
  candidate_id text NOT NULL,passage_id text NOT NULL,ordinal integer NOT NULL,
  start_offset integer NOT NULL,end_offset integer NOT NULL,
- content_key text NOT NULL REFERENCES pao_hybrid.content(content_key),
+ content_key text NOT NULL REFERENCES pao_hybrid.content(content_key),eligible boolean NOT NULL,
  PRIMARY KEY(candidate_id,passage_id,ordinal),
  FOREIGN KEY(candidate_id,passage_id) REFERENCES pao_hybrid.passages(candidate_id,passage_id)
 );
@@ -135,7 +135,10 @@ def _mapping_hash(units):
     # Integer fields and a validated SHA key cannot contain the delimiters. Match
     # the server-side ordered aggregation exactly, without JSON float/space rules.
     return hashlib.sha256(
-        ",".join(f"{ordinal}:{start}:{end}:{key}" for ordinal, start, end, key in units).encode()
+        ",".join(
+            f"{ordinal}:{start}:{end}:{key}:{int(eligible)}"
+            for ordinal, start, end, key, eligible in units
+        ).encode()
     ).hexdigest()
 
 
@@ -174,7 +177,7 @@ def verify_hybrid_schema(c):
         "candidates": "candidate_id:text:NO scope_id:uuid:NO snapshot_sha256:text:NO spec_fingerprint:text:NO dimensions:integer:NO expected_count:integer:NO expected_sha256:text:NO state:text:NO",
         "passages": "candidate_id:text:NO passage_id:text:NO component_id:text:NO message_id:text:NO start_offset:integer:NO end_offset:integer:NO text_sha256:text:NO source:jsonb:NO linked:boolean:NO unit_count:integer:NO mapping_sha256:text:NO",
         "content": "content_key:text:NO spec_fingerprint:text:NO dimensions:integer:NO embedding:USER-DEFINED:NO vector_sha256:text:NO",
-        "windows": "candidate_id:text:NO passage_id:text:NO ordinal:integer:NO start_offset:integer:NO end_offset:integer:NO content_key:text:NO",
+        "windows": "candidate_id:text:NO passage_id:text:NO ordinal:integer:NO start_offset:integer:NO end_offset:integer:NO content_key:text:NO eligible:boolean:NO",
     }
     constraints = {
         "migrations": {"PRIMARY KEY (version)"},
@@ -256,7 +259,7 @@ class HybridStore:
         if row != (snapshot, view_identity(scope, snapshot), "ready"):
             raise HybridError("hybrid_snapshot_stale")
 
-    def _candidate(self, c, identity, *, lock=False):
+    def _candidate(self, c, identity, *, lock=False, lock_source=None):
         row = c.execute(
             "SELECT scope_id,snapshot_sha256,spec_fingerprint,dimensions,expected_count,expected_sha256,state FROM pao_hybrid.candidates WHERE candidate_id=%s"
             + (" FOR UPDATE" if lock else ""),
@@ -264,7 +267,7 @@ class HybridStore:
         ).fetchone()
         if not row:
             raise HybridError("hybrid_candidate_unknown")
-        self._fresh(c, row[0], row[1], lock=lock)
+        self._fresh(c, row[0], row[1], lock=lock if lock_source is None else lock_source)
         return row
 
     def _actual_hits(self, c, scope, snapshot):
@@ -331,7 +334,7 @@ class HybridStore:
             raise HybridError("hybrid_snapshot_stale")
         identity = candidate_identity(scope, snapshot, spec)
         with self.connection() as c:
-            self._fresh(c, scope, snapshot, lock=True)
+            self._fresh(c, scope, snapshot)
             c.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK + 711,))
             registered = c.execute(
                 "SELECT DISTINCT dimensions FROM pao_hybrid.candidates WHERE spec_fingerprint=%s",
@@ -347,7 +350,7 @@ class HybridStore:
                 "INSERT INTO pao_hybrid.candidates VALUES(%s,%s,%s,%s,%s,%s,%s,'building') ON CONFLICT DO NOTHING",
                 (identity, scope, snapshot, spec, dimensions, len(expected), checksum),
             )
-            if self._candidate(c, identity, lock=True)[:6] != (
+            if self._candidate(c, identity, lock=True, lock_source=False)[:6] != (
                 scope,
                 snapshot,
                 spec,
@@ -370,6 +373,9 @@ class HybridStore:
                         _json(hit["source"]),
                     ),
                 )
+            # Heavy expected-set admission must not hold the raw-intake checkpoint
+            # lock. Pin it only for this final atomic candidate commit.
+            self._fresh(c, scope, snapshot, lock=True)
         return identity
 
     def put_embedding(self, content_key, vector, spec_fingerprint):
@@ -442,7 +448,7 @@ class HybridStore:
                 or row[3] != _vector_hash(_vector(json.loads(row[2]), dimensions))
             ):
                 raise HybridError("hybrid_embedding_missing")
-            result.append((ordinal, start, end, key))
+            result.append((ordinal, start, end, key, bool(text.strip())))
             previous, covered = start, end
         if covered != len(hit["text"]):
             raise HybridError("hybrid_windows_incomplete")
@@ -457,7 +463,7 @@ class HybridStore:
                 raise HybridError("hybrid_hit_mismatch")
             units = self._windows(c, candidate_id, hit, embedding_units, row[2], row[3])
             old = c.execute(
-                "SELECT ordinal,start_offset,end_offset,content_key FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s ORDER BY ordinal",
+                "SELECT ordinal,start_offset,end_offset,content_key,eligible FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s ORDER BY ordinal",
                 (candidate_id, hit["passage_id"]),
             ).fetchall()
             if old:
@@ -480,10 +486,10 @@ class HybridStore:
                 > MAX_UNITS
             ):
                 raise HybridError("hybrid_window_limit")
-            for ordinal, start, end, key in units:
+            for ordinal, start, end, key, eligible in units:
                 c.execute(
-                    "INSERT INTO pao_hybrid.windows VALUES(%s,%s,%s,%s,%s,%s)",
-                    (candidate_id, hit["passage_id"], ordinal, start, end, key),
+                    "INSERT INTO pao_hybrid.windows VALUES(%s,%s,%s,%s,%s,%s,%s)",
+                    (candidate_id, hit["passage_id"], ordinal, start, end, key, eligible),
                 )
             c.execute(
                 "UPDATE pao_hybrid.passages SET linked=true,unit_count=%s,mapping_sha256=%s WHERE candidate_id=%s AND passage_id=%s",
@@ -547,7 +553,7 @@ class HybridStore:
             self.dsn, self.stats(candidate_id)["scope_id"], max_records=50000
         )
         with self.connection() as c:
-            row = self._candidate(c, candidate_id, lock=True)
+            row = self._candidate(c, candidate_id, lock=True, lock_source=False)
             if manifest.inventory_sha256 != row[1]:
                 raise HybridError("hybrid_snapshot_stale")
             expected = self._coverage(c, candidate_id, row)
@@ -557,16 +563,17 @@ class HybridStore:
                 _check(deadline)
                 hit = self._passage(c, candidate_id, pid)
                 stored = c.execute(
-                    "SELECT ordinal,start_offset,end_offset,content_key FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s ORDER BY ordinal",
+                    "SELECT ordinal,start_offset,end_offset,content_key,eligible FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s ORDER BY ordinal",
                     (candidate_id, pid),
                 ).fetchall()
                 if [w[0] for w in stored] != list(range(len(stored))):
                     raise HybridError("hybrid_windows_invalid")
                 units = [
                     {"start": start, "end": end, "text": hit["text"][start:end], "content_key": key}
-                    for _ord, start, end, key in stored
+                    for _ord, start, end, key, _eligible in stored
                 ]
-                self._windows(c, candidate_id, hit, units, row[2], row[3])
+                if self._windows(c, candidate_id, hit, units, row[2], row[3]) != stored:
+                    raise HybridError("hybrid_mapping_invalid")
                 certificate = c.execute(
                     "SELECT linked,unit_count,mapping_sha256 FROM pao_hybrid.passages WHERE candidate_id=%s AND passage_id=%s",
                     (candidate_id, pid),
@@ -580,10 +587,15 @@ class HybridStore:
             if _hash(sorted(fingerprints)) != row[5]:
                 raise HybridError("hybrid_coverage_mismatch")
             _check(deadline)
+            # Validation may take time; raw intake can progress meanwhile. The
+            # final short lock both checks freshness and serializes publication.
+            self._fresh(c, row[0], row[1], lock=True)
+            _check(deadline)
             c.execute(
                 "UPDATE pao_hybrid.candidates SET state='ready' WHERE candidate_id=%s",
                 (candidate_id,),
             )
+            _check(deadline)
 
     def stats(self, candidate_id):
         with self.connection(readonly=True) as c:
@@ -627,7 +639,7 @@ class HybridStore:
             self._coverage(c, identity, row)
             if c.execute(
                 "WITH mappings AS(SELECT candidate_id,passage_id,count(*) AS units,"
-                "encode(sha256(convert_to(string_agg(ordinal::text||':'||start_offset::text||':'||end_offset::text||':'||content_key,',' ORDER BY ordinal),'UTF8')),'hex') AS checksum "
+                "encode(sha256(convert_to(string_agg(ordinal::text||':'||start_offset::text||':'||end_offset::text||':'||content_key||':'||eligible::integer::text,',' ORDER BY ordinal),'UTF8')),'hex') AS checksum "
                 "FROM pao_hybrid.windows WHERE candidate_id=%s GROUP BY candidate_id,passage_id) "
                 "SELECT count(*) FROM pao_hybrid.passages e LEFT JOIN mappings m USING(candidate_id,passage_id) "
                 "WHERE e.candidate_id=%s AND (NOT e.linked OR e.unit_count<1 OR e.unit_count<>coalesce(m.units,0) OR e.mapping_sha256<>coalesce(m.checksum,''))",
@@ -636,7 +648,7 @@ class HybridStore:
                 raise HybridError("hybrid_candidate_incomplete")
             query = _vector(query_vector, row[3])
             rows = c.execute(
-                "SELECT w.passage_id,max(1-(v.embedding <=> %s::public.vector)) AS score FROM pao_hybrid.windows w JOIN pao_hybrid.content v USING(content_key) WHERE w.candidate_id=%s AND v.spec_fingerprint=%s AND v.dimensions=%s GROUP BY w.passage_id ORDER BY score DESC,w.passage_id LIMIT %s",
+                "SELECT w.passage_id,max(1-(v.embedding <=> %s::public.vector)) AS score FROM pao_hybrid.windows w JOIN pao_hybrid.content v USING(content_key) WHERE w.candidate_id=%s AND w.eligible AND v.spec_fingerprint=%s AND v.dimensions=%s GROUP BY w.passage_id ORDER BY score DESC,w.passage_id LIMIT %s",
                 (_vector_sql(query), identity, fingerprint, row[3], limit),
             ).fetchall()
             hits = []
