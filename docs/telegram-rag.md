@@ -26,6 +26,12 @@ ordering and exhaustive collection counts/lists remain unsupported. Attachments 
 only current indexed email-body text is searchable. Sender SMTP enrichment/backfill is separate.
 There is no email sending, filesystem execution, desktop action, new poller or living-document write.
 
+Immediately before Telegram network I/O, factual delivery rechecks the bound policy and source
+snapshot using a single in-memory reply-digest proof. Revoked/stale replies become known `failed`
+without a network attempt or retry, not uncertain sends. Control replies remain available. A queued
+answer surviving restart has no current proof and is withheld; the owner can ask again. Existing
+uncertain sends are never replayed. This adds no schema or reconstructed authority from answer text.
+
 ## Trusted configuration
 
 Unconfigured chat remains unchanged. The optional top-level `retrieval_settings_file` points to a
@@ -64,5 +70,11 @@ Hashes cover the UTF8 text returned by private_text (surrounding whitespace stri
 
 ## Current evidence
 
-Implementation and synthetic tests are in progress. Hosted review, separate device/model validation,
-installation and owner live-question acceptance remain pending. No successful bot answer is claimed.
+Full local disposable PostgreSQL17 suite:805 passed/1 Windows-only skip. Windows Python3.14:
+594 passed/212 database/platform skips. Ruff/format and Gitleaks hooks/history pass. Synthetic tests
+cover SELECT-only source integrity, full Conversation answer/control behavior, same-read policy/
+settings/reader snapshots, runtime-recipient binding and send-time/restart proof rejection.
+The finite synthetic device helper checks two supported facts (one hostile source) and no-evidence
+zero additional model calls, with explicit disposable-database prefix and cleanup verification.
+Hosted review, separate actual device/model validation, installation and owner live-question
+acceptance remain pending. No successful live bot answer is claimed.

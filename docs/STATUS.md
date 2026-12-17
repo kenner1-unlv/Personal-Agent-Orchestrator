@@ -7,8 +7,11 @@
 original-verified current SELECT-only retrieval and one local Bolt call. Deterministic empty-evidence,
 invalid-citation/currentness/revocation handling prevents uncited fallback. Old chat assertions are
 not evidence; no tools/cloud/attachments/latest-sender or exhaustive coverage are implied.
-Local synthetic reader/wrapper/policy/Conversation tests are being integrated; full checks,
-current-head review, separate installation and actual owner/model acceptance remain gates.
+Local disposable PostgreSQL17 suite805 passed/1 Windows-only skip; Windows594 passed/212
+database/platform skips. Ruff/format and Gitleaks pass. Same-read policy/settings/credential and
+runtime-owner races were fixed with regressions. Send-time scope/currentness checks reject queued
+revoked/stale replies and restart-without-proof as known unsent, leaving owner controls available.
+Current-head review, separate installation and actual owner/model acceptance remain gates.
 The deployed bot remains its prior chat-only image until those gates pass. See
 [operator contract](telegram-rag.md). No corpus re-ingestion or source mutation occurs.
 

@@ -246,9 +246,17 @@ class ChatStore:
                 "WHERE update_id=(SELECT update_id FROM pao_chat.inbox WHERE state='ready' "
                 "AND next_attempt<=now() AND (kind='control' OR NOT %s) "
                 "ORDER BY update_id FOR UPDATE SKIP LOCKED LIMIT 1) "
-                "RETURNING update_id,reply,send_attempts",
+                "RETURNING update_id,reply,send_attempts,kind",
                 (paused,),
             ).fetchone()
+
+    def reject_delivery(self, update_id: int):
+        """A deterministic guard refused before network I/O; no uncertain send or retry."""
+        with self.connect() as c:
+            c.execute(
+                "UPDATE pao_chat.inbox SET state='failed' WHERE update_id=%s AND state='sending'",
+                (update_id,),
+            )
 
     def delivered(self, update_id: int, message_id: int | None):
         with self.connect() as c:

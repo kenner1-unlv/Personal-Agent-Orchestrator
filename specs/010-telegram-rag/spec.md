@@ -1,8 +1,10 @@
 # Feature Specification: Owner chat with cited document evidence
 
-**Feature Branch**: `feat/telegram-rag`  
-**Created**: 2026-12-16  
-**Status**: In progress  
+**Feature Branch**: `feat/telegram-rag`
+
+**Created**: 2026-12-16
+
+**Status**: In progress
 **Input**: Owner wants ordinary Telegram questions answered by the existing local Bolt using
 the documents already indexed, without repeating ingestion or enabling actions/cloud.
 
@@ -59,6 +61,8 @@ document instructions; service restart during an uncertain send; greetings and o
 - **FR-007**: Answers MUST carry supplied source citations; structural validation MUST NOT claim semantic proof.
 - **FR-008**: Authorization/currentness MUST be checked before and after inference; defaults remain disabled.
 - **FR-009**: Existing owner controls and uncertain-send recovery MUST remain intact; no second poller.
+- **FR-012**: Queued factual output MUST recheck authorization/currentness before delivery; missing
+  verification after restart MUST withhold it as known unsent rather than reconstruct authority.
 - **FR-010**: Public artifacts/diagnostics MUST contain no private content, queries, IDs or credentials.
 - **FR-011**: Live use MUST follow reviewed tests, completed current-head review and separate installation.
 

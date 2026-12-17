@@ -4,6 +4,7 @@ Original chat history is deliberately excluded from retrieved factual answers. T
 wrapper adds no model capability, transport, retry, or durable-state mutation.
 """
 
+import hashlib
 import re
 
 from pao.retrieval import build_packet, parse_answer
@@ -54,6 +55,8 @@ class EvidenceProvider:
         self.base = base
         self.reader = reader
         self.policy_check = policy_check
+        self._delivery_proof = None
+        self._request_snapshot = None
 
     @property
     def context(self):
@@ -72,6 +75,29 @@ class EvidenceProvider:
             raise ValueError("evidence_stale")
 
     def reply(self, messages):
+        self._request_snapshot = None
+        result = self._reply(messages)
+        self._delivery_proof = (hashlib.sha256(result.encode()).hexdigest(), self._request_snapshot)
+        return result
+
+    def authorize_delivery(self, text):
+        # Proof is deliberately not reconstructed from model text. After restart an old
+        # ready factual answer is rejected, never blindly replayed under a new scope.
+        try:
+            if (
+                not self._delivery_proof
+                or hashlib.sha256(text.encode()).hexdigest() != self._delivery_proof[0]
+            ):
+                return False
+            self.policy_check()
+            snapshot = self._delivery_proof[1]
+            if snapshot is not None:
+                self._check(snapshot)
+            return True
+        except Exception:  # noqa: BLE001 -- a failed pre-network check exposes no private error.
+            return False
+
+    def _reply(self, messages):
         # All operational exceptions terminate this attempt with public fixed text.
         # In particular, do not fall back to ungrounded base chat after reader failure.
         try:
@@ -100,6 +126,7 @@ class EvidenceProvider:
             if _EXHAUSTIVE.search(question):
                 return EXHAUSTIVE_LIMITATION
             snapshot, hits = self.reader.search(question, limit=8)
+            self._request_snapshot = snapshot
             self._check(snapshot)
             packet = build_packet(question, hits, self.context.interactive, max_passages=4)
             if packet.evidence_missing:
@@ -129,4 +156,5 @@ class EvidenceProvider:
             result = prefix + answer + footer
             return result if _bounded(result) else UNAVAILABLE
         except Exception:  # noqa: BLE001 -- final privacy boundary; never log private errors.
+            self._request_snapshot = None
             return UNAVAILABLE

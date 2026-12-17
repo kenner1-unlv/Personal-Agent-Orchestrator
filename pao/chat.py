@@ -40,6 +40,15 @@ class Conversation:
         message = self.store.outgoing()
         if message is None:
             return False
+        guard = getattr(self.provider, "authorize_delivery", None)
+        if message.get("kind", "chat") != "control" and guard is not None:
+            try:
+                allowed = guard(message["reply"]) is True
+            except Exception:  # noqa: BLE001 -- known pre-network rejection, no private errors.
+                allowed = False
+            if not allowed:
+                self.store.reject_delivery(message["update_id"])
+                return True
         try:
             receipt = self.telegram.send(self.store.owner.chat_id, message["reply"])
         except RetryLater as exc:
