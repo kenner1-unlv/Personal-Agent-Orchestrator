@@ -156,6 +156,24 @@ def _check(deadline):
         raise HybridError("hybrid_deadline")
 
 
+class _BudgetConnection:
+    """One absolute operation budget, including schema and per-window SQL work."""
+
+    def __init__(self, connection, deadline):
+        self.connection, self.deadline = connection, deadline
+
+    def execute(self, statement, parameters=None):
+        _check(self.deadline)
+        remaining = max(1, min(30000, int((self.deadline - time.monotonic()) * 1000)))
+        self.connection.execute(
+            "SELECT pg_catalog.set_config('statement_timeout',%s,true)", (str(remaining) + "ms",)
+        )
+        _check(self.deadline)
+        result = self.connection.execute(statement, parameters)
+        _check(self.deadline)
+        return result
+
+
 def verify_hybrid_schema(c):
     if c.execute(
         "SELECT extversion,extnamespace::regnamespace::text FROM pg_extension WHERE extname='vector'"
@@ -230,14 +248,19 @@ class HybridStore:
         self.dsn = dsn
 
     @contextmanager
-    def connection(self, *, readonly=False):
+    def connection(self, *, readonly=False, deadline=None):
+        if deadline is not None:
+            _check(deadline)
         with connect(self.dsn) as c:
             if readonly:
                 c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             c.execute("SET LOCAL statement_timeout='30s'")
             c.execute("SET LOCAL lock_timeout='5s'")
-            verify_hybrid_schema(c)
-            yield c
+            bounded = c if deadline is None else _BudgetConnection(c, deadline)
+            verify_hybrid_schema(bounded)
+            yield bounded
+            if deadline is not None:
+                _check(deadline)
 
     def initialize(self):
         with connect(self.dsn) as c:
@@ -422,11 +445,15 @@ class HybridStore:
                 raise HybridError("hybrid_embedding_invalid")
             return value
 
-    def _windows(self, c, identity, hit, units, spec, dimensions):
+    def _windows(self, c, identity, hit, units, spec, dimensions, *, deadline=None):
+        if deadline is not None and not isinstance(c, _BudgetConnection):
+            c = _BudgetConnection(c, deadline)
         if not isinstance(units, (tuple, list)) or not 1 <= len(units) <= MAX_WINDOWS:
             raise HybridError("hybrid_windows_invalid")
         result, covered, previous = [], 0, -1
         for ordinal, unit in enumerate(units):
+            if deadline is not None:
+                _check(deadline)
             if not isinstance(unit, dict) or set(unit) != {"start", "end", "text", "content_key"}:
                 raise HybridError("hybrid_windows_invalid")
             start, end, text, key = (unit[k] for k in ("start", "end", "text", "content_key"))
@@ -450,6 +477,8 @@ class HybridStore:
                 raise HybridError("hybrid_embedding_missing")
             result.append((ordinal, start, end, key, bool(text.strip())))
             previous, covered = start, end
+            if deadline is not None:
+                _check(deadline)
         if covered != len(hit["text"]):
             raise HybridError("hybrid_windows_incomplete")
         return result
@@ -618,15 +647,18 @@ class HybridStore:
     def candidate_info(self, candidate_id):
         return self.stats(candidate_id)
 
-    def search(self, scope_id, snapshot, fingerprint, query_vector, *, limit=20):
+    def search(self, scope_id, snapshot, fingerprint, query_vector, *, limit=20, deadline=None):
+        deadline = _deadline(deadline)
         scope, snapshot, fingerprint = _scope(scope_id), _sha(snapshot), _sha(fingerprint)
         if type(limit) is not int or not 1 <= limit <= 20:
             raise HybridError("hybrid_limit_invalid")
+        _check(deadline)
         manifest, _records = _capture(self.dsn, scope, max_records=50000)
+        _check(deadline)
         if manifest.inventory_sha256 != snapshot:
             raise HybridError("hybrid_snapshot_stale")
         identity = candidate_identity(scope, snapshot, fingerprint)
-        with self.connection(readonly=True) as c:
+        with self.connection(readonly=True, deadline=deadline) as c:
             row = self._candidate(c, identity)
             if row[6] != "ready":
                 raise HybridError("hybrid_candidate_incomplete")
@@ -637,6 +669,7 @@ class HybridStore:
             if invalid_content:
                 raise HybridError("hybrid_embedding_invalid")
             self._coverage(c, identity, row)
+            _check(deadline)
             if c.execute(
                 "WITH mappings AS(SELECT candidate_id,passage_id,count(*) AS units,"
                 "encode(sha256(convert_to(string_agg(ordinal::text||':'||start_offset::text||':'||end_offset::text||':'||content_key||':'||eligible::integer::text,',' ORDER BY ordinal),'UTF8')),'hex') AS checksum "
@@ -647,12 +680,15 @@ class HybridStore:
             ).fetchone()[0]:
                 raise HybridError("hybrid_candidate_incomplete")
             query = _vector(query_vector, row[3])
+            _check(deadline)
             rows = c.execute(
                 "SELECT w.passage_id,max(1-(v.embedding <=> %s::public.vector)) AS score FROM pao_hybrid.windows w JOIN pao_hybrid.content v USING(content_key) WHERE w.candidate_id=%s AND w.eligible AND v.spec_fingerprint=%s AND v.dimensions=%s GROUP BY w.passage_id ORDER BY score DESC,w.passage_id LIMIT %s",
                 (_vector_sql(query), identity, fingerprint, row[3], limit),
             ).fetchall()
+            _check(deadline)
             hits = []
             for pid, score in rows:
+                _check(deadline)
                 hit = self._passage(c, identity, pid)
                 units = c.execute(
                     "SELECT start_offset,end_offset,content_key FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s ORDER BY ordinal",
@@ -668,10 +704,13 @@ class HybridStore:
                     ],
                     row[2],
                     row[3],
+                    deadline=deadline,
                 )
                 if not math.isfinite(score) or not -1.000001 <= score <= 1.000001:
                     raise HybridError("hybrid_score_invalid")
                 hits.append(hit | {"semantic_score": score, "hybrid_candidate_id": identity})
-        with self.connection(readonly=True) as c:
+                _check(deadline)
+        with self.connection(readonly=True, deadline=deadline) as c:
             self._fresh(c, scope, snapshot)
+        _check(deadline)
         return hits

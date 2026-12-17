@@ -6,6 +6,7 @@ import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 import test_chat_retrieval as chat_fixtures
@@ -428,3 +429,93 @@ def test_deadline_after_ready_update_rolls_back_publication(hybrid, monkeypatch)
     with pytest.raises(HybridError, match="deadline"):
         store.complete_candidate(candidate)
     assert store.stats(candidate)["state"] == "building"
+
+
+def test_remaining_sql_timeout_shrinks_against_one_absolute_deadline(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(hs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    timeouts = []
+
+    class Connection:
+        def execute(self, statement, parameters=None):
+            if "set_config" in statement:
+                timeouts.append(int(parameters[0][:-2]))
+            else:
+                clock[0] += 0.4
+            return SimpleNamespace()
+
+    bounded = hs._BudgetConnection(Connection(), 1001.0)
+    bounded.execute("WORK")
+    bounded.execute("WORK")
+    with pytest.raises(HybridError, match="deadline"):
+        bounded.execute("WORK")
+    assert 990 <= timeouts[0] <= 1000
+    assert 590 <= timeouts[1] <= 600
+    assert 190 <= timeouts[2] <= 200
+
+
+def test_each_window_charges_the_same_absolute_deadline(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(hs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    units = [
+        {"start": i, "end": i + 1, "text": text, "content_key": embedding_key(text, SPEC)}
+        for i, text in enumerate("ab")
+    ]
+    calls = []
+
+    class Connection:
+        def execute(self, _statement, parameters=None):
+            if "set_config" in _statement:
+                return SimpleNamespace()
+            calls.append(parameters)
+            clock[0] += 0.6
+            return SimpleNamespace(
+                fetchone=lambda: (SPEC, 3, "[1,0,0]", hs._vector_hash((1.0, 0.0, 0.0)))
+            )
+
+    with pytest.raises(HybridError, match="deadline"):
+        HybridStore("unused")._windows(
+            Connection(), "a" * 64, {"text": "ab"}, units, SPEC, 3, deadline=1001.0
+        )
+    assert len(calls) == 2
+
+
+@pytest.mark.integration
+def test_search_deadline_expiring_during_selected_validation_returns_no_results(
+    hybrid, monkeypatch
+):
+    corpus, store, hits, candidate = hybrid
+    for hit in hits:
+        add(store, candidate, hit)
+    store.complete_candidate(candidate)
+    clock = [1000.0]
+    monkeypatch.setattr(hs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    original = store._windows
+
+    def expire(*args, **kwargs):
+        clock[0] = 1011.0
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(store, "_windows", expire)
+    with pytest.raises(HybridError, match="deadline"):
+        store.search(
+            corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0), deadline=1010.0
+        )
+    assert store.stats(candidate)["state"] == "ready"
+
+
+@pytest.mark.integration
+def test_search_checks_deadline_immediately_after_metadata_capture(hybrid, monkeypatch):
+    corpus, store, _hits, _candidate = hybrid
+    clock = [1000.0]
+    monkeypatch.setattr(hs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def capture(*_args, **_kwargs):
+        clock[0] = 1011.0
+        return corpus.manifest, {}
+
+    monkeypatch.setattr(hs, "_capture", capture)
+    with pytest.raises(HybridError, match="deadline"):
+        store.search(
+            corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0), deadline=1010.0
+        )
