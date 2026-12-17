@@ -1,0 +1,277 @@
+"""Synthetic exact pgvector candidate tests; explicitly disposable vector DB only."""
+
+import json
+import math
+import os
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+import test_chat_retrieval as chat_fixtures
+import test_email_extract as email_fixtures
+
+from pao.corpus import CorpusInventory
+from pao.hybrid_store import HybridConflict, HybridError, HybridStore, embedding_key
+from pao.rag_process import process_latest
+from pao.schema import connect
+
+SPEC = "b" * 64
+corpus = chat_fixtures.corpus
+
+
+@pytest.fixture
+def database(monkeypatch):
+    admin = os.environ.get("PAO_TEST_VECTOR_DATABASE_URL")
+    if not admin:
+        pytest.skip("Explicit disposable pgvector database not configured")
+    monkeypatch.setenv("PAO_TEST_DATABASE_URL", admin)
+    yield from email_fixtures.database.__wrapped__()
+
+
+@pytest.fixture
+def hybrid(corpus):
+    store = HybridStore(corpus.dsn)
+    store.initialize()
+    hits = store.all_passages(corpus.mail.scope, corpus.manifest.inventory_sha256)
+    candidate = store.start_candidate(
+        corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, hits, dimensions=3
+    )
+    return corpus, store, hits, candidate
+
+
+def add(store, candidate, hit, vector=(1.0, 0.0, 0.0), *, split=False):
+    text = hit["text"]
+    ranges = [(0, len(text))] if not split else [(0, len(text) // 2), (len(text) // 2, len(text))]
+    units = []
+    for start, end in ranges:
+        window = text[start:end]
+        key = embedding_key(window, SPEC)
+        store.put_embedding(key, vector, SPEC)
+        units.append({"start": start, "end": end, "text": window, "content_key": key})
+    store.link_passage(candidate, hit, units)
+    return units
+
+
+@pytest.mark.integration
+def test_exact_cosine_complete_readonly_role_and_dedup_windows(hybrid):
+    corpus, store, hits, candidate = hybrid
+    invoice = next(h for h in hits if h["message_id"] == corpus.first)
+    delivery = next(h for h in hits if h["message_id"] == corpus.second)
+    add(store, candidate, invoice, split=True)
+    add(store, candidate, delivery, (0.0, 1.0, 0.0))
+    store.complete_candidate(candidate)
+    assert store.stats(candidate)["state"] == "ready"
+    assert store.pending_passages(candidate, limit=1) == ()
+    with connect(corpus.dsn) as c:
+        role = c.execute(
+            "SELECT rolname FROM pg_roles WHERE rolname LIKE 'pao_reader_%'"
+        ).fetchone()[0]
+        from psycopg import sql
+
+        c.execute(sql.SQL("GRANT USAGE ON SCHEMA pao_hybrid TO {}").format(sql.Identifier(role)))
+        c.execute(
+            sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA pao_hybrid TO {}").format(
+                sql.Identifier(role)
+            )
+        )
+    reader = HybridStore(corpus.reader._dsn)
+    results = reader.search(
+        corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1.0, 0.0, 0.0), limit=20
+    )
+    assert len(results) == 2 and results[0]["message_id"] == corpus.first
+    assert results[0]["semantic_score"] == pytest.approx(1)
+    assert results[1]["semantic_score"] == pytest.approx(0)
+    assert len({h["passage_id"] for h in results}) == 2
+
+
+@pytest.mark.integration
+def test_partial_resume_exact_retries_and_conflicts(hybrid):
+    corpus, store, hits, candidate = hybrid
+    units = add(store, candidate, hits[0])
+    assert store.link_passage(candidate, hits[0], units) is False
+    assert store.put_embedding(units[0]["content_key"], (1, 0, 0), SPEC) is False
+    with pytest.raises(HybridConflict, match="embedding_conflict"):
+        store.put_embedding(units[0]["content_key"], (0, 1, 0), SPEC)
+    with pytest.raises(HybridError):
+        store.complete_candidate(candidate)
+    assert store.stats(candidate)["state"] == "building"
+    with pytest.raises(HybridError, match="candidate_incomplete"):
+        store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0))
+    assert len(store.pending_passages(candidate, limit=1)) == 1
+    add(store, candidate, hits[1])
+    store.complete_candidate(candidate)
+    assert (
+        store.start_candidate(
+            corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, hits, dimensions=3
+        )
+        == candidate
+    )
+
+
+@pytest.mark.integration
+def test_expected_subset_or_dimensions_mismatch_rejected(hybrid):
+    corpus, store, hits, _candidate = hybrid
+    with pytest.raises(HybridError, match="expected_mismatch"):
+        store.start_candidate(
+            corpus.mail.scope, corpus.manifest.inventory_sha256, "c" * 64, hits[:1], dimensions=3
+        )
+    with pytest.raises(HybridConflict, match="dimensions_conflict"):
+        store.start_candidate(
+            corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, hits, dimensions=2
+        )
+
+
+@pytest.mark.integration
+def test_window_gaps_overlap_and_wrong_source_fail(hybrid):
+    _corpus, store, hits, candidate = hybrid
+    hit = hits[0]
+    units = add(store, candidate, hit, split=True)
+    wrong = [dict(u) for u in units]
+    wrong[1]["start"] -= 1
+    with pytest.raises(HybridError, match="windows_invalid"):
+        store.link_passage(candidate, hit, wrong)
+    fake = dict(hit, source=hit["source"] | {"object_path": "objects/9999"})
+    with pytest.raises(ValueError):
+        store.link_passage(candidate, fake, units)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("corruption", ["window_delete", "passage_delete", "vector", "schema"])
+def test_post_ready_corruption_failclosed(hybrid, corruption):
+    corpus, store, hits, candidate = hybrid
+    for hit in hits:
+        add(store, candidate, hit, split=True)
+    store.complete_candidate(candidate)
+    with connect(corpus.dsn) as c:
+        if corruption == "window_delete":
+            c.execute(
+                "DELETE FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s AND ordinal=0",
+                (candidate, hits[0]["passage_id"]),
+            )
+        elif corruption == "passage_delete":
+            c.execute(
+                "DELETE FROM pao_hybrid.windows WHERE candidate_id=%s AND passage_id=%s",
+                (candidate, hits[0]["passage_id"]),
+            )
+            c.execute(
+                "DELETE FROM pao_hybrid.passages WHERE candidate_id=%s AND passage_id=%s",
+                (candidate, hits[0]["passage_id"]),
+            )
+        elif corruption == "vector":
+            c.execute("UPDATE pao_hybrid.content SET embedding='[0,1,0]'::vector")
+        else:
+            c.execute("ALTER TABLE pao_hybrid.windows ADD COLUMN drift text")
+    with pytest.raises(HybridError):
+        store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0))
+
+
+@pytest.mark.integration
+def test_concurrent_embedding_retry_and_deadline_rollback(hybrid):
+    _corpus, store, hits, candidate = hybrid
+    key = embedding_key(hits[0]["text"], SPEC)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(lambda _i: store.put_embedding(key, (1, 0, 0), SPEC), range(2))) == [
+            False,
+            True,
+        ]
+    for hit in hits:
+        add(store, candidate, hit)
+    with pytest.raises(HybridError, match="deadline"):
+        store.complete_candidate(candidate, deadline=-1)
+    assert store.stats(candidate)["state"] == "building"
+
+
+@pytest.mark.parametrize(
+    "vector", [(), (0, 0, 0), (True, 0, 1), (math.nan, 0, 1), (math.inf, 1, 0), (1e100, 0, 0)]
+)
+def test_vector_validation_rejects_before_database(vector):
+    with pytest.raises(HybridError, match="vector_invalid"):
+        HybridStore("unused").put_embedding("a" * 64, vector, SPEC)
+
+
+def test_embedding_identity_binds_input_and_spec():
+    assert embedding_key("Synthetic", SPEC) == embedding_key("Synthetic", SPEC)
+    assert embedding_key("Synthetic", SPEC) != embedding_key("Synthetic!", SPEC)
+    assert embedding_key("Synthetic", SPEC) != embedding_key("Synthetic", "c" * 64)
+
+
+def publish(corpus, manifest):
+    catalog = {
+        m.message_id + "/" + s.filename: s.model_dump(mode="json")
+        for m in manifest.messages
+        for s in m.sources
+    }
+    with connect(corpus.dsn) as c:
+        c.execute(
+            "INSERT INTO pao_intake.snapshots VALUES(%s,%s,%s::jsonb,%s::jsonb)",
+            (
+                manifest.inventory_sha256,
+                corpus.mail.scope,
+                manifest.inventory.model_dump_json(),
+                json.dumps(catalog),
+            ),
+        )
+        c.execute("UPDATE pao_intake.folders SET snapshot_sha256=%s", (manifest.inventory_sha256,))
+    assert (
+        process_latest(corpus.store, corpus.views, corpus.passages, corpus.mail.cache)["state"]
+        == "current"
+    )
+
+
+@pytest.mark.integration
+def test_changed_generation_stale_refusal_and_content_reuse(hybrid):
+    corpus, store, hits, candidate = hybrid
+    for hit in hits:
+        add(store, candidate, hit)
+    store.complete_candidate(candidate)
+    corpus.mail.add("first", "2027-01-01T12:00:00Z", body="Corrected synthetic invoice USD 88.00.")
+    current = corpus.mail.manifest()
+    publish(corpus, current)
+    with pytest.raises(HybridError, match="snapshot_stale"):
+        store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0))
+    updated = store.all_passages(corpus.mail.scope, current.inventory_sha256)
+    next_candidate = store.start_candidate(
+        corpus.mail.scope, current.inventory_sha256, SPEC, updated, dimensions=3
+    )
+    for hit in updated:
+        add(store, next_candidate, hit)
+    store.complete_candidate(next_candidate)
+    result = store.search(corpus.mail.scope, current.inventory_sha256, SPEC, (1, 0, 0), limit=1)
+    assert len(result) == 1
+    assert all(
+        "25.00" not in h["text"]
+        for h in store.search(corpus.mail.scope, current.inventory_sha256, SPEC, (1, 0, 0))
+    )
+    with connect(corpus.dsn) as c:
+        assert c.execute("SELECT count(*) FROM pao_hybrid.content").fetchone()[0] == 3
+
+
+@pytest.mark.integration
+def test_empty_current_generation_is_explicitly_complete_not_unknown(hybrid):
+    corpus, store, _hits, _candidate = hybrid
+    corpus.mail.groups.clear()
+    manifest = corpus.mail.manifest()
+    assert isinstance(manifest.inventory, CorpusInventory)
+    publish(corpus, manifest)
+    candidate = store.start_candidate(
+        corpus.mail.scope, manifest.inventory_sha256, SPEC, (), dimensions=3
+    )
+    store.complete_candidate(candidate)
+    assert store.search(corpus.mail.scope, manifest.inventory_sha256, SPEC, (1, 0, 0)) == []
+
+
+@pytest.mark.integration
+def test_valid_corruption_outside_top_limit_still_blocks_before_ranking(hybrid):
+    corpus, store, hits, candidate = hybrid
+    for hit in hits:
+        add(store, candidate, hit)
+    store.complete_candidate(candidate)
+    with connect(corpus.dsn) as c:
+        # Valid nonzero/dimension vector, but corrupt binary hash; should not be
+        # hidden merely because this row ranks below a requested top-one result.
+        key = embedding_key(hits[1]["text"], SPEC)
+        c.execute(
+            "UPDATE pao_hybrid.content SET embedding='[-1,0,0]'::vector WHERE content_key=%s",
+            (key,),
+        )
+    with pytest.raises(HybridError, match="embedding_invalid"):
+        store.search(corpus.mail.scope, corpus.manifest.inventory_sha256, SPEC, (1, 0, 0), limit=1)

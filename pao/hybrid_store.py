@@ -112,13 +112,22 @@ def _vector(value, dimensions):
         result = tuple(struct.unpack("!f", struct.pack("!f", v))[0] for v in value)
         if not all(math.isfinite(v) for v in result) or sum(v * v for v in result) == 0:
             raise ValueError("nonzero")
-        return result
+        return tuple(0.0 if v == 0 else v for v in result)
     except (ValueError, OverflowError, struct.error):
         raise HybridError("hybrid_vector_invalid") from None
 
 
 def _vector_sql(value):
     return "[" + ",".join(repr(v) for v in value) + "]"
+
+
+def _vector_hash(value):
+    # pgvector's binary send format: network-order int16 dimension/reserved,
+    # followed by network-order float32 values. This permits a server-side
+    # integrity guard BEFORE ranking, without serializing private vectors to logs.
+    return hashlib.sha256(
+        struct.pack("!hh", len(value), 0) + struct.pack("!" + "f" * len(value), *value)
+    ).hexdigest()
 
 
 def _deadline(value=None):
@@ -136,12 +145,9 @@ def _check(deadline):
 
 
 def verify_hybrid_schema(c):
-    if (
-        c.execute(
-            "SELECT extversion,extnamespace::regnamespace::text FROM pg_extension WHERE extname='vector'"
-        ).fetchone()
-        is None
-    ):
+    if c.execute(
+        "SELECT extversion,extnamespace::regnamespace::text FROM pg_extension WHERE extname='vector'"
+    ).fetchone() != ("1.0.0", "public"):
         raise HybridError("hybrid_extension_missing")
     if {
         row[0]
@@ -360,7 +366,7 @@ class HybridStore:
     def put_embedding(self, content_key, vector, spec_fingerprint):
         key, spec = _sha(content_key), _sha(spec_fingerprint)
         value = _vector(vector, len(vector) if isinstance(vector, (tuple, list)) else 0)
-        fingerprint = _hash(value)
+        fingerprint = _vector_hash(value)
         with self.connection() as c:
             c.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK + 711,))
             registered = c.execute(
@@ -397,7 +403,7 @@ class HybridStore:
             if not row:
                 return None
             value = _vector(json.loads(row[1]), row[0])
-            if row[3] != _sha(spec_fingerprint) or row[2] != _hash(value):
+            if row[3] != _sha(spec_fingerprint) or row[2] != _vector_hash(value):
                 raise HybridError("hybrid_embedding_invalid")
             return value
 
@@ -424,7 +430,7 @@ class HybridStore:
             if (
                 not row
                 or row[:2] != (spec, dimensions)
-                or row[3] != _hash(_vector(json.loads(row[2]), dimensions))
+                or row[3] != _vector_hash(_vector(json.loads(row[2]), dimensions))
             ):
                 raise HybridError("hybrid_embedding_missing")
             result.append((ordinal, start, end, key))
@@ -591,6 +597,12 @@ class HybridStore:
             row = self._candidate(c, identity)
             if row[6] != "ready":
                 raise HybridError("hybrid_candidate_incomplete")
+            invalid_content = c.execute(
+                "SELECT count(*) FROM pao_hybrid.content v WHERE v.content_key IN(SELECT content_key FROM pao_hybrid.windows WHERE candidate_id=%s) AND (v.spec_fingerprint<>%s OR v.dimensions<>%s OR v.vector_sha256<>encode(sha256(public.vector_send(v.embedding)),'hex'))",
+                (identity, fingerprint, row[3]),
+            ).fetchone()[0]
+            if invalid_content:
+                raise HybridError("hybrid_embedding_invalid")
             self._coverage(c, identity, row)
             if c.execute(
                 "SELECT count(*) FROM pao_hybrid.passages e WHERE candidate_id=%s AND (NOT linked OR unit_count<1 OR unit_count<>(SELECT count(*) FROM pao_hybrid.windows w WHERE w.candidate_id=e.candidate_id AND w.passage_id=e.passage_id))",
