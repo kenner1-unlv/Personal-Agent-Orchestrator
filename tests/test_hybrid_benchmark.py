@@ -56,13 +56,13 @@ class Embedder:
         self.close_calls = 0
         self.calls = 0
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts, *, deadline=None):
         self.calls += 1
         if self.fail:
             raise RuntimeError("synthetic private vector or provider exception")
         return [(1.0,) + (0.0,) * (self.spec.dimensions - 1) for _text in texts]
 
-    def embed_query(self, _question):
+    def embed_query(self, _question, *, deadline=None):
         self.calls += 1
         return (1.0,) + (0.0,) * (self.spec.dimensions - 1)
 
@@ -99,7 +99,9 @@ def test_foreign_database_rejected_before_sql(monkeypatch):
         bench,
         "private_text",
         lambda path: (
-            json.dumps(settings()) if str(path) == "/synthetic/settings" else "dbname=production"
+            json.dumps(settings())
+            if path.as_posix() == "/synthetic/settings"
+            else "dbname=production"
         ),
     )
     monkeypatch.setattr(

@@ -653,7 +653,7 @@ class HybridStore:
         if type(limit) is not int or not 1 <= limit <= 20:
             raise HybridError("hybrid_limit_invalid")
         _check(deadline)
-        manifest, _records = _capture(self.dsn, scope, max_records=50000)
+        manifest, _records = _capture(self.dsn, scope, max_records=50000, deadline=deadline)
         _check(deadline)
         if manifest.inventory_sha256 != snapshot:
             raise HybridError("hybrid_snapshot_stale")

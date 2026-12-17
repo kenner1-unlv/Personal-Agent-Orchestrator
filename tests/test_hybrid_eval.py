@@ -112,13 +112,35 @@ def test_perfect_retrieval_reports_splits_and_no_model_quality_claim():
             "recall_at_8": 1.0,
             "hit_at_8": 1.0,
             "mrr_at_8": 1.0,
+            "packet_recall": 1.0,
             "absent_nonempty_rate": 0.0,
+            "absent_packet_nonempty_rate": 0.0,
         }
         assert result[name]["calibration"]["answerable_cases"] == 24
         assert result[name]["heldout"]["answerable_cases"] == 12
         assert result[name]["absent"]["absent_cases"] == 6
     serialized = json.dumps(result)
     assert all(case.question not in serialized for case in synthetic_cases())
+
+
+def test_found_at_rank_five_but_dropped_from_four_passage_packet_is_not_context_success():
+    target = synthetic_cases()[0]
+    document = DOCUMENTS[target.message_id]
+
+    def transform(case):
+        if case.message_id is None:
+            return []
+        if case.case_id != target.case_id:
+            return [fact_hit(case)]
+        distractors = [hit(document, i * 100, i * 100 + 80) for i in range(4)]
+        return distractors + [fact_hit(case)]
+
+    result = run_retrieval_evaluation(Reader(transform=transform), Reader(transform=transform))
+    metrics = result["hybrid"]["overall"]
+    assert metrics["recall_at_8"] == 1.0
+    assert metrics["packet_recall"] == pytest.approx(35 / 36)
+    assert result["packet_context_tokens"] == 16384 and result["packet_max_passages"] == 4
+    serialized = json.dumps(result)
     assert all(document.body not in serialized for document in synthetic_documents())
     assert "answer_accuracy" not in serialized
 

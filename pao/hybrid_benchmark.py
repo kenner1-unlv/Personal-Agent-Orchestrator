@@ -146,21 +146,26 @@ class _CountedEmbedder:
     def spec(self):
         return self.base.spec
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts, *, deadline=None):
         _remaining(self.deadline, 1800)
         if self.document_requests >= self.max_document_requests:
             raise HybridBenchmarkError("hybrid_benchmark_call_limit")
         self.document_requests += 1
-        result = self.base.embed_documents(texts)
+        result = self.base.embed_documents(
+            texts, deadline=min(self.deadline, deadline) if deadline is not None else self.deadline
+        )
         _remaining(self.deadline, 1800)
         return result
 
-    def embed_query(self, question):
+    def embed_query(self, question, *, deadline=None):
         _remaining(self.deadline, 1800)
         if self.query_requests >= 42:
             raise HybridBenchmarkError("hybrid_benchmark_call_limit")
         self.query_requests += 1
-        result = self.base.embed_query(question)
+        result = self.base.embed_query(
+            question,
+            deadline=min(self.deadline, deadline) if deadline is not None else self.deadline,
+        )
         _remaining(self.deadline, 1800)
         return result
 

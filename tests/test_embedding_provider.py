@@ -91,6 +91,37 @@ def test_nonempty_blank_document_units_preserve_coverage_but_blank_queries_fail(
         instance.embed_query(" \t\n ")
 
 
+def test_parent_step_deadline_caps_all_http_timeouts(monkeypatch):
+    api = API()
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return api(request)
+
+    monkeypatch.setattr("pao.embedding_provider.time.monotonic", lambda: 100.0)
+    instance = OllamaEmbeddingProvider(
+        EmbeddingSpec(digest=PIN), httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    try:
+        instance.embed_documents(["Synthetic fact"], deadline=100.25)
+        assert len(requests) == 3
+        assert all(
+            all(0 < value <= 0.25 for value in request.extensions["timeout"].values())
+            for request in requests
+        )
+    finally:
+        instance.close()
+
+
+def test_expired_parent_budget_makes_no_http_request(provider, monkeypatch):
+    instance, api = provider
+    monkeypatch.setattr("pao.embedding_provider.time.monotonic", lambda: 100.0)
+    with pytest.raises(EmbeddingError, match="^embedding_deadline$"):
+        instance.embed_query("Synthetic query", deadline=99.0)
+    assert not api.calls
+
+
 def test_spec_fingerprint_binds_semantics_not_operational_batch_timeout():
     first = EmbeddingSpec(digest=PIN)
     assert (

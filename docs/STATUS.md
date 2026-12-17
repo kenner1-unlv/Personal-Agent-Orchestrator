@@ -1,14 +1,18 @@
 # Implementation status — 2026-12-09
 
-## Planned next slice: hybrid semantic retrieval — 2026-12-17
+## Hybrid semantic retrieval implementation candidate — 2026-12-17
 
 [Issue58 / T034](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58) records the
 owner-requested improvement from identifier/word-matching toward natural document questions.
-[Concrete plan](hybrid-retrieval-plan.md): benchmark candidate EmbeddingGemma on existing Ollama,
+[Concrete plan](hybrid-retrieval-plan.md) and [feature011](../specs/011-hybrid-retrieval/tasks.md): candidate EmbeddingGemma on existing Ollama,
 versioned vectors in pgvector/PostgreSQL17, retained lexical search and deterministic rank fusion
 into the existing bounded/cited Bolt path. Proposed gates include no-identifier/paraphrase recall,
 correct-answer evaluation, complete current-source coverage, memory/latency/residency and reviewed
-DB migration/restore/rollback. This is planning only; no semantic model/database/runtime change.
+DB migration/restore/rollback. Owner authorized code on PR59: pinned local embedding/math,
+versioned exact pgvector store/image, resumable finite backfill/CLI, calibrated opt-in reader and
+synthetic fact-span plus final-packet evaluation are implemented as a candidate. Full checks/review
+are in progress; mocked vectors are not real semantic/model quality. No LIVE model/database/runtime
+change. [Scoring formulas](hybrid-scoring.md) and [operator contract](hybrid-operations.md) are explicit.
 Metadata identity/chronology and living documents remain separate; existing owner acceptance is
 not marked complete by this plan.
 

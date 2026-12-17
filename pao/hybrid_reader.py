@@ -1,6 +1,7 @@
 """Explicit opt-in scoped hybrid retrieval; scores are not correctness probabilities."""
 
 import math
+import time
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -23,6 +24,7 @@ class HybridSettings(BaseModel):
     rrf_k: int = Field(default=60, ge=1, le=1000)
     lexical_weight: float = Field(default=1.0, gt=0, le=10, allow_inf_nan=False)
     semantic_weight: float = Field(default=1.0, gt=0, le=10, allow_inf_nan=False)
+    query_deadline_seconds: int = Field(default=90, ge=10, le=300)
 
     @model_validator(mode="after")
     def calibrated_threshold(self):
@@ -48,7 +50,7 @@ class HybridRagReader:
 
     @property
     def extra_shutdown_seconds(self):
-        return self.settings.embedding.timeout_seconds + 30
+        return self.settings.query_deadline_seconds + 30
 
     def close(self):
         self.embedder.close()
@@ -85,7 +87,10 @@ class HybridRagReader:
         if type(limit) is not int or not 1 <= limit <= 8:
             raise HybridReadError("hybrid_query_invalid")
         try:
+            deadline = time.monotonic() + self.settings.query_deadline_seconds
             snapshot, lexical = self.lexical.candidate_search(question, limit=20)
+            if time.monotonic() >= deadline:
+                raise HybridReadError("hybrid_query_deadline")
             info = self._ready(snapshot)
             if self.lexical.assert_current(snapshot) is False:
                 raise HybridReadError("hybrid_generation_unavailable")
@@ -93,10 +98,17 @@ class HybridRagReader:
                 if lexical:
                     raise HybridReadError("hybrid_generation_unavailable")
                 self.assert_current(snapshot)
+                if time.monotonic() >= deadline:
+                    raise HybridReadError("hybrid_query_deadline")
                 return snapshot, []
-            vector = self.embedder.embed_query(question)
+            vector = self.embedder.embed_query(question, deadline=deadline)
             semantic = self.store.search(
-                self.scope_id, snapshot, self.settings.embedding.fingerprint, vector, limit=20
+                self.scope_id,
+                snapshot,
+                self.settings.embedding.fingerprint,
+                vector,
+                limit=20,
+                deadline=deadline,
             )
             if not isinstance(lexical, (list, tuple)) or len(lexical) > 20:
                 raise HybridReadError("hybrid_results_invalid")
@@ -128,12 +140,16 @@ class HybridRagReader:
                 limit=limit,
             )
             verified = self.lexical.verify_hits(ranked, snapshot, max_hits=8)
+            if time.monotonic() >= deadline:
+                raise HybridReadError("hybrid_query_deadline")
             if not isinstance(verified, (list, tuple)) or len(verified) != len(ranked):
                 raise HybridReadError("hybrid_results_invalid")
             proofs = [_hit(item) for item in verified]
             if [_hit(item) for item in ranked] != proofs:
                 raise HybridReadError("hybrid_results_invalid")
             self.assert_current(snapshot)
+            if time.monotonic() >= deadline:
+                raise HybridReadError("hybrid_query_deadline")
             # Ranking metadata is deterministic, but only original-verified text reaches Bolt.
             return snapshot, [rank | proof for rank, proof in zip(ranked, proofs, strict=True)]
         except HybridReadError:

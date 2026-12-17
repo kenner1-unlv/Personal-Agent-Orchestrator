@@ -129,11 +129,19 @@ class OllamaEmbeddingProvider:
         if digest not in (self.spec.digest, "sha256:" + self.spec.digest):
             raise EmbeddingError("embedding_model_changed")
 
-    def _embed(self, inputs):
+    def _embed(self, inputs, *, deadline=None):
         if not self._slot.acquire(blocking=False):
             raise EmbeddingError("embedding_busy")
         try:
-            deadline = time.monotonic() + self.spec.timeout_seconds
+            maximum = time.monotonic() + self.spec.timeout_seconds
+            if deadline is not None:
+                try:
+                    if type(deadline) not in (float, int) or not math.isfinite(deadline):
+                        raise ValueError("deadline")
+                    maximum = min(maximum, deadline)
+                except (ValueError, TypeError, OverflowError):
+                    raise EmbeddingError("embedding_deadline") from None
+            deadline = maximum
             self._assert_digest(deadline)
             value = self._request(
                 "POST",
@@ -184,10 +192,10 @@ class OllamaEmbeddingProvider:
         except (UnicodeError, ValueError):
             raise EmbeddingError("embedding_input_invalid") from None
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts, *, deadline=None):
         if not isinstance(texts, (list, tuple)) or not 1 <= len(texts) <= self.spec.batch_size:
             raise EmbeddingError("embedding_batch_invalid")
-        return self._embed([self._text(text) for text in texts])
+        return self._embed([self._text(text) for text in texts], deadline=deadline)
 
-    def embed_query(self, question):
-        return self._embed([self._text(question, query=True)])[0]
+    def embed_query(self, question, *, deadline=None):
+        return self._embed([self._text(question, query=True)], deadline=deadline)[0]

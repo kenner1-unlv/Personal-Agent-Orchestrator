@@ -58,7 +58,10 @@ $$Recall@8(q)=\frac{|\{a\in A(q):a\text{ covered by top8}\}|}{|A(q)|}.$$
 Hit@8 is1 if any required anchor is covered, else0. MRR@8 is1/r for the first covering passage rank
 r, else0. Report arithmetic means and sample counts separately for calibration and held-out cases.
 Absent questions have no recall denominator: report their nonempty-result false-positive rate
-separately. Also measure how many returned fact anchors survive the final four-passage budget.
+separately. `packet_recall` applies the same anchor-coverage formula after the actual whole-packet
+budget selects at most4 passages (benchmark profile16384 context/2048 output). A fact at rank5
+counts for Recall@8 but not for packet recall if it is omitted; source retrieval alone is not
+success unless the evidence reaches Bolt. Report absent packet nonempty rate separately too.
 
 Proposed adoption target: held-out Recall@8 >=90% and improvement over keyword-only retrieval,
 plus zero stale/cross-scope acceptance. Real answer correctness/citations, missing-evidence Bolt

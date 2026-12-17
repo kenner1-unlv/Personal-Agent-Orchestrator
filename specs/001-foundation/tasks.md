@@ -50,7 +50,8 @@
   - [Issue58](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58) /
     [concrete component and validation plan](../../docs/hybrid-retrieval-plan.md). Candidate
     EmbeddingGemma via Ollama, pgvector in PostgreSQL17, versioned incremental backfill and rank
-    fusion; evaluate natural questions without exact identifiers. Planned only, no runtime change;
+    fusion; evaluate natural questions without exact identifiers. [Feature011](../011-hybrid-retrieval/tasks.md)
+    implements candidate code/math on PR59; real quality/hardware/promotion gates remain, no runtime change;
     sender/date recovery, latest-email ordering, attachments and living documents remain separate.
 - [ ] T033 Connect normal Telegram/Bolt chat to bounded current source-cited read-only RAG.
   - [Issue56](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/56),

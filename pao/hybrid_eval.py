@@ -8,7 +8,8 @@ import hashlib
 import time
 from dataclasses import dataclass
 
-from pao.retrieval import _hit
+from pao.context import ContextProfile
+from pao.retrieval import _hit, build_packet
 
 FIXTURE_VERSION = "hybrid-natural-questions-v1"
 
@@ -353,7 +354,11 @@ def _aggregate(rows):
         "recall_at_8": sum(row["recall"] for row in answerable) / count if count else None,
         "hit_at_8": sum(row["hit"] for row in answerable) / count if count else None,
         "mrr_at_8": sum(row["reciprocal_rank"] for row in answerable) / count if count else None,
+        "packet_recall": sum(row["packet_recall"] for row in answerable) / count if count else None,
         "absent_nonempty_rate": sum(row["nonempty"] for row in absent) / len(absent)
+        if absent
+        else None,
+        "absent_packet_nonempty_rate": sum(row["packet_nonempty"] for row in absent) / len(absent)
         if absent
         else None,
     }
@@ -375,6 +380,9 @@ def run_retrieval_evaluation(
     ):
         raise HybridEvaluationError("hybrid_eval_settings_invalid")
     documents = {document.message_id: document for document in synthetic_documents()}
+    packet_profile = ContextProfile(
+        context_tokens=16384, max_output_tokens=2048, safety_margin_tokens=512
+    )
     deadline = time.monotonic() + deadline_seconds
     scored = {"lexical": [], "hybrid": []}
     for case in synthetic_cases():
@@ -391,11 +399,25 @@ def run_retrieval_evaluation(
                     raise ValueError("snapshot")
             except Exception:  # noqa: BLE001 -- reader errors may contain private connection/input data.
                 raise HybridEvaluationError("hybrid_eval_reader_failed") from None
-            scored[name].append(_score(case, _validated_hits(hits, documents)))
+            if time.monotonic() >= deadline:
+                raise HybridEvaluationError("hybrid_eval_deadline")
+            validated = _validated_hits(hits, documents)
+            row = _score(case, validated)
+            packet = build_packet(case.question, validated, packet_profile, max_passages=4)
+            packet_score = _score(case, packet.citations)
+            if case.message_id is None:
+                row["packet_nonempty"] = packet_score["nonempty"]
+            else:
+                row["packet_recall"] = packet_score["recall"]
+            scored[name].append(row)
+    if time.monotonic() >= deadline:
+        raise HybridEvaluationError("hybrid_eval_deadline")
     result = {
         "fixture_version": FIXTURE_VERSION,
         "simulated_embeddings": simulated_embeddings,
         "actual_model_quality": "not_measured",
+        "packet_context_tokens": 16384,
+        "packet_max_passages": 4,
     }
     for name, rows in scored.items():
         result[name] = {"overall": _aggregate(rows)}

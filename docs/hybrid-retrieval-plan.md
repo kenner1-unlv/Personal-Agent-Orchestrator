@@ -1,9 +1,16 @@
 # Next retrieval slice: natural questions, not identifiers
 
-**Planned, not implemented or deployed.** [Issue58 / T034](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58)
+**Implementation candidate in PR59; not deployed or promoted.** [Issue58 / T034](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58)
 follows the [current lexical Telegram connection](telegram-rag.md). The owner should describe a
 problem without knowing a PO number, exact filename or the source's wording. Citation tests alone
 do not demonstrate that the right evidence was found or the answer was useful.
+
+The owner authorized code on the existing PR. [Feature011](../specs/011-hybrid-retrieval/tasks.md)
+tracks implementation and separate adoption gates. [Scoring math](hybrid-scoring.md) defines cosine,
+window-max aggregation, reciprocal rank fusion, deterministic ties and fact-span/packet recall.
+The candidate has a fixed local digest-pinned embedder, versioned pgvector store, finite operator
+backfill, thresholded hybrid reader and synthetic benchmark. Running bot/model/database settings
+remain unchanged; no real semantic quality result or hardware calibration is claimed.
 
 ## Concrete components
 
