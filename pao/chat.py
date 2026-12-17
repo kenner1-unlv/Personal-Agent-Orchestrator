@@ -34,12 +34,25 @@ class Conversation:
         except BoundaryError:
             answer = "The local model could not complete this message. No actions were performed."
         # A pause during inference changes the state so this result cannot become an outgoing reply.
-        return self.store.finish(job["update_id"], answer, attempt=job["model_attempts"])
+        options = {"attempt": job["model_attempts"]}
+        if callable(getattr(self.provider, "authorize_delivery", None)):
+            options["evidence"] = True
+        return self.store.finish(job["update_id"], answer, **options)
 
     def send_once(self) -> bool:
         message = self.store.outgoing()
         if message is None:
             return False
+        guard = getattr(self.provider, "authorize_delivery", None)
+        kind = message.get("kind", "chat")
+        if kind != "control" and (kind == "evidence" or guard is not None):
+            try:
+                allowed = guard is not None and guard(message["reply"]) is True
+            except Exception:  # noqa: BLE001 -- known pre-network rejection, no private errors.
+                allowed = False
+            if not allowed:
+                self.store.reject_delivery(message["update_id"])
+                return True
         try:
             receipt = self.telegram.send(self.store.owner.chat_id, message["reply"])
         except RetryLater as exc:
