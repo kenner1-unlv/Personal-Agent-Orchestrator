@@ -1,7 +1,10 @@
 """Mock HTTP only; pinning, bounds and task formats without any model/network call."""
 
+import asyncio
 import json
 import math
+import threading
+import time
 
 import httpx
 import pytest
@@ -50,8 +53,12 @@ class API:
 @pytest.fixture
 def provider():
     api = API()
-    client = httpx.Client(transport=httpx.MockTransport(api), trust_env=False)
-    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
+    instance = OllamaEmbeddingProvider(
+        EmbeddingSpec(digest=PIN),
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(api), trust_env=False
+        ),
+    )
     yield instance, api
     instance.close()
 
@@ -101,7 +108,8 @@ def test_parent_step_deadline_caps_all_http_timeouts(monkeypatch):
 
     monkeypatch.setattr("pao.embedding_provider.time.monotonic", lambda: 100.0)
     instance = OllamaEmbeddingProvider(
-        EmbeddingSpec(digest=PIN), httpx.Client(transport=httpx.MockTransport(handler))
+        EmbeddingSpec(digest=PIN),
+        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     try:
         instance.embed_documents(["Synthetic fact"], deadline=100.25)
@@ -251,10 +259,12 @@ def test_response_size_and_invalid_json_never_leak_input_or_error():
         (b"x" * (1024 * 1024 + 1), "embedding_response_too_large"),
         (b"private-invalid-json", "embedding_transport_failed"),
     ]:
-        client = httpx.Client(
-            transport=httpx.MockTransport(lambda _, raw=raw: httpx.Response(200, content=raw))
+        instance = OllamaEmbeddingProvider(
+            EmbeddingSpec(digest=PIN),
+            client_factory=lambda raw=raw: httpx.AsyncClient(
+                transport=httpx.MockTransport(lambda _: httpx.Response(200, content=raw))
+            ),
         )
-        instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
         with pytest.raises(EmbeddingError, match="^" + expected + "$"):
             instance.embed_query("Synthetic private question")
         instance.close()
@@ -267,8 +277,10 @@ def test_timeout_is_safe_and_does_not_retry():
         calls.append(request)
         raise httpx.ReadTimeout("synthetic-private-response", request=request)
 
-    client = httpx.Client(transport=httpx.MockTransport(timeout))
-    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
+    instance = OllamaEmbeddingProvider(
+        EmbeddingSpec(digest=PIN),
+        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(timeout)),
+    )
     with pytest.raises(EmbeddingError, match="^embedding_deadline$"):
         instance.embed_query("Synthetic question")
     assert len(calls) == 1
@@ -282,12 +294,22 @@ def test_production_client_disables_environment_proxy_and_is_fixed_loopback(monk
         def __init__(self, **kwargs):
             calls.append(kwargs)
 
-        def close(self):
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
             calls.append("closed")
 
-    monkeypatch.setattr("pao.embedding_provider.httpx.Client", FakeClient)
+    monkeypatch.setattr("pao.embedding_provider.httpx.AsyncClient", FakeClient)
     instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN))
-    assert calls == [{"trust_env": False}]
+    assert not calls  # No client/event-loop is created until an actual batch.
+
+    async def fake_requests(_client, _inputs, _deadline):
+        return (tuple(vector()),)
+
+    monkeypatch.setattr(instance, "_run_requests", fake_requests)
+    instance.embed_query("Synthetic question")
+    assert calls == [{"trust_env": False}, "closed"]
     instance.close()
     assert calls[-1] == "closed"
 
@@ -314,7 +336,8 @@ def test_duplicate_json_fields_cannot_redefine_pinned_identity(raw):
         return httpx.Response(200, content=raw)
 
     instance = OllamaEmbeddingProvider(
-        EmbeddingSpec(digest=PIN), httpx.Client(transport=httpx.MockTransport(response))
+        EmbeddingSpec(digest=PIN),
+        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(response)),
     )
     with pytest.raises(EmbeddingError, match="^embedding_transport_failed$"):
         instance.embed_query("Synthetic query")
@@ -331,7 +354,8 @@ def test_nonfinite_json_coordinates_are_not_returned(number):
         return httpx.Response(200, content=raw.encode())
 
     instance = OllamaEmbeddingProvider(
-        EmbeddingSpec(digest=PIN), httpx.Client(transport=httpx.MockTransport(response))
+        EmbeddingSpec(digest=PIN),
+        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(response)),
     )
     with pytest.raises(EmbeddingError, match="^embedding_vectors_invalid$"):
         instance.embed_query("Synthetic query")
@@ -359,10 +383,133 @@ def test_embed_response_cannot_name_another_model(provider):
 
 def test_excessively_nested_json_is_fixed_error_not_parser_exception():
     raw = b'{"models":' + b"[" * 10000 + b"]" * 10000 + b"}"
-    client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=raw)))
-    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client)
+    instance = OllamaEmbeddingProvider(
+        EmbeddingSpec(digest=PIN),
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, content=raw))
+        ),
+    )
     # Python JSON decoder recursion behavior varies; either reject at parsing or
     # reject the decoded invalid tags shape, never expose the parser exception.
     with pytest.raises(EmbeddingError, match="^embedding_(transport_failed|model_unverified)$"):
         instance.embed_query("Synthetic query")
     instance.close()
+
+
+@pytest.mark.parametrize("stage", ["before_pin", "embed", "after_pin"])
+@pytest.mark.parametrize("waiting_for", ["headers", "buffered_body"])
+def test_absolute_deadline_cancels_awaiting_io_before_slot_release(stage, waiting_for):
+    """Real async awaits, not immediate mock replies or a clock-only timeout test.
+
+    Each tiny body chunk arrives well before a per-read timeout. None fills the
+    64KiB iterator buffer, so only cancellation of the pending await bounds it.
+    No socket is opened and the production Ollama port is never bound.
+    """
+    state = {
+        "slow": True,
+        "cancelled": False,
+        "active": False,
+        "chunks": 0,
+        "stream_closed": False,
+        "client_closed_with_slot": [],
+    }
+    transports = []
+
+    class Drip(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            state["active"] = True
+            try:
+                while True:
+                    await asyncio.sleep(0.005)
+                    state["chunks"] += 1
+                    yield b"x"
+            except asyncio.CancelledError:
+                state["cancelled"] = True
+                raise
+            finally:
+                state["active"] = False
+
+        async def aclose(self):
+            state["stream_closed"] = True
+            assert instance._slot.locked()
+
+    class Transport(httpx.AsyncBaseTransport):
+        def __init__(self):
+            self.pin_count = 0
+            self.api = API()
+            self.closed = False
+            self.requests = []
+
+        async def handle_async_request(self, request):
+            self.requests.append(request.url.path)
+            if request.url.path == "/api/tags":
+                self.pin_count += 1
+                current = "before_pin" if self.pin_count == 1 else "after_pin"
+            else:
+                current = "embed"
+            if state["slow"] and current == stage:
+                if waiting_for == "buffered_body":
+                    return httpx.Response(200, stream=Drip())
+                state["active"] = True
+                try:
+                    await asyncio.sleep(10)
+                except asyncio.CancelledError:
+                    state["cancelled"] = True
+                    raise
+                finally:
+                    state["active"] = False
+            return self.api(request)
+
+        async def aclose(self):
+            self.closed = True
+            state["client_closed_with_slot"].append(instance._slot.locked())
+            assert not state["active"]
+
+    def factory():
+        transport = Transport()
+        transports.append(transport)
+        return httpx.AsyncClient(transport=transport, trust_env=False)
+
+    instance = OllamaEmbeddingProvider(EmbeddingSpec(digest=PIN), client_factory=factory)
+    before_threads = {thread.ident for thread in threading.enumerate()}
+    started = time.monotonic()
+    with pytest.raises(EmbeddingError, match="^embedding_deadline$"):
+        instance.embed_query("Synthetic question", deadline=started + 0.08)
+    elapsed = time.monotonic() - started
+    assert elapsed < 1.0
+    assert state["cancelled"] and not state["active"]
+    if waiting_for == "buffered_body":
+        assert state["chunks"] > 0 and state["stream_closed"]
+    assert len(transports) == 1 and transports[0].closed
+    assert state["client_closed_with_slot"] == [True]
+    assert not instance._slot.locked()
+    assert {thread.ident for thread in threading.enumerate()} == before_threads
+    # Cancellation has completely unwound before a second operation gets a NEW
+    # client/loop. No prior in-flight request can overlap this successful batch.
+    state["slow"] = False
+    assert instance.embed_query("Synthetic retry as a new owner call")[:2] == pytest.approx(
+        (0.6, 0.8)
+    )
+    assert len(transports) == 2 and all(transport.closed for transport in transports)
+    assert state["client_closed_with_slot"] == [True, True]
+    instance.close()
+
+
+def test_synchronous_api_refuses_running_event_loop_without_leaking_coroutine(provider):
+    instance, api = provider
+
+    async def caller():
+        with pytest.raises(EmbeddingError, match="^embedding_async_context$"):
+            instance.embed_query("Synthetic question")
+
+    asyncio.run(caller())
+    assert not api.calls and not instance._slot.locked()
+    assert instance.embed_query("Synthetic question")
+
+
+def test_closed_provider_does_not_create_client_or_issue_request(provider):
+    instance, api = provider
+    instance.close()
+    with pytest.raises(EmbeddingError, match="^embedding_closed$"):
+        instance.embed_query("Synthetic question")
+    assert not api.calls
