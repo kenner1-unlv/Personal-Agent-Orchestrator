@@ -379,6 +379,33 @@ def test_empty_verification_still_captures_and_rechecks_current_snapshot(metadat
     assert not state.roots and not state.reads
 
 
+def test_verify_rechecks_currentness_after_original_read(metadata_reader, monkeypatch):
+    state = metadata_reader
+    snapshot, selected = state.reader.candidate_search("invoice", limit=1)
+    state.checks.clear()
+
+    def moving(value):
+        state.checks.append(value)
+        if state.reads:
+            raise cr.ChatRetrievalError("chat_retrieval_snapshot_unavailable")
+
+    monkeypatch.setattr(state.reader, "assert_current", moving)
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_snapshot_unavailable"):
+        state.reader.verify_hits(selected, snapshot)
+    assert state.checks == [snapshot, snapshot] and len(state.reads) == 1
+
+
+def test_provisional_source_pointer_must_equal_accepted_catalog(metadata_reader):
+    state = metadata_reader
+    row = list(state.rows[0])
+    row[7] = row[7] | {"object_path": "foreign/body.txt"}
+    row[1] = passage_id(row[2], row[6], row[3], row[4], row[5], source=row[7])
+    state.rows[0] = tuple(row)
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_source_mismatch"):
+        state.reader.candidate_search("invoice", limit=1)
+    assert not state.roots and not state.reads
+
+
 @pytest.mark.parametrize("limit", [0, 21, True])
 def test_candidate_limit_bounds_before_database_access(limit):
     reader = cr.RagReader("unused", "00000000-0000-0000-0000-000000000001", "unused")
