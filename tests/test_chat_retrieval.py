@@ -252,14 +252,36 @@ def metadata_reader(monkeypatch):
         body=body,
         source=source,
         snapshot=snapshot,
+        capture_calls=0,
     )
     reader = cr.RagReader("synthetic-unused-dsn", scope, Path("synthetic-archive"))
     manifest = SimpleNamespace(
         inventory_sha256=snapshot,
-        messages=(SimpleNamespace(message_id=message, sources=(source,)),),
+        messages=(
+            SimpleNamespace(
+                message_id=message,
+                sources=(
+                    source,
+                    source.model_copy(update={"filename": "message.msg"}),
+                    source.model_copy(update={"filename": "complete.json"}),
+                ),
+            ),
+        ),
     )
-    monkeypatch.setattr(cr, "_capture", lambda *_args, **_kwargs: (manifest, {}))
+
+    def capture(*_args, **_kwargs):
+        state.capture_calls += 1
+        return manifest, {message: "d" * 64}
+
+    monkeypatch.setattr(cr, "_capture", capture)
     monkeypatch.setattr(reader, "assert_current", lambda value: state.checks.append(value))
+    source_fp = cr.source_fingerprint(manifest.messages[0].sources)
+    state.members = [(message, source_fp, "d" * 64, "c" * 64, True, source.model_dump(mode="json"))]
+    expected_sha = hashlib.sha256(
+        json.dumps([(message, source_fp)], separators=(",", ":")).encode()
+    ).hexdigest()
+    state.header = (1, expected_sha, "ready", scope, snapshot)
+    state.reader_args = ("synthetic-unused-dsn", scope, Path("synthetic-archive"))
 
     def root(path):
         state.roots.append(path)
@@ -285,6 +307,10 @@ def metadata_reader(monkeypatch):
                 )
             if statement.startswith("SELECT count(*)"):
                 return SimpleNamespace(fetchone=lambda: (0,))
+            if statement.startswith("SELECT v.expected_count"):
+                return SimpleNamespace(fetchone=lambda: state.header)
+            if statement.startswith("SELECT member.message_id,member.source_fp"):
+                return SimpleNamespace(fetchall=lambda: state.members)
             if "p.passage_id=ANY" in statement:
                 ids, limit = parameters[1:]
                 selected = [row for row in state.rows if row[1] in ids][:limit]
@@ -447,3 +473,178 @@ def test_verify_requires_passage_to_exist_in_current_ready_view(corpus):
     with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_not_indexed"):
         corpus.reader.verify_hits([forged], snapshot)
     assert corpus.reader.verify_hits(hits, snapshot) == [_hit(item) for item in hits]
+
+
+def operator_reader(state, monkeypatch):
+    reader = cr.RagReader(*state.reader_args, cache_snapshot=True)
+    state.current_snapshot = state.snapshot
+
+    def current(value, **_kwargs):
+        state.checks.append(value)
+        if value != state.current_snapshot:
+            raise cr.ChatRetrievalError("chat_retrieval_snapshot_unavailable")
+
+    monkeypatch.setattr(reader, "assert_current", current)
+    return reader
+
+
+def test_default_reader_never_reuses_full_capture(metadata_reader):
+    state = metadata_reader
+    snapshot, hits = state.reader.candidate_search("invoice", limit=1)
+    state.reader.verify_hits(hits, snapshot)
+    state.reader.verify_hits(hits, snapshot)
+    assert state.capture_calls == 3 and len(state.reads) == 2
+    assert state.reader._snapshot_cache is None
+
+
+def test_operator_optin_amortizes_only_metadata_and_rechecks_original_each_batch(
+    metadata_reader, monkeypatch
+):
+    state = metadata_reader
+    reader = operator_reader(state, monkeypatch)
+    snapshot, hits = reader.candidate_search("invoice", limit=1)
+    assert state.capture_calls == 1 and not state.reads
+    reader.verify_hits(hits, snapshot)
+    reader.verify_hits(hits, snapshot)
+    assert state.capture_calls == 1 and len(state.reads) == 2
+    assert len([s for s, _ in state.statements if s.startswith("SELECT member.message_id")]) == 3
+    # An independent reader has no access to another operator's cached admission.
+    other = operator_reader(state, monkeypatch)
+    other.candidate_search("invoice", limit=1)
+    assert state.capture_calls == 2
+
+
+def test_cached_snapshot_advance_fails_before_recapture_database_or_files(
+    metadata_reader, monkeypatch
+):
+    state = metadata_reader
+    reader = operator_reader(state, monkeypatch)
+    snapshot, hits = reader.candidate_search("invoice", limit=1)
+    statement_count = len(state.statements)
+    state.current_snapshot = "f" * 64
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_snapshot_unavailable"):
+        reader.verify_hits(hits, snapshot)
+    assert state.capture_calls == 1 and len(state.statements) == statement_count
+    assert not state.reads
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["deleted", "source_fp", "record", "component", "source", "join", "count", "fingerprint"],
+)
+def test_cache_reuse_revalidates_all_members_sources_and_view_certificate(
+    metadata_reader, monkeypatch, mutation
+):
+    state = metadata_reader
+    reader = operator_reader(state, monkeypatch)
+    snapshot, hits = reader.candidate_search("invoice", limit=1)
+    if mutation == "deleted":
+        state.members = []
+    elif mutation in {"count", "fingerprint"}:
+        header = list(state.header)
+        header[0 if mutation == "count" else 1] = 2 if mutation == "count" else "e" * 64
+        state.header = tuple(header)
+    else:
+        row = list(state.members[0])
+        if mutation == "source":
+            # Record AND component agree with each other, but not accepted sources.
+            row[5] = row[5] | {"object_path": "foreign/body.txt"}
+        elif mutation == "join":
+            row[4] = False
+        else:
+            row[{"source_fp": 1, "record": 2, "component": 3}[mutation]] = "e" * 64
+        state.members[0] = tuple(row)
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_index_incomplete"):
+        reader.verify_hits(hits, snapshot)
+    assert state.capture_calls == 1 and not state.reads
+
+
+def test_cache_still_rejects_forged_indexed_text_and_changed_original(metadata_reader, monkeypatch):
+    state = metadata_reader
+    reader = operator_reader(state, monkeypatch)
+    snapshot, hits = reader.candidate_search("invoice", limit=1)
+    row = list(state.rows[0])
+    row[5] = "X" * len(row[5])
+    row[1] = passage_id(row[2], row[6], row[3], row[4], row[5], source=row[7])
+    state.rows[0] = tuple(row)
+    _, forged = reader.candidate_search("invoice", limit=1)
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_passage_mismatch"):
+        reader.verify_hits(forged, snapshot)
+    state.rows[0] = (
+        row[0],
+        hits[0]["passage_id"],
+        row[2],
+        row[3],
+        row[4],
+        hits[0]["text"],
+        row[6],
+        row[7],
+        row[8],
+    )
+    state.body = "X" * len(state.body)
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_passage_mismatch"):
+        reader.verify_hits(hits, snapshot)
+    assert state.capture_calls == 1 and len(state.reads) == 2
+
+
+@pytest.mark.parametrize(
+    "attribute,value",
+    [("_dsn", "other-unused"), ("scope_id", UUID(int=2)), ("archive_root", Path("other-archive"))],
+)
+def test_cache_cannot_switch_owner_scope_or_archive(metadata_reader, monkeypatch, attribute, value):
+    state = metadata_reader
+    reader = operator_reader(state, monkeypatch)
+    reader.candidate_search("invoice", limit=1)
+    setattr(reader, attribute, value)
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_cache_binding_changed"):
+        reader.search("invoice")
+    assert not state.reads and not state.roots and state.capture_calls == 1
+
+
+@pytest.mark.parametrize("value", [1, "true", None])
+def test_cache_requires_explicit_strict_boolean(value):
+    with pytest.raises(cr.ChatRetrievalError, match="chat_retrieval_cache_invalid"):
+        cr.RagReader("unused", UUID(int=1), Path("unused"), cache_snapshot=value)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "mutation", ["original", "membership", "unselected_source", "view_fingerprint"]
+)
+def test_operator_cached_reader_still_checks_real_current_database_and_originals(
+    corpus, monkeypatch, mutation
+):
+    reader = cr.RagReader(
+        corpus.reader._dsn, corpus.mail.scope, corpus.mail.archive, cache_snapshot=True
+    )
+    calls = []
+    capture = cr._capture
+
+    def counted(*args, **kwargs):
+        calls.append(True)
+        return capture(*args, **kwargs)
+
+    monkeypatch.setattr(cr, "_capture", counted)
+    snapshot, hits = reader.candidate_search("invoice")
+    assert reader.verify_hits(hits, snapshot)
+    with connect(corpus.dsn) as connection:
+        if mutation == "original":
+            corpus.mail.paths[(corpus.first, "body.txt")].write_bytes(b"corrupt")
+        elif mutation == "membership":
+            connection.execute("DELETE FROM pao_rag.members WHERE message_id=%s", (corpus.second,))
+        elif mutation == "view_fingerprint":
+            connection.execute("UPDATE pao_rag.views SET expected_sha256=%s", ("f" * 64,))
+        else:
+            # Unselected second email: record/component agree with each other but
+            # no longer match the independently captured accepted source catalog.
+            connection.execute(
+                "UPDATE pao_rag.records SET body_source=jsonb_set(body_source,'{object_path}','\"foreign/body.txt\"') WHERE message_id=%s",
+                (corpus.second,),
+            )
+            connection.execute(
+                "UPDATE pao_passages.messages SET source=jsonb_set(source,'{object_path}','\"foreign/body.txt\"') WHERE message_id=%s",
+                (corpus.second,),
+            )
+    with pytest.raises(cr.ChatRetrievalError):
+        reader.verify_hits(hits, snapshot)
+    assert len(calls) == 1

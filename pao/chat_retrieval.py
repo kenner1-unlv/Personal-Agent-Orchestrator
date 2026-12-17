@@ -4,17 +4,19 @@ Returned hit text is PRIVATE owner/model evidence, never operational log data.
 Every selected passage is independently checked against its accepted immutable body.
 """
 
+import hashlib
 import json
 import re
 import time
 from pathlib import Path
+from types import MappingProxyType
 
 from pao.cleanup_trial import TrialLimits, _Budget, _read_source
 from pao.email_extract import _capture, _CaptureBudget, _scope, assert_current_snapshot
 from pao.export_store import private_root
 from pao.knowledge import Source
 from pao.passage_store import STOPWORDS, VERSION
-from pao.rag_views import view_identity
+from pao.rag_views import source_fingerprint, view_identity
 from pao.retrieval import _hit
 from pao.schema import connect
 
@@ -61,10 +63,104 @@ def _expression(query, limit, *, maximum=8):
 
 
 class RagReader:
-    def __init__(self, dsn, scope_id, archive_root):
+    def __init__(self, dsn, scope_id, archive_root, *, cache_snapshot=False):
+        if type(cache_snapshot) is not bool:
+            raise ChatRetrievalError("chat_retrieval_cache_invalid")
         self._dsn = dsn
         self.scope_id = _scope(scope_id)
         self.archive_root = Path(archive_root)
+        # Operator-only amortization of immutable accepted metadata. Normal chat
+        # deliberately retains fresh full capture on every read. Never cache bodies.
+        self._cache_snapshot = cache_snapshot
+        self._cache_binding = (dsn, self.scope_id, self.archive_root)
+        self._snapshot_cache = None
+
+    def _capture_metadata(self, deadline):
+        options = {"deadline": deadline} if deadline is not None else {}
+        if self._cache_snapshot:
+            self._check_cache_binding()
+            if self._snapshot_cache is not None:
+                # A new accepted snapshot requires a NEW operator reader; never
+                # silently rebind an already admitted build to changed membership.
+                self.assert_current(self._snapshot_cache[0], **options)
+                return self._snapshot_cache
+        manifest, records = _capture(self._dsn, self.scope_id, max_records=50000, **options)
+        bodies = MappingProxyType(
+            {
+                m.message_id: next(s for s in m.sources if s.filename == "body.txt")
+                for m in manifest.messages
+            }
+        )
+        expected = (
+            MappingProxyType(
+                {
+                    m.message_id: (source_fingerprint(m.sources), records[m.message_id])
+                    for m in manifest.messages
+                }
+            )
+            if self._cache_snapshot
+            else None
+        )
+        # Membership/components are certified in the SAME read-only selection
+        # transaction before a first cache is admitted below.
+        expected_sha = (
+            hashlib.sha256(
+                json.dumps(
+                    sorted((message, values[0]) for message, values in expected.items()),
+                    ensure_ascii=True,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode()
+            ).hexdigest()
+            if expected is not None
+            else None
+        )
+        return (manifest.inventory_sha256, bodies, expected, None, expected_sha)
+
+    def _check_cache_binding(self):
+        if self._cache_snapshot and self._cache_binding != (
+            self._dsn,
+            self.scope_id,
+            self.archive_root,
+        ):
+            raise ChatRetrievalError("chat_retrieval_cache_binding_changed")
+
+    def _check_cached_members(self, connection, identity, metadata):
+        snapshot, bodies, expected, cached_members, expected_sha = metadata
+        header = connection.execute(
+            "SELECT v.expected_count,v.expected_sha256,v.state,v.scope_id,v.snapshot_sha256 "
+            "FROM pao_rag.views v WHERE v.view_id=%s",
+            (identity,),
+        ).fetchone()
+        if header != (len(expected), expected_sha, "ready", self.scope_id, snapshot):
+            raise ChatRetrievalError("chat_retrieval_index_incomplete")
+        rows = connection.execute(
+            "SELECT member.message_id,member.source_fp,member.record_sha,member.component_candidate_id,"
+            "(r.message_id=member.message_id AND r.source_fp=member.source_fp AND c.state='ready' "
+            "AND pm.source=r.body_source AND pm.body_sha256=r.body_source->>'sha256' "
+            "AND pm.body_bytes=(r.body_source->>'size')::bigint),r.body_source "
+            "FROM pao_rag.members member LEFT JOIN pao_rag.records r ON r.record_sha=member.record_sha "
+            "LEFT JOIN pao_passages.candidates c ON c.candidate_id=member.component_candidate_id "
+            "LEFT JOIN pao_passages.messages pm ON pm.candidate_id=member.component_candidate_id "
+            "AND pm.message_id=member.message_id WHERE member.view_id=%s ORDER BY member.message_id",
+            (identity,),
+        ).fetchall()
+        if len(rows) != len(expected) or any(
+            row[4] is not True
+            or row[0] not in bodies
+            or row[5] != bodies[row[0]].model_dump(mode="json")
+            for row in rows
+        ):
+            raise ChatRetrievalError("chat_retrieval_index_incomplete")
+        members = {row[0]: (row[1], row[2], row[3]) for row in rows}
+        if (
+            len(members) != len(rows)
+            or {message: values[:2] for message, values in members.items()} != dict(expected)
+            or (cached_members is not None and members != dict(cached_members))
+        ):
+            raise ChatRetrievalError("chat_retrieval_index_incomplete")
+        return (snapshot, bodies, expected, MappingProxyType(members), expected_sha)
 
     def assert_current(self, snapshot, *, deadline=None):
         try:
@@ -147,6 +243,7 @@ class RagReader:
         max_files=8,
         deadline=None,
     ):
+        self._check_cache_binding()
         budget = _OriginalBudget(
             TrialLimits(
                 max_messages=max_files,
@@ -165,21 +262,12 @@ class RagReader:
         archive = (
             private_root(self.archive_root) if verify_originals and requested is None else None
         )
-        manifest, _records = _capture(
-            self._dsn,
-            self.scope_id,
-            max_records=50000,
-            **({"deadline": deadline} if deadline is not None else {}),
-        )
+        metadata = self._capture_metadata(deadline)
         budget.check()
-        snapshot = manifest.inventory_sha256
+        snapshot, bodies = metadata[:2]
         if expected_snapshot is not None and expected_snapshot != snapshot:
             raise ChatRetrievalError("chat_retrieval_snapshot_unavailable")
         identity = view_identity(self.scope_id, snapshot)
-        bodies = {
-            m.message_id: next(s for s in m.sources if s.filename == "body.txt")
-            for m in manifest.messages
-        }
         self.assert_current(snapshot, **({"deadline": deadline} if deadline is not None else {}))
         with connect(self._dsn) as c:
             c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -193,6 +281,8 @@ class RagReader:
             ).fetchone()
             if current != (snapshot, identity):
                 raise ChatRetrievalError("chat_retrieval_snapshot_unavailable")
+            if self._cache_snapshot:
+                metadata = self._check_cached_members(c, identity, metadata)
             # A deleted passage must not turn a corrupt ready component into an
             # ordinary no-result answer. These aggregates do not copy body/vector data.
             corrupt = c.execute(
@@ -282,4 +372,6 @@ class RagReader:
                     raise ChatRetrievalError("chat_retrieval_passage_mismatch")
         budget.check()
         self.assert_current(snapshot, **({"deadline": deadline} if deadline is not None else {}))
+        if self._cache_snapshot and self._snapshot_cache is None:
+            self._snapshot_cache = metadata
         return snapshot, hits
