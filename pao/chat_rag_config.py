@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from pao.chat_config import private_text
+from pao.hybrid_reader import HybridSettings
 
 
 class RetrievalPolicy(BaseModel):
@@ -18,6 +19,7 @@ class RetrievalPolicy(BaseModel):
     database_url_file: str
     archive_root: str
     owner_binding_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    hybrid: HybridSettings | None = None
 
 
 def _digest(path):
@@ -68,4 +70,20 @@ def connect_retrieval(config, base, *, runtime_owner=None):
         binding.policy.scope_id,
         Path(binding.policy.archive_root),
     )
+    if binding.policy.hybrid is not None and binding.policy.hybrid.enabled:
+        from pao.embedding_provider import OllamaEmbeddingProvider
+        from pao.hybrid_reader import HybridRagReader
+        from pao.hybrid_store import HybridStore
+
+        embedder = OllamaEmbeddingProvider(binding.policy.hybrid.embedding)
+        try:
+            reader = HybridRagReader(
+                reader,
+                HybridStore(binding.reader_secret.get_secret_value()),
+                embedder,
+                binding.policy.hybrid,
+            )
+        except Exception:  # Release the local client on failed construction, then propagate safely.
+            embedder.close()
+            raise
     return EvidenceProvider(base, reader, binding.check)

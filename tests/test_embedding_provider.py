@@ -68,7 +68,7 @@ def test_document_batch_exact_formats_pinning_and_normalization(provider):
         "model": "embeddinggemma:300m",
         "truncate": False,
         "dimensions": 768,
-        "keep_alive": 60,
+        "keep_alive": "60s",
         "input": [
             "title: none | text: Synthetic sailing delay.",
             "title: none | text: Synthetic GBP 12.50.",
@@ -81,6 +81,14 @@ def test_query_task_prefix_and_unicode_are_not_normalized_or_clipped(provider):
     query = "Who offered €12.50 for café delivery?"
     assert instance.embed_query(query)[:2] == pytest.approx((0.6, 0.8))
     assert api.calls[1][2]["input"] == ["task: search result | query: " + query]
+
+
+def test_nonempty_blank_document_units_preserve_coverage_but_blank_queries_fail(provider):
+    instance, api = provider
+    assert len(instance.embed_documents([" \t\n "])[0]) == 768
+    assert api.calls[1][2]["input"] == ["title: none | text:  \t\n "]
+    with pytest.raises(EmbeddingError, match="^embedding_input_invalid$"):
+        instance.embed_query(" \t\n ")
 
 
 def test_spec_fingerprint_binds_semantics_not_operational_batch_timeout():
@@ -120,7 +128,7 @@ def test_spec_is_strict_bounded_and_fixed_model(settings):
 
 @pytest.mark.parametrize(
     "texts",
-    [[], ["x"] * 17, [""], ["  "], [None], ["x\x00y"], ["x" * 8192], ["🙂" * 2048], ["\ud800"]],
+    [[], ["x"] * 17, [""], [None], ["x\x00y"], ["x" * 8192], ["🙂" * 2048], ["\ud800"]],
 )
 def test_document_limits_include_formatted_prefix_and_reject_before_http(provider, texts):
     instance, api = provider

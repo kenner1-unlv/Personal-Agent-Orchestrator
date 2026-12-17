@@ -144,7 +144,7 @@ class OllamaEmbeddingProvider:
                     "input": inputs,
                     "truncate": False,
                     "dimensions": self.spec.dimensions,
-                    "keep_alive": self.spec.keepalive_seconds,
+                    "keep_alive": f"{self.spec.keepalive_seconds}s",
                 },
             )
             vectors = value.get("embeddings")
@@ -164,7 +164,12 @@ class OllamaEmbeddingProvider:
             self._slot.release()
 
     def _text(self, value, *, query=False):
-        if not isinstance(value, str) or not value.strip() or "\x00" in value:
+        if (
+            not isinstance(value, str)
+            or not value
+            or (query and not value.strip())
+            or "\x00" in value
+        ):
             raise EmbeddingError("embedding_input_invalid")
         try:
             bound = self.spec.query_max_bytes if query else self.spec.max_input_bytes
