@@ -1,6 +1,7 @@
 """Disposable PostgreSQL and synthetic archive evidence; no business corpus."""
 
 import json
+import os
 import time
 
 import pytest
@@ -238,3 +239,29 @@ def test_schema_constraint_drift_is_not_adopted(metadata):
         c.execute("ALTER TABLE pao_email_metadata.generations ADD CHECK(expected_count>=0)")
     with pytest.raises(ValueError, match="email_metadata_schema_invalid"):
         store.ready(corpus.mail.scope, corpus.manifest.inventory_sha256)
+
+
+@pytest.mark.integration
+def test_hybrid_semantic_and_metadata_legs_share_original_verified_answer_path(metadata, database):
+    if not os.environ.get("PAO_TEST_VECTOR_DATABASE_URL"):
+        pytest.skip("Explicit disposable vector database not configured")
+    from tests.test_hybrid_pipeline import prepare
+
+    corpus, _metadata_store, _values = metadata
+    _store, embedder, builder, key, reader = prepare(corpus, database)
+    assert builder.step(key)["pending_passages"] == 0
+    assert builder.finalize(key)["state"] == "ready"
+    base = Base()
+    base.answer = json.dumps(
+        {
+            "status": "answered",
+            "answer": "Riley reported that USD 25.00 is not paid.",
+            "citations": ["C1"],
+        }
+    )
+    provider = EvidenceProvider(base, reader, lambda: None)
+    reply = provider.reply([{"role": "user", "content": "Was the bill settled?"}])
+    assert "Sources:" in reply and '"sender":"Riley Example <riley@example.test>"' in reply
+    assert corpus.first in reply and embedder.queries == 1
+    assert provider.authorize_delivery(reply)
+    assert reader.metadata_enabled and reader.extra_shutdown_seconds == 150
