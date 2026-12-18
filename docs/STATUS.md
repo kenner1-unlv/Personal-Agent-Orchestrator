@@ -9,7 +9,14 @@ keeps raw verified provenance in existing reply storage, sends natural text by d
 stored sources on explicit request with fresh original/current-scope checks, including after restart.
 No schema/permission change. Bounded prior owner-question context helps explicit follow-ups; prior
 assistant claims are not evidence. Component ambiguity/partial support is not treated as success.
-Local tests/review in progress; this candidate is NOT active on the bot yet.
+Reviewed9580a88 passed all current-head CI/Codex, full local PG/vector1193 passed/1 skip and
+Windows902 passed/292 skips. Native synthetic explicit-component and source-request checks passed;
+ambiguity required a narrow deterministic cue, not model-only reasoning. Private probes verified
+plain wire/retained raw proof and recorded-source resolution after restart. The idle chat switched
+to reviewed9580a88 with settings/mounts/schemas/pairing unchanged; healthy service observed.
+[Live evidence](conversational-evidence-live-validation.md) separates those checks from pending
+owner readability/source receipt and the particular missed-fact correctness. No semantic success
+or full owner acceptance is inferred from word overlap, component mentions or citation validity.
 
 An owner trial also exposed uncertain-send queue blocking. Operator abandoned the earlier attempt
 without resending or asserting its external outcome, retained a private audit, and later owner

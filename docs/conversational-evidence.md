@@ -1,7 +1,8 @@
 # Natural answers and sources on request
 
 [Issue63](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/63) /
-[feature013](../specs/013-conversational-evidence/spec.md). Candidate, not yet installed.
+[feature013](../specs/013-conversational-evidence/spec.md). Reviewed9580a88 is active in a supervised
+[native trial](conversational-evidence-live-validation.md); actual owner acceptance remains pending.
 
 Default Telegram display contains the conversational answer, not the internal hash/range footer.
 The full original-verified reply remains private in the existing conversation store, and the
