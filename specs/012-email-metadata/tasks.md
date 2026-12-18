@@ -17,10 +17,13 @@
 
 ## Delivery
 - [ ] T008 Update status/roadmap, run Ruff/full pytest/Gitleaks, publish issue-linked stacked PR and fresh CI/Codex.
-  - Local full disposable PG/vector suite1153 passed/1 platform skip.
-    Windows868 passed/286 skips. Codex fractional-precision, delivery-budget and address-token findings fixed;
-    fresh hosted checks/review remain a distinct gate.
+  - Local full disposable PG/vector suite1158 passed/1 platform skip; Windows873 passed/286 skips.
+    Reviewed2eef8a0 passed CI/Codex with all three findings resolved. A native pilot exposed empty
+    structured missing-result classification; safe handling and five regressions now need fresh review.
 - [ ] T009 Separately validate native coverage/grants/performance/rollback and owner Telegram receipt/usefulness; no automatic merge.
+  - [x] Native current DB backup/disposable restore, complete original-marker metadata coverage and
+    SELECT-only role verification; staged settings/image, existing bot remains unchanged.
+  - [ ] Install reviewed final classifier, complete direct-provider/owner Telegram acceptance.
 
 T002 precedes T003/T004/T005; T006 depends T003/T005; T007 precedes T008; T009 requires reviewed
 executable. Fixture preparation may be independent; this is not authorization for concurrent writers.

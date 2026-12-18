@@ -180,6 +180,39 @@ def test_corrupt_or_unavailable_metadata_does_not_silently_use_body_only():
     assert base.calls == []
 
 
+def test_explicit_missing_with_empty_answer_is_no_evidence_not_a_transport_failure():
+    from pao.chat_evidence import NOT_FOUND
+
+    hit = make_hits()[0]
+    reader = Reader([hit])
+    reader.metadata_enabled = True
+    reader.metadata_for_hits = lambda *a: {hit["message_id"]: metadata_for(hit)}
+    base = Base()
+    base.answer = json.dumps({"status": "missing", "answer": "", "citations": []})
+    provider = EvidenceProvider(base, reader, lambda: None)
+    answer = provider.reply(
+        [{"role": "user", "content": "Who sent the unsupported shipment update?"}]
+    )
+    assert answer == NOT_FOUND and len(base.calls) == 1
+    assert provider.authorize_delivery(answer)
+
+
+@pytest.mark.parametrize(
+    "status,citations,answer",
+    [
+        ("answered", ["C1"], ""),
+        ("conflict", ["C1"], ""),
+        ("missing", ["C1"], ""),
+        ("missing", [], None),
+    ],
+)
+def test_empty_answer_tolerance_never_creates_a_supported_fact(status, citations, answer):
+    base = Base()
+    base.answer = json.dumps({"status": status, "answer": answer, "citations": citations})
+    provider = EvidenceProvider(base, Reader(make_hits()), lambda: None)
+    assert provider.reply([{"role": "user", "content": "What was agreed?"}]) == UNAVAILABLE
+
+
 def test_lexical_metadata_grace_is_explicit_and_default_mode_unchanged():
     from pao.chat_retrieval import RagReader
 

@@ -25,7 +25,8 @@ INSTRUCTIONS = (
     "status conflict rather than choosing a value. Do not infer facts from omitted "
     "passages. Return ONLY JSON with exactly status (answered|missing|conflict), "
     "answer (concise text), citations (list of supplied citation_id labels such as C1). "
-    "Answered/conflict require supporting citations; missing requires an empty list."
+    "Answered/conflict require supporting citations; missing requires an empty list and may "
+    "have an empty answer, which is not displayed."
 )
 
 
@@ -250,7 +251,7 @@ def parse_answer(reply, packet):
         if (
             status not in {"answered", "missing", "conflict"}
             or not isinstance(answer, str)
-            or not answer.strip()
+            or (status != "missing" and not answer.strip())
             or not isinstance(citations, list)
             or len(citations) > 8
             or any(not isinstance(key, str) or not DIGEST.fullmatch(key) for key in citations)

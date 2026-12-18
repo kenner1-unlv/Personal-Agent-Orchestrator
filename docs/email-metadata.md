@@ -71,4 +71,10 @@ Rollback deliberately disables the metadata field and uses a compatible reviewed
 drop originals, restore over live state, or blindly replay uncertain Telegram deliveries.
 
 Owner-originated Telegram receipt/usefulness is separate from mocked tests or direct provider calls.
-No metadata adoption or verified full chronology is claimed by this document.
+The reviewed2eef8a0 schema/backfill is staged natively; policy activation awaits the final reviewed
+classifier and owner trial. No verified full chronology or owner acceptance is claimed.
+
+Known structured `missing` results may carry an empty answer ONLY with empty citations. The app
+does not display that model text: it returns the fixed no-evidence message. Empty answered/conflict
+results, malformed shapes, non-string answers and unsupported citations remain errors. No retry or
+factual fallback is added. This keeps absent support distinct from an unavailable retrieval/provider.

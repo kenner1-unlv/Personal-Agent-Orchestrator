@@ -7,8 +7,8 @@
 on unmerged59. Candidate code adds bounded original-marker normalization, immutable current-snapshot
 metadata builds, sender/subject candidate fusion, and source-verified budgeted metadata/citations.
 Missing SMTP/sent timestamps remain unknown; received time is never called sent time. Existing body
-passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1153 passed/1 platform
-skip. Windows868 passed/286 database-platform skips.
+passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1158 passed/1 platform
+skip. Windows873 passed/286 database-platform skips.
 Ruff/format pass; hosted checks/review remain pending.
 Codex identified fractional timestamp compatibility: parser now accepts existing1..9-digit export
 precision and preserves original fractional digits while converting the integral second to UTC.
@@ -18,7 +18,16 @@ full evidence fields remain unmodified in the model packet. Native metadata adop
 The subsequent address-token finding is fixed by preserving complete mailbox tokens in metadata
 queries only; existing body tokenization is unchanged. Actual PG address-only/uppercase/tagged
 sender regressions pass. Source snapshots/metadata columns are not inferred from names or bodies.
-No metadata schema/backfill/policy has been installed on Orin. Attachment extraction, cost
+Reviewed2eef8a0 passed current-head CI/Codex with all three review threads resolved. Native DB backup
+passed a disposable restore; a finite original-marker backfill reached complete verified current
+coverage, and the runtime role's SELECT-only access/connection limit were independently checked.
+The active chat still uses the previous hybrid settings/image; metadata policy is staged, not active.
+Two of three private direct-provider probes returned cited attributed answers. The other returned
+model status missing with an empty answer; the candidate parser now correctly maps that exact safe
+case to the fixed no-evidence response, while empty answered/conflict/invalid citations still fail.
+Five regressions pass; this pilot-driven classification fix requires fresh CI/Codex before installation.
+No private answers were inspected/published; owner Telegram usefulness/receipt remains pending.
+Attachment extraction, cost
 calculation, full SMTP/.msg recovery and exhaustive/latest temporal queries remain separate.
 
 ### Updated preceding hybrid rollout evidence
