@@ -7,11 +7,14 @@
 on unmerged59. Candidate code adds bounded original-marker normalization, immutable current-snapshot
 metadata builds, sender/subject candidate fusion, and source-verified budgeted metadata/citations.
 Missing SMTP/sent timestamps remain unknown; received time is never called sent time. Existing body
-passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1133 passed/1 platform
-skip, followed by52 current targeted metadata tests (including later narrow regressions).
-Windows862 passed/283 database-platform skips. Ruff/format pass; hosted checks/review remain pending.
+passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1149 passed/1 platform
+skip, followed by current targeted regressions. Windows868 passed/283 database-platform skips.
+Ruff/format pass; hosted checks/review remain pending.
 Codex identified fractional timestamp compatibility: parser now accepts existing1..9-digit export
 precision and preserves original fractional digits while converting the integral second to UTC.
+The subsequent delivery-budget finding is fixed with per-parent metadata deduplication, full
+source hashes/timestamps, and explicitly truncated display previews inside a reserved UTF-16 budget;
+full evidence fields remain unmodified in the model packet. Native metadata adoption remains gated.
 No metadata schema/backfill/policy has been installed on Orin. Attachment extraction, cost
 calculation, full SMTP/.msg recovery and exhaustive/latest temporal queries remain separate.
 

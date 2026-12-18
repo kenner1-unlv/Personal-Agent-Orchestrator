@@ -115,7 +115,8 @@ def _prompt(question, selected, omitted):
             "Missing/invalid fields are unknown. Distinguish correspondence timestamps from "
             "event dates stated in the body. Do not treat quoted or forwarded body headers as "
             "parent-message metadata. Attribute conflicting event dates to their sources; "
-            "this bounded selection cannot prove the latest message or a complete timeline.\n"
+            "this bounded selection cannot prove the latest message or a complete timeline. "
+            "Keep the answer within1800 UTF-16 code units so source attribution fits delivery.\n"
             if any("email_metadata" in item for item in selected)
             else ""
         )

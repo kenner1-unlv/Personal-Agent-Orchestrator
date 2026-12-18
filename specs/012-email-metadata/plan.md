@@ -22,6 +22,7 @@ and stacked PR based on unmerged59. No deployment before current-head CI/Codex a
 - `pao/email_metadata.py`: normalization, original marker proof and bounded packet metadata.
 - `pao/email_metadata_store.py`: immutable scoped build/readiness/search, versioned schema.
 - `pao/email_metadata_cli.py`: explicit finite operator backfill/status/finalize.
+- `pao/email_citations.py`: per-parent source display with UTF-16 delivery budget and labeled previews.
 - Existing reader/policy/packet/evidence modules: default-off integration, unchanged body IDs.
 - `tests/test_email_metadata*.py`: synthetic normalization, actual disposable PG and pipeline cases.
 

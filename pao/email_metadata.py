@@ -71,6 +71,10 @@ def text(value, maximum):
         return None
     if not isinstance(value, str) or len(value) > maximum or any(ord(c) < 32 for c in value):
         raise EmailMetadataError("email_metadata_field_invalid")
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        raise EmailMetadataError("email_metadata_field_invalid") from None
     return value
 
 

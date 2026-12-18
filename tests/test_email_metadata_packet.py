@@ -16,7 +16,12 @@ from tests.test_chat_evidence import Base, Reader, make_hits
 
 
 def metadata_for(
-    hit, *, sender="Riley", subject="Fictional harbor update", received="2027-05-01T12:00:00Z"
+    hit,
+    *,
+    sender="Riley",
+    subject="Fictional harbor update",
+    received="2027-05-01T12:00:00Z",
+    sent=None,
 ):
     raw = json.dumps(
         {
@@ -25,6 +30,7 @@ def metadata_for(
             "sender": sender,
             "subject": subject,
             "receivedUtc": received,
+            "sentUtc": sent,
         }
     ).encode()
     source = Source(
@@ -103,7 +109,7 @@ def test_conflicting_promised_dates_are_attributed_not_silently_selected_as_late
         [{"role": "user", "content": "When did they say the shipment would hit the port?"}]
     )
     assert answer.startswith("Conflicting evidence: Riley reported May 12; Morgan reported May 14.")
-    assert '"sender":"Riley"' in answer and '"sender":"Morgan"' in answer
+    assert 'Sender: "Riley"' in answer and 'Sender: "Morgan"' in answer
     assert first["body_sha256"] in answer and second["body_sha256"] in answer
     assert "2027-05-02T12:00:00+00:00" in base.calls[0][-1]["content"]
 
@@ -153,7 +159,7 @@ def test_readable_attribution_never_replaces_original_resolving_hashes():
     base = Base()
     provider = EvidenceProvider(base, reader, lambda: None)
     reply = provider.reply([{"role": "user", "content": "Who confirmed the offer?"}])
-    assert '"sender":"Riley"' in reply and '"sent_utc":null' in reply
+    assert 'Sender: "Riley"' in reply and "Sent UTC: unknown" in reply
     assert hit["message_id"] in reply and hit["body_sha256"] in reply
     assert provider.authorize_delivery(reply)
     reader.current = False

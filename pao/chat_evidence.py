@@ -5,9 +5,16 @@ wrapper adds no model capability, transport, retry, or durable-state mutation.
 """
 
 import hashlib
-import json
 import re
 
+from pao.email_citations import (
+    CONFLICT_PREFIX,
+    MAX_ANSWER_UNITS,
+    MAX_REPLY_UNITS,
+    SOURCE_PREFIX,
+    render_sources,
+    units,
+)
 from pao.retrieval import build_packet, parse_answer
 
 NOT_FOUND = "I couldn't find supporting evidence in the current indexed email passages."
@@ -46,7 +53,7 @@ _EXHAUSTIVE = re.compile(
 
 
 def _bounded(text):
-    return isinstance(text, str) and len(text.encode("utf-16-le")) // 2 <= 3500
+    return isinstance(text, str) and units(text) <= MAX_REPLY_UNITS
 
 
 class EvidenceProvider:
@@ -156,7 +163,7 @@ class EvidenceProvider:
             if parsed["status"] == "missing":
                 return NOT_FOUND
             answer = parsed["answer"]
-            if len(answer) > 1800:
+            if len(answer) > 1800 or (metadata is not None and units(answer) > MAX_ANSWER_UNITS):
                 return UNAVAILABLE
             cited = set(parsed["citations"])
             # Whitelist/provenance comes only from the immutable selected packet,
@@ -164,34 +171,10 @@ class EvidenceProvider:
             sources = [item for item in packet.citations if item["passage_id"] in cited]
             if not 1 <= len(sources) <= 4:
                 return UNAVAILABLE
-            footer = "\n\nSources:\n" + "\n".join(
-                f"[{index}] "
-                + _metadata_footer(item)
-                + f"email {item['message_id']}; body {item['body_sha256']}; "
-                f"chars {item['start']}:{item['end']}"
-                for index, item in enumerate(sources, 1)
-            )
-            prefix = "Conflicting evidence: " if parsed["status"] == "conflict" else ""
+            footer = SOURCE_PREFIX + render_sources(sources)
+            prefix = CONFLICT_PREFIX if parsed["status"] == "conflict" else ""
             result = prefix + answer + footer
             return result if _bounded(result) else UNAVAILABLE
         except Exception:  # noqa: BLE001 -- final privacy boundary; never log private errors.
             self._request_snapshot = None
             return UNAVAILABLE
-
-
-def _metadata_footer(item):
-    if "email_metadata" not in item:
-        return ""
-    from pao.email_metadata import EmailMetadata
-
-    meta = EmailMetadata.model_validate_json(json.dumps(item["email_metadata"]))
-    # JSON string quoting prevents source newlines/control characters impersonating footers.
-    fields = {
-        "sender": meta.sender_text,
-        "address": meta.sender_address,
-        "subject": meta.subject,
-        "received_utc": meta.received_utc,
-        "sent_utc": meta.sent_utc,
-        "metadata_sha256": meta.source.sha256,
-    }
-    return json.dumps(fields, ensure_ascii=False, separators=(",", ":")) + "; "

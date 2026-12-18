@@ -70,8 +70,8 @@ def test_pipeline_metadata_is_untrusted_budgeted_and_footer_deterministic(metada
     provider = EvidenceProvider(base, corpus.reader, lambda: None)
     answer = provider.reply([{"role": "user", "content": "What did Riley say about the invoice?"}])
     assert "\n\nSources:\n" in answer
-    assert '"subject":"Synthetic subject"' in answer
-    assert '"sent_utc":null' in answer and '"received_utc":' in answer
+    assert 'Subject: "Synthetic subject"' in answer
+    assert "Sent UTC: unknown" in answer and "Received UTC:" in answer
     prompt = base.calls[0][-1]["content"]
     assert "Received time is NOT sent time" in prompt
     assert "email_metadata" in prompt and "Riley Example" in prompt
@@ -261,7 +261,7 @@ def test_hybrid_semantic_and_metadata_legs_share_original_verified_answer_path(m
     )
     provider = EvidenceProvider(base, reader, lambda: None)
     reply = provider.reply([{"role": "user", "content": "Was the bill settled?"}])
-    assert "Sources:" in reply and '"sender":"Riley Example <riley@example.test>"' in reply
+    assert "Sources:" in reply and 'Sender: "Riley Example <riley@example.test>"' in reply
     assert corpus.first in reply and embedder.queries == 1
     assert provider.authorize_delivery(reply)
     assert reader.metadata_enabled and reader.extra_shutdown_seconds == 150

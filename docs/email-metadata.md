@@ -13,8 +13,13 @@ export's1..9 fractional digits without microsecond truncation; missing/invalid v
 remain explicitly unknown. Do not use filesystem/export time or quoted body headers as email time.
 
 Subject/sender/received/sent data enter the same untrusted, whole-budgeted packet as body passages.
-Readable deterministic footer JSON carries attribution and marker SHA plus existing body/range
-citations. Metadata cannot choose tools, grant authority, change scope or trigger cloud. No body or
+Readable deterministic footers group metadata once per email and keep every cited passage range.
+They reserve3500 UTF-16 units for the full reply:1800 for the answer, plus the conflict/source
+prefixes, and the remainder for attribution. Full message/body/marker hashes and known timestamps
+are never shortened. Only sender/subject DISPLAY previews may shrink, explicitly marked
+`[truncated]`; full metadata remains in the budgeted model packet. The renderer also bounds Unicode
+previews and rejects conflicting metadata for a shared parent. Metadata cannot choose tools,
+grant authority, change scope or trigger cloud. No body or
 embedding identity changes; no `.msg` parser, attachment extraction or event-date calculation.
 
 ## Ranking math
