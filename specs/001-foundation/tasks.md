@@ -46,6 +46,11 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T036 Conversational answers, verified sources on demand and component-aware follow-ups.
+  - [Issue63](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/63) /
+    [feature013](../013-conversational-evidence/tasks.md). Preserve internal proof; remove technical
+    display burden. Native word-match audit is not intended-fact acceptance. No new permissions,
+    attachment parsing, cloud/tools or uncertain-send recovery (separate issue62).
 - [ ] T035 Source-verified email sender/subject/time metadata in natural-language retrieval.
   - [Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /
     [feature012](../012-email-metadata/tasks.md). Default-off derived metadata candidate and
