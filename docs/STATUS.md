@@ -21,12 +21,13 @@ sender regressions pass. Source snapshots/metadata columns are not inferred from
 Reviewed2eef8a0 passed current-head CI/Codex with all three review threads resolved. Native DB backup
 passed a disposable restore; a finite original-marker backfill reached complete verified current
 coverage, and the runtime role's SELECT-only access/connection limit were independently checked.
-The active chat still uses the previous hybrid settings/image; metadata policy is staged, not active.
-Two of three private direct-provider probes returned cited attributed answers. The other returned
-model status missing with an empty answer; the candidate parser now correctly maps that exact safe
-case to the fixed no-evidence response, while empty answered/conflict/invalid citations still fail.
-Five regressions pass; this pilot-driven classification fix requires fresh CI/Codex before installation.
-No private answers were inspected/published; owner Telegram usefulness/receipt remains pending.
+Reviewed final executabledbe375b passed all current-head CI and clean Codex review, including the
+pilot-driven empty-missing-result classification fix and five regressions. Final native probes
+returned three cited attributed answers within delivery bounds; no private answers were inspected
+or published. The chat-only switch to the reviewed metadata image/policy is complete; active
+container independently revalidated complete current readiness. Database/mounts/pairing unchanged;
+grace360s exceeds computed320s. [Live validation](email-metadata-live-validation.md) distinguishes
+direct-provider and actual synthetic-model evidence from pending owner Telegram receipt/usefulness.
 Attachment extraction, cost
 calculation, full SMTP/.msg recovery and exhaustive/latest temporal queries remain separate.
 

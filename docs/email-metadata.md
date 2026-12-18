@@ -71,8 +71,10 @@ Rollback deliberately disables the metadata field and uses a compatible reviewed
 drop originals, restore over live state, or blindly replay uncertain Telegram deliveries.
 
 Owner-originated Telegram receipt/usefulness is separate from mocked tests or direct provider calls.
-The reviewed2eef8a0 schema/backfill is staged natively; policy activation awaits the final reviewed
-classifier and owner trial. No verified full chronology or owner acceptance is claimed.
+Reviewed executabledbe375b is active with complete verified metadata coverage and a controlled
+chat-only switch. [Native evidence](email-metadata-live-validation.md) records backup/restore,
+read-only role and model/provider checks. Owner Telegram receipt/usefulness remains pending.
+No verified full chronology or owner acceptance is claimed.
 
 Known structured `missing` results may carry an empty answer ONLY with empty citations. The app
 does not display that model text: it returns the fixed no-evidence message. Empty answered/conflict

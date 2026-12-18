@@ -16,14 +16,16 @@
 - [x] T007 Test paraphrases, missing/ambiguous metadata, quoted headers, conflicting ETAs, stale/currentness and delivery policy.
 
 ## Delivery
-- [ ] T008 Update status/roadmap, run Ruff/full pytest/Gitleaks, publish issue-linked stacked PR and fresh CI/Codex.
+- [x] T008 Update status/roadmap, run Ruff/full pytest/Gitleaks, publish issue-linked stacked PR and fresh CI/Codex.
   - Local full disposable PG/vector suite1158 passed/1 platform skip; Windows873 passed/286 skips.
-    Reviewed2eef8a0 passed CI/Codex with all three findings resolved. A native pilot exposed empty
-    structured missing-result classification; safe handling and five regressions now need fresh review.
+    Final executabledbe375b passed all current-head CI/Codex with all three findings resolved and
+    the native-pilot missing-result fix/regressions included. Evidence-only follow-up needs fresh checks.
 - [ ] T009 Separately validate native coverage/grants/performance/rollback and owner Telegram receipt/usefulness; no automatic merge.
   - [x] Native current DB backup/disposable restore, complete original-marker metadata coverage and
-    SELECT-only role verification; staged settings/image, existing bot remains unchanged.
-  - [ ] Install reviewed final classifier, complete direct-provider/owner Telegram acceptance.
+    SELECT-only role verification; no body/vector/archive rewrite or worker permissions.
+  - [x] Install reviewed final classifier, complete three cited direct-provider probes and active
+    non-root service readiness. [Live evidence](../../docs/email-metadata-live-validation.md).
+  - [ ] Owner-originated Telegram receipt/usefulness; no merge/closure yet.
 
 T002 precedes T003/T004/T005; T006 depends T003/T005; T007 precedes T008; T009 requires reviewed
 executable. Fixture preparation may be independent; this is not authorization for concurrent writers.

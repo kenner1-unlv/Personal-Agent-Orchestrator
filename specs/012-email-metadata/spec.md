@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/email-metadata`
 **Created**: 2026-12-17
-**Status**: Implementation candidate; no deployment
+**Status**: Supervised deployed candidate; owner Telegram acceptance pending
 **Input**: Owner wants natural questions answered using sender, subject and email time alongside
 semantic body evidence. [Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60).
 
