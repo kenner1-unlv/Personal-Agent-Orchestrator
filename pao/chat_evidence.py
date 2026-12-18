@@ -5,6 +5,7 @@ wrapper adds no model capability, transport, retry, or durable-state mutation.
 """
 
 import hashlib
+import json
 import re
 
 from pao.retrieval import build_packet, parse_answer
@@ -137,7 +138,14 @@ class EvidenceProvider:
             snapshot, hits = self.reader.search(question, limit=8)
             self._request_snapshot = snapshot
             self._check(snapshot)
-            packet = build_packet(question, hits, self.context.interactive, max_passages=4)
+            metadata = (
+                self.reader.metadata_for_hits(hits, snapshot)
+                if getattr(self.reader, "metadata_enabled", False)
+                else None
+            )
+            packet = build_packet(
+                question, hits, self.context.interactive, max_passages=4, metadata=metadata
+            )
             if packet.evidence_missing:
                 self._check(snapshot)
                 return NOT_FOUND
@@ -157,7 +165,9 @@ class EvidenceProvider:
             if not 1 <= len(sources) <= 4:
                 return UNAVAILABLE
             footer = "\n\nSources:\n" + "\n".join(
-                f"[{index}] email {item['message_id']}; body {item['body_sha256']}; "
+                f"[{index}] "
+                + _metadata_footer(item)
+                + f"email {item['message_id']}; body {item['body_sha256']}; "
                 f"chars {item['start']}:{item['end']}"
                 for index, item in enumerate(sources, 1)
             )
@@ -167,3 +177,21 @@ class EvidenceProvider:
         except Exception:  # noqa: BLE001 -- final privacy boundary; never log private errors.
             self._request_snapshot = None
             return UNAVAILABLE
+
+
+def _metadata_footer(item):
+    if "email_metadata" not in item:
+        return ""
+    from pao.email_metadata import EmailMetadata
+
+    meta = EmailMetadata.model_validate_json(json.dumps(item["email_metadata"]))
+    # JSON string quoting prevents source newlines/control characters impersonating footers.
+    fields = {
+        "sender": meta.sender_text,
+        "address": meta.sender_address,
+        "subject": meta.subject,
+        "received_utc": meta.received_utc,
+        "sent_utc": meta.sent_utc,
+        "metadata_sha256": meta.source.sha256,
+    }
+    return json.dumps(fields, ensure_ascii=False, separators=(",", ":")) + "; "

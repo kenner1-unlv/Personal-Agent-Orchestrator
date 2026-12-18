@@ -63,7 +63,7 @@ def _expression(query, limit, *, maximum=8):
 
 
 class RagReader:
-    def __init__(self, dsn, scope_id, archive_root, *, cache_snapshot=False):
+    def __init__(self, dsn, scope_id, archive_root, *, cache_snapshot=False, metadata_store=None):
         if type(cache_snapshot) is not bool:
             raise ChatRetrievalError("chat_retrieval_cache_invalid")
         self._dsn = dsn
@@ -74,6 +74,17 @@ class RagReader:
         self._cache_snapshot = cache_snapshot
         self._cache_binding = (dsn, self.scope_id, self.archive_root)
         self._snapshot_cache = None
+        self.metadata_store = metadata_store
+
+    @property
+    def metadata_enabled(self):
+        return getattr(self, "metadata_store", None) is not None
+
+    @property
+    def extra_shutdown_seconds(self):
+        # Ordinary lexical+metadata search can spend90s selecting and30s enriching.
+        # HybridRagReader instead accounts for its shared90s query budget itself.
+        return 120 if self.metadata_enabled else 0
 
     def _capture_metadata(self, deadline):
         options = {"deadline": deadline} if deadline is not None else {}
@@ -168,12 +179,17 @@ class RagReader:
                 assert_current_snapshot(self._dsn, self.scope_id, snapshot)
             else:
                 assert_current_snapshot(self._dsn, self.scope_id, snapshot, deadline=deadline)
+            if self.metadata_enabled:
+                self.metadata_store.assert_current(self.scope_id, snapshot, deadline=deadline)
         except Exception:  # noqa: BLE001 -- never expose private database errors
             raise ChatRetrievalError("chat_retrieval_snapshot_unavailable") from None
 
     def search(self, query, limit=8):
         expression = _expression(query, limit)
         try:
+            if self.metadata_enabled:
+                snapshot, candidates = self.candidate_search(query, limit=20)
+                return snapshot, self.verify_hits(candidates[:limit], snapshot, max_hits=8)
             return self._search(expression, limit)
         except ChatRetrievalError:
             raise
@@ -191,11 +207,91 @@ class RagReader:
         """
         expression = _expression(query, limit, maximum=20)
         try:
-            return self._select(expression, limit, verify_originals=False, deadline=deadline)
+            deadline = (
+                deadline
+                if deadline is not None or not self.metadata_enabled
+                else time.monotonic() + 90
+            )
+            snapshot, hits = self._select(
+                expression, limit, verify_originals=False, deadline=deadline
+            )
+            if self.metadata_enabled:
+                from pao.hybrid_math import metadata_rank_fusion
+
+                messages = self.metadata_store.search(
+                    self.scope_id, snapshot, expression, deadline=deadline, limit=20
+                )
+                metadata_hits = self._message_candidates(messages, expression, snapshot, deadline)
+                hits = metadata_rank_fusion(
+                    [_hit(item) for item in hits], metadata_hits, limit=limit
+                )
+            return snapshot, hits
         except ChatRetrievalError:
             raise
         except Exception:  # noqa: BLE001 -- no private PG/source diagnostics
             raise ChatRetrievalError("chat_retrieval_unavailable") from None
+
+    def _message_candidates(self, messages, expression, snapshot, deadline):
+        # One provisional passage per parent, preferring body lexical relevance. No body/vector
+        # identity changes; independent selected-index/original proof still follows fusion.
+        if len(messages) > 20 or any(not re.fullmatch(r"[a-f0-9]{64}", mid) for mid in messages):
+            raise ChatRetrievalError("chat_metadata_query_invalid")
+        with connect(self._dsn) as raw:
+            raw.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            c = _CaptureBudget(raw, deadline, max_seconds=15)
+            rows = (
+                c.execute(
+                    "WITH q AS (SELECT websearch_to_tsquery('simple'::regconfig,%s) query) SELECT DISTINCT ON (p.message_id) p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id,q WHERE member.view_id=%s AND p.message_id=ANY(%s) ORDER BY p.message_id,ts_rank_cd(p.search,q.query) DESC,p.start_offset LIMIT 20",
+                    (expression, view_identity(self.scope_id, snapshot), messages),
+                ).fetchall()
+                if messages
+                else []
+            )
+        indexed = {
+            mid: _hit(
+                {
+                    "passage_id": pid,
+                    "message_id": mid,
+                    "start": start,
+                    "end": end,
+                    "text": body,
+                    "body_sha256": sha,
+                    "source": source,
+                }
+            )
+            for pid, mid, start, end, body, sha, source in rows
+        }
+        # Messages without body passages remain unanswerable by this body-evidence slice.
+        return [indexed[mid] for mid in messages if mid in indexed]
+
+    def metadata_for_hits(self, hits, snapshot):
+        if not self.metadata_enabled:
+            return {}
+        if not isinstance(hits, (tuple, list)) or len(hits) > 8:
+            raise ChatRetrievalError("chat_metadata_selection_invalid")
+        from pao.email_metadata import read_metadata
+
+        deadline = time.monotonic() + 30
+        manifest, records = self.metadata_store.ready(self.scope_id, snapshot, deadline=deadline)
+        messages = {m.message_id: m for m in manifest.messages}
+        budget = _OriginalBudget(
+            TrialLimits(
+                max_messages=8, max_files=8, max_input_bytes=512 * 1024, deadline_seconds=30
+            ),
+            deadline,
+        )
+        selected = {}
+        for hit in hits:
+            mid = _hit(hit)["message_id"]
+            if mid not in messages or mid not in records:
+                raise ChatRetrievalError("chat_metadata_parent_invalid")
+            if mid not in selected:
+                actual = read_metadata(private_root(self.archive_root), messages[mid], budget)
+                if actual != records[mid]:
+                    raise ChatRetrievalError("chat_metadata_original_mismatch")
+                selected[mid] = actual.model_dump(mode="json")
+        self.assert_current(snapshot, deadline=deadline)
+        return selected
 
     def verify_hits(self, hits, snapshot, *, max_hits=16, deadline=None):
         """Verify only CURRENT indexed selections, then independently hash originals.

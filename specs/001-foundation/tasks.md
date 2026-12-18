@@ -46,6 +46,12 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T035 Source-verified email sender/subject/time metadata in natural-language retrieval.
+  - [Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /
+    [feature012](../012-email-metadata/tasks.md). Default-off derived metadata candidate and
+    original-verified evidence/citations; code/tests in progress on separate stacked branch.
+    Sent/received/event times remain distinct; missing SMTP identity is not guessed. No attachments,
+    cost calculation, latest-mailbox guarantee or new live metadata access is implied.
 - [ ] T034 Natural-language hybrid retrieval using local embeddings plus PostgreSQL full-text search.
   - [Issue58](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58) /
     [concrete component and validation plan](../../docs/hybrid-retrieval-plan.md). Candidate

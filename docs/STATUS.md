@@ -1,5 +1,30 @@
 # Implementation status — 2026-12-09
 
+## Source-verified email metadata candidate — 2026-12-17
+
+[Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /
+[feature012](../specs/012-email-metadata/tasks.md): separate branch `feat/email-metadata`, stacked
+on unmerged59. Candidate code adds bounded original-marker normalization, immutable current-snapshot
+metadata builds, sender/subject candidate fusion, and source-verified budgeted metadata/citations.
+Missing SMTP/sent timestamps remain unknown; received time is never called sent time. Existing body
+passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1133 passed/1 platform
+skip, followed by45 current targeted metadata tests (including four later narrow regressions).
+Windows856 passed/282 database-platform skips. Ruff/format pass; hosted checks/review remain pending.
+No metadata schema/backfill/policy has been installed on Orin. Attachment extraction, cost
+calculation, full SMTP/.msg recovery and exhaustive/latest temporal queries remain separate.
+
+### Updated preceding hybrid rollout evidence
+
+Reviewed executable8fda20e passed all current-head CI/Codex; the private generation completed full
+coverage and independent final validation. The hybrid chat image is now active; two of three broad
+native natural-language pipeline probes produced cited answers, while pricing hit structured-answer
+validation and returned safe unavailable. Owner notes prices generally require still-unextracted PDF
+attachments; this is not a pricing-accuracy benchmark. Private answers were not exposed to the coding
+agent. These were direct calls through the activated provider configuration, NOT owner-originated
+Telegram messages; owner Telegram usefulness/receipt remains pending. The initial read-only role
+needed pgvector schema USAGE (no public-table SELECT/CREATE/write) in addition to hybrid SELECT.
+PR59/issue58 remain open. Earlier lexical-only/no-live-change statements below describe prior stages.
+
 ## Hybrid semantic retrieval implementation candidate — 2026-12-17
 
 Owner subsequently authorized a supervised pre-merge rollout. PR59/issue58 remain open.
