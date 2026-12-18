@@ -134,7 +134,7 @@ def test_cited_structured_answers_are_only_structurally_accepted(status):
         '{"status":"missing","answer":"Unknown","citations":[],"extra":true}',
         '{"status":"missing","status":"answered","answer":"Unknown","citations":[]}',
         '{"status":[],"answer":"Unknown","citations":[]}',
-        '{"status":"missing","answer":"","citations":[]}',
+        '{"status":"answered","answer":"","citations":["C1"]}',
         "x" * 3501,
     ],
 )

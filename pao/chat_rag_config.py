@@ -20,6 +20,7 @@ class RetrievalPolicy(BaseModel):
     archive_root: str
     owner_binding_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     hybrid: HybridSettings | None = None
+    email_metadata: bool = False
 
 
 def _digest(path):
@@ -65,10 +66,16 @@ def connect_retrieval(config, base, *, runtime_owner=None):
     from pao.chat_retrieval import RagReader
 
     binding = RetrievalBinding(config, runtime_owner)
+    metadata_store = None
+    if binding.policy.email_metadata:
+        from pao.email_metadata_store import MetadataStore
+
+        metadata_store = MetadataStore(binding.reader_secret.get_secret_value())
     reader = RagReader(
         binding.reader_secret.get_secret_value(),
         binding.policy.scope_id,
         Path(binding.policy.archive_root),
+        **({"metadata_store": metadata_store} if metadata_store is not None else {}),
     )
     if binding.policy.hybrid is not None and binding.policy.hybrid.enabled:
         from pao.embedding_provider import OllamaEmbeddingProvider

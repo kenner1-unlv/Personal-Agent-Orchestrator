@@ -50,7 +50,14 @@ class HybridRagReader:
 
     @property
     def extra_shutdown_seconds(self):
-        return self.settings.query_deadline_seconds + 30
+        return self.settings.query_deadline_seconds + 30 + (30 if self.metadata_enabled else 0)
+
+    @property
+    def metadata_enabled(self):
+        return getattr(self.lexical, "metadata_enabled", False)
+
+    def metadata_for_hits(self, hits, snapshot):
+        return self.lexical.metadata_for_hits(hits, snapshot) if self.metadata_enabled else {}
 
     def close(self):
         self.embedder.close()
