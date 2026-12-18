@@ -168,7 +168,12 @@ def test_existing_conversation_routes_verified_evidence_and_honors_pause(pause_d
     assert "WRONG_OLD_FACT" not in json.dumps(captured)
     if not pause_during_model:
         assert len(sent) == 1 and "14 May 2027" in sent[0]
-        assert evidence[0]["message_id"] in sent[0] and evidence[0]["body_sha256"] in sent[0]
+        assert (
+            evidence[0]["message_id"] not in sent[0] and evidence[0]["body_sha256"] not in sent[0]
+        )
+        assert (
+            evidence[0]["message_id"] in store.reply and evidence[0]["body_sha256"] in store.reply
+        )
 
 
 def test_default_disabled_and_unknown_fields(config):

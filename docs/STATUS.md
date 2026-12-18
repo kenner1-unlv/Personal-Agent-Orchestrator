@@ -1,5 +1,22 @@
 # Implementation status — 2026-12-09
 
+## Conversational evidence candidate — 2026-12-18
+
+Owner rejected technical hash-heavy default replies and reported a component-specific miss.
+[Issue63](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/63) /
+[feature013](../specs/013-conversational-evidence/tasks.md), separate stacked branch. Candidate
+keeps raw verified provenance in existing reply storage, sends natural text by default, and resolves
+stored sources on explicit request with fresh original/current-scope checks, including after restart.
+No schema/permission change. Bounded prior owner-question context helps explicit follow-ups; prior
+assistant claims are not evidence. Component ambiguity/partial support is not treated as success.
+Local tests/review in progress; this candidate is NOT active on the bot yet.
+
+An owner trial also exposed uncertain-send queue blocking. Operator abandoned the earlier attempt
+without resending or asserting its external outcome, retained a private audit, and later owner
+question produced a cited reply with Telegram API acknowledgement. Physical receipt/semantic
+usefulness remain separate. [Issue62](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/62)
+tracks permanent visible owner-controlled recovery; no automatic replay or barrier bypass added.
+
 ## Source-verified email metadata candidate — 2026-12-17
 
 [Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /

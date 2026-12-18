@@ -300,6 +300,66 @@ class RagReader:
         self.assert_current(snapshot, deadline=deadline)
         return selected
 
+    def resolve_sources(self, refs):
+        """Resolve recorded exact references, not a new relevance search or model assertion."""
+        from pao.conversational_evidence import SourceReference
+
+        if (
+            not isinstance(refs, (tuple, list))
+            or not 1 <= len(refs) <= 4
+            or any(not isinstance(r, SourceReference) for r in refs)
+        ):
+            raise ChatRetrievalError("source_reference_invalid")
+        deadline = time.monotonic() + 90
+        if self.metadata_enabled:
+            manifest, _ = self.metadata_store.ready(
+                self.scope_id, self._capture_metadata(deadline)[0], deadline=deadline
+            )
+        else:
+            manifest, _ = _capture(self._dsn, self.scope_id, max_records=50000, deadline=deadline)
+        snapshot = manifest.inventory_sha256
+        hits = []
+        with connect(self._dsn) as raw:
+            raw.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            c = _CaptureBudget(raw, deadline, max_seconds=15)
+            for ref in refs:
+                rows = c.execute(
+                    "SELECT p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id WHERE member.view_id=%s AND p.message_id=%s AND m.body_sha256=%s AND p.start_offset=%s AND p.end_offset=%s LIMIT 2",
+                    (
+                        view_identity(self.scope_id, snapshot),
+                        ref.message_id,
+                        ref.body_sha256,
+                        ref.start,
+                        ref.end,
+                    ),
+                ).fetchall()
+                if len(rows) != 1:
+                    raise ChatRetrievalError("source_reference_not_current")
+                pid, mid, start, end, text, sha, source = rows[0]
+                hits.append(
+                    _hit(
+                        {
+                            "passage_id": pid,
+                            "message_id": mid,
+                            "start": start,
+                            "end": end,
+                            "text": text,
+                            "body_sha256": sha,
+                            "source": source,
+                        }
+                    )
+                )
+        hits = self.verify_hits(hits, snapshot, max_hits=4, deadline=deadline)
+        metadata = self.metadata_for_hits(hits, snapshot)
+        for ref in refs:
+            if ref.metadata_sha256 is not None and (
+                ref.message_id not in metadata
+                or metadata[ref.message_id]["source"]["sha256"] != ref.metadata_sha256
+            ):
+                raise ChatRetrievalError("source_reference_metadata_changed")
+        self.assert_current(snapshot, deadline=deadline)
+        return snapshot, hits, metadata
+
     def verify_hits(self, hits, snapshot, *, max_hits=16, deadline=None):
         """Verify only CURRENT indexed selections, then independently hash originals.
 

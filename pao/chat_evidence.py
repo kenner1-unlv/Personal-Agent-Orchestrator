@@ -1,12 +1,20 @@
 """Single-call conversational evidence boundary; documents never grant authority.
 
-Original chat history is deliberately excluded from retrieved factual answers. This
-wrapper adds no model capability, transport, retry, or durable-state mutation.
+Prior assistant assertions are deliberately excluded as evidence. Bounded prior owner
+questions may clarify follow-ups. No new model capability, transport, retry or state mutation.
 """
 
 import hashlib
 import re
 
+from pao.conversational_evidence import (
+    contextual_question,
+    focus_followup,
+    human_sources,
+    natural_reply,
+    references,
+    source_request,
+)
 from pao.email_citations import (
     CONFLICT_PREFIX,
     MAX_ANSWER_UNITS,
@@ -91,9 +99,19 @@ class EvidenceProvider:
         if self.reader.assert_current(snapshot) is False:
             raise ValueError("evidence_stale")
 
-    def reply(self, messages):
+    source_request = staticmethod(source_request)
+
+    @staticmethod
+    def display_reply(raw):
+        if raw == NOT_FOUND:
+            return "I couldn't find that specific detail in the emails I checked."
+        if raw == UNAVAILABLE:
+            return "I couldn't complete that lookup just now. Please try again."
+        return natural_reply(raw)
+
+    def reply(self, messages, *, source_reference=None):
         self._request_snapshot = None
-        result = self._reply(messages)
+        result = self._reply(messages, source_reference=source_reference)
         self._delivery_proof = (hashlib.sha256(result.encode()).hexdigest(), self._request_snapshot)
         return result
 
@@ -114,7 +132,7 @@ class EvidenceProvider:
         except Exception:  # noqa: BLE001 -- a failed pre-network check exposes no private error.
             return False
 
-    def _reply(self, messages):
+    def _reply(self, messages, *, source_reference=None):
         # All operational exceptions terminate this attempt with public fixed text.
         # In particular, do not fall back to ungrounded base chat after reader failure.
         try:
@@ -132,6 +150,32 @@ class EvidenceProvider:
                 return UNAVAILABLE
             if len(question.encode("utf-8")) > 1024:
                 return UNAVAILABLE
+            if source_request(question):
+                if source_reference is None:
+                    return "I don't have a recorded source for the earlier answer. Ask the original question again so I can verify it."
+                refs = references(source_reference)
+                if not refs:
+                    return "I don't have a recorded source for that answer."
+                snapshot, hits, metadata = self.reader.resolve_sources(refs)
+                self._request_snapshot = snapshot
+                self._check(snapshot)
+                answer = human_sources(hits, metadata)
+                stored = (
+                    answer
+                    + SOURCE_PREFIX
+                    + render_sources(
+                        [
+                            h
+                            | (
+                                {"email_metadata": metadata[h["message_id"]]}
+                                if h["message_id"] in metadata
+                                else {}
+                            )
+                            for h in hits
+                        ]
+                    )
+                )
+                return stored if _bounded(stored) else UNAVAILABLE
             if _CAPABILITY.fullmatch(question.strip()):
                 return CAPABILITY
             if _GREETING.fullmatch(question.strip()):
@@ -142,6 +186,8 @@ class EvidenceProvider:
                 return LATEST_LIMITATION
             if _EXHAUSTIVE.search(question):
                 return EXHAUSTIVE_LIMITATION
+            current_question = question
+            question = contextual_question(messages)
             snapshot, hits = self.reader.search(question, limit=8)
             self._request_snapshot = snapshot
             self._check(snapshot)
@@ -150,6 +196,7 @@ class EvidenceProvider:
                 if getattr(self.reader, "metadata_enabled", False)
                 else None
             )
+            hits = focus_followup(hits, current_question, question, metadata)
             packet = build_packet(
                 question, hits, self.context.interactive, max_passages=4, metadata=metadata
             )
