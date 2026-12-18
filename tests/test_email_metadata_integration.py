@@ -64,6 +64,31 @@ def test_subject_and_sender_terms_find_verified_parent_without_body_match(metada
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    "corpus",
+    [
+        {
+            "first": {"sender": address, "subject": "Harbor notice"},
+            "second": {
+                "sender": "Other person <other@elsewhere.test>",
+                "subject": "Different topic",
+            },
+        }
+        for address in ["riley@example.test", "RILEY@example.test", "case.alias+tag@example.test"]
+    ],
+    indirect=True,
+)
+def test_exact_address_only_sender_does_not_require_name_in_subject_or_body(metadata):
+    corpus, _store, values = metadata
+    address = next(v.sender_text for v in values if v.message_id == corpus.first)
+    snapshot, hits = corpus.reader.search(address)
+    assert [h["message_id"] for h in hits] == [corpus.first]
+    facts = corpus.reader.metadata_for_hits(hits, snapshot)
+    assert facts[corpus.first]["sender_address"] == address.casefold()
+    assert address.casefold() not in hits[0]["text"].casefold()
+
+
+@pytest.mark.integration
 def test_pipeline_metadata_is_untrusted_budgeted_and_footer_deterministic(metadata):
     corpus, _store, _values = metadata
     base = Base()

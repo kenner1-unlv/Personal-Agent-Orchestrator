@@ -24,13 +24,20 @@ database = email_fixtures.database
 
 
 @pytest.fixture
-def corpus(database, tmp_path):
+def corpus(database, tmp_path, request):
     dsn, reader, role = database
     mail = email_fixtures.Mail(tmp_path)
+    options = getattr(request, "param", {})
     first = mail.add(
-        "first", "2027-01-01T12:00:00Z", body="Synthetic invoice USD 25.00 is NOT paid.😀"
+        "first",
+        "2027-01-01T12:00:00Z",
+        **({"body": "Synthetic invoice USD 25.00 is NOT paid.😀"} | options.get("first", {})),
     )
-    second = mail.add("second", "2027-01-02T12:00:00Z", body="Synthetic delivery tomorrow.")
+    second = mail.add(
+        "second",
+        "2027-01-02T12:00:00Z",
+        **({"body": "Synthetic delivery tomorrow."} | options.get("second", {})),
+    )
     manifest = mail.manifest()
     catalog = {
         m.message_id + "/" + s.filename: s.model_dump(mode="json")

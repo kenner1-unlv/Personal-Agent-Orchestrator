@@ -36,7 +36,7 @@ class _OriginalBudget(_Budget):
             raise ChatRetrievalError("chat_retrieval_deadline")
 
 
-def _expression(query, limit, *, maximum=8):
+def _expression(query, limit, *, maximum=8, email_addresses=False):
     if (
         not isinstance(query, str)
         or not query.strip()
@@ -50,11 +50,14 @@ def _expression(query, limit, *, maximum=8):
             raise ChatRetrievalError("chat_retrieval_query_invalid")
     except UnicodeError:
         raise ChatRetrievalError("chat_retrieval_query_invalid") from None
+    pattern = r"[^\W_]+(?:[-./][^\W_]+)*"
+    if email_addresses:
+        from pao.email_metadata import ADDRESS
+
+        pattern = "(?:" + ADDRESS + ")|(?:" + pattern + ")"
     tokens = list(
         dict.fromkeys(
-            token
-            for token in re.findall(r"[^\W_]+(?:[-./][^\W_]+)*", query.casefold())
-            if token not in STOPWORDS
+            token for token in re.findall(pattern, query.casefold()) if token not in STOPWORDS
         )
     )
     if len(tokens) > 32:
@@ -219,7 +222,11 @@ class RagReader:
                 from pao.hybrid_math import metadata_rank_fusion
 
                 messages = self.metadata_store.search(
-                    self.scope_id, snapshot, expression, deadline=deadline, limit=20
+                    self.scope_id,
+                    snapshot,
+                    _expression(query, limit, maximum=20, email_addresses=True),
+                    deadline=deadline,
+                    limit=20,
                 )
                 metadata_hits = self._message_candidates(messages, expression, snapshot, deadline)
                 hits = metadata_rank_fusion(

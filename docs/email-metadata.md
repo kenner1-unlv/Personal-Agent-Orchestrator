@@ -26,7 +26,9 @@ embedding identity changes; no `.msg` parser, attachment extraction or event-dat
 
 Default policy `email_metadata:false` preserves the existing reader. Enabling it requires complete
 current metadata coverage. Per source snapshot, sender/display address/subject form a `simple`
-full-text search expression. At most20 metadata parent candidates yield one provisional body passage
+full-text search expression. Complete explicit mailbox tokens are preserved for metadata queries,
+matching PostgreSQL's email lexemes instead of splitting away the address separator. Existing
+body-only query tokenization stays unchanged. At most20 metadata parent candidates yield one provisional body passage
 each (prefer highest body lexical rank, then original offset). Subject-only/metadata-only messages
 without any body passage remain outside this body-evidence slice.
 
