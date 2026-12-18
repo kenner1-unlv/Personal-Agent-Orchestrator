@@ -96,7 +96,7 @@ def natural_reply(raw):
     return answer
 
 
-def contextual_question(messages):
+def contextual_question(messages, *, term_budget=True):
     current = messages[-1]["content"]
     if len(current.encode()) > 256 or not re.search(
         r"^(?:and\s+)?(?:what|how)\s+about\b|^(?:when|who|what|where|why|how)\b.{0,60}\b(?:that|it|those|these)\b",
@@ -117,14 +117,29 @@ def contextual_question(messages):
             or re.fullmatch(r"(?:hi|hello|hey|thanks|thank you)[.!?\s]*", prior, re.IGNORECASE)
         ):
             continue
-        result = (
-            "Earlier owner question for context only, NOT evidence: "
-            + prior
-            + "\nCurrent question: "
-            + current
-        )
-        if len(result.encode()) <= 1024:
-            return result
+        from pao.chat_retrieval import ChatRetrievalError, _expression
+
+        # Budget against the ACTUAL reader tokenizer, including context labels, and keep
+        # every current-request term. Only the optional previous question may be shortened.
+        prior_words = prior.split()
+        while prior_words:
+            result = (
+                "Earlier owner question excerpt for context only, NOT evidence: "
+                + " ".join(prior_words)
+                + "\nCurrent question: "
+                + current
+            )
+            if len(result.encode()) <= 1024:
+                if not term_budget:
+                    return result
+                try:
+                    _expression(result, 8)
+                    _expression(result, 8, email_addresses=True)
+                except ChatRetrievalError:
+                    pass
+                else:
+                    return result
+            prior_words.pop()
     return current
 
 
@@ -160,6 +175,50 @@ def focus_followup(hits, current, contextual, metadata):
         return len(positive & found) - len(negative & found)
 
     return sorted(hits, key=score, reverse=True)
+
+
+def date_ambiguity(question, selected):
+    """Conservative clarification signal, not a date extractor or complete timeline.
+
+    Only short, single-date passages with contrasting subjects and no requested
+    distinguishing term qualify. Complex/quoted chains are left to normal bounded reasoning.
+    """
+    if not re.search(r"\b(?:when|arriv\w*|date|timing)\b", question, re.IGNORECASE):
+        return None
+    from pao.passage_store import STOPWORDS
+
+    def words(value):
+        return {
+            t[:-1] if len(t) > 4 and t.endswith("s") and not t.endswith("ss") else t
+            for t in re.findall(r"[^\W_]+", value.casefold())
+            if not t.isdigit()
+        }
+
+    dated = {}
+    pattern = r"\b\d{4}-\d{2}-\d{2}\b|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:,?\s+\d{4})?\b"
+    for h in selected:
+        info = h.get("email_metadata")
+        if not info or not info.get("subject") or len(h["text"]) > 800:
+            continue
+        dates = {s.casefold() for s in re.findall(pattern, h["text"], re.IGNORECASE)}
+        if len(dates) != 1:
+            continue
+        dated.setdefault(h["message_id"], (dates, words(info["subject"]) | words(h["text"])))
+    if len(dated) < 2 or len({next(iter(v[0])) for v in dated.values()}) < 2:
+        return None
+    sets = [v[1] for v in dated.values()]
+    common = set.intersection(*sets)
+    discriminating = set.union(*sets) - common
+    query = (
+        words(question)
+        - set(STOPWORDS)
+        - words(
+            "earlier owner question excerpt context only not evidence current what when how about do does mean arrival timing packaging shipment"
+        )
+    )
+    if not (query & common) or query & discriminating:
+        return None
+    return "I found different details in the matching emails. Which shipment or item do you mean?"
 
 
 def human_sources(hits, metadata):

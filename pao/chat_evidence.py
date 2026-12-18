@@ -9,6 +9,7 @@ import re
 
 from pao.conversational_evidence import (
     contextual_question,
+    date_ambiguity,
     focus_followup,
     human_sources,
     natural_reply,
@@ -182,12 +183,15 @@ class EvidenceProvider:
                 answer = self.base.reply([{"role": "user", "content": question}])
                 self.policy_check()
                 return answer if _bounded(answer) and len(answer) <= 1800 else UNAVAILABLE
-            if _RECENCY.search(question) or (_LAST.search(question) and _EMAIL.search(question)):
-                return LATEST_LIMITATION
-            if _EXHAUSTIVE.search(question):
-                return EXHAUSTIVE_LIMITATION
             current_question = question
+            limits_question = contextual_question(messages, term_budget=False)
             question = contextual_question(messages)
+            if _RECENCY.search(limits_question) or (
+                _LAST.search(limits_question) and _EMAIL.search(limits_question)
+            ):
+                return LATEST_LIMITATION
+            if _EXHAUSTIVE.search(limits_question):
+                return EXHAUSTIVE_LIMITATION
             snapshot, hits = self.reader.search(question, limit=8)
             self._request_snapshot = snapshot
             self._check(snapshot)
@@ -204,6 +208,10 @@ class EvidenceProvider:
                 self._check(snapshot)
                 return NOT_FOUND
             self._check(snapshot)
+            clarification = date_ambiguity(current_question, packet.citations)
+            if clarification is not None:
+                stored = clarification + SOURCE_PREFIX + render_sources(packet.citations)
+                return stored if _bounded(stored) else UNAVAILABLE
             reply = self.base.reply(list(packet.messages))
             self._check(snapshot)
             parsed = parse_answer(reply, packet)

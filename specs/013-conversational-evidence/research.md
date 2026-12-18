@@ -12,3 +12,9 @@ candidates for explicit follow-ups; no new filtering authority or universal reca
 
 Native word-match counts cannot prove intended-fact relevance. Actual model/component and owner
 acceptance are required; do not call a citation match semantic success.
+
+Actual Bolt toy test: explicit component follow-up passed; broad-group ambiguity failed (first
+component only). Do not represent the latter as a pass. Add conservative deterministic clarification
+for bounded short single-date contrasted passages with no requested distinguishing term, rather
+than adding repeated inference or claiming broad date understanding. Currentness/proof still gates
+the clarification. Long/multi-date chains and uncertain cases remain normal bounded reasoning.

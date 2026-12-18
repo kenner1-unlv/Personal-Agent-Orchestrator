@@ -21,6 +21,16 @@ for explicit follow-ups reorders existing verified candidates only and makes no 
 recall guarantee. Trusted instructions require distinct component facts, partial-support disclosure
 and a concise clarification when ambiguous, not substitution of a related item's date.
 
+Context is budgeted against the actual reader's32-term tokenizer, including explanatory labels;
+only optional prior question text can shorten. Recency/exhaustive limitations inspect untrimmed
+effective owner context BEFORE retrieval, so a follow-up cannot bypass them through truncation.
+
+Native synthetic testing found that instructions alone still let Bolt choose the first component
+for a broad group question. A narrow deterministic cue now clarifies before inference when short
+single-date passages have differing details, a shared query topic and no requested distinguishing
+term. It does not extract a timeline, claim the dates are arrival facts, handle complex quoted
+chains, or guarantee general ambiguity detection. Specific requested-item queries bypass that cue.
+
 Native audit word overlap alone does not establish that the exact intended correspondence/fact was
 selected. Synthetic model/component and owner actual usefulness tests remain adoption gates.
 No cloud/tools, attachment parsing, new read scope, uncertain retry or queue-barrier relaxation.

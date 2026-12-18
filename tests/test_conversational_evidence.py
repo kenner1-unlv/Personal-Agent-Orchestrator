@@ -7,6 +7,7 @@ import pytest
 from pao.chat_evidence import UNAVAILABLE, EvidenceProvider
 from pao.conversational_evidence import (
     contextual_question,
+    date_ambiguity,
     focus_followup,
     natural_reply,
     references,
@@ -192,3 +193,63 @@ def test_self_contained_semantic_ranks_are_not_replaced_by_word_overlap():
         focus_followup(original, "When will the bill settle?", "When will the bill settle?", None)
         is original
     )
+
+
+def test_generic_group_date_query_clarifies_distinct_subjects_before_model_choice():
+    stoppers = make_hits(body="Fictional Juniper stoppers arrive 2027-05-01.")[0]
+    vials = make_hits(count=2, body="Fictional Juniper vials arrive 2027-05-12.")[1]
+    stoppers["email_metadata"] = metadata_for(stoppers, subject="Synthetic Juniper stoppers")
+    vials["email_metadata"] = metadata_for(vials, subject="Synthetic Juniper vials")
+    assert "?" in date_ambiguity(
+        "When will the fictional Juniper packaging arrive?", [stoppers, vials]
+    )
+    assert date_ambiguity("When will the Juniper vials arrive?", [stoppers, vials]) is None
+
+
+def test_date_signal_does_not_treat_long_quoted_chains_as_component_facts():
+    one = make_hits(body="Fictional Juniper vials arrive 2027-05-01; earlier quote 2027-04-20.")[0]
+    two = make_hits(count=2, body="Fictional Juniper stoppers arrive 2027-05-12.")[1]
+    for h in [one, two]:
+        h["email_metadata"] = metadata_for(h)
+    assert date_ambiguity("When will Juniper packaging arrive?", [one, two]) is None
+
+
+def test_contextual_followup_respects_real_reader_term_budget_and_keeps_current_request():
+    from pao.chat_retrieval import _expression
+
+    prior = " ".join("searchable" + chr(97 + i) for i in range(25))
+    current = "What about the vials?"
+    result = contextual_question(
+        [{"role": "user", "content": prior}, {"role": "user", "content": current}]
+    )
+    assert result.endswith(current)
+    _expression(result, 8)
+    _expression(result, 8, email_addresses=True)
+
+
+@pytest.mark.parametrize(
+    "prior", ["What is the latest email about Juniper?", "How many emails mention Juniper?"]
+)
+def test_followups_cannot_bypass_inherited_recency_or_exhaustive_limitations(prior):
+    base = Base()
+    reader = Reader(make_hits())
+    p = EvidenceProvider(base, reader, lambda: None)
+    reply = p.reply(
+        [
+            {"role": "user", "content": prior},
+            {"role": "assistant", "content": "A limitation applies."},
+            {"role": "user", "content": "What about the vials?"},
+        ]
+    )
+    assert ("ordering" in reply or "counts" in reply) and not reader.searches and not base.calls
+
+
+def test_trimming_search_context_never_trims_away_an_inherited_limitation():
+    prior = " ".join("searchable" + chr(97 + i) for i in range(25)) + " latest email"
+    base = Base()
+    reader = Reader(make_hits())
+    p = EvidenceProvider(base, reader, lambda: None)
+    result = p.reply(
+        [{"role": "user", "content": prior}, {"role": "user", "content": "What about the vials?"}]
+    )
+    assert "ordering" in result and not reader.searches and not base.calls
