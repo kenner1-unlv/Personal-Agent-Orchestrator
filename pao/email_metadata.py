@@ -47,7 +47,7 @@ def timestamp(value):
         return None, "invalid"
     try:
         if not re.fullmatch(
-            r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)", value
+            r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)", value
         ):
             raise ValueError()
         if value.endswith("-00:00") or (
@@ -55,7 +55,13 @@ def timestamp(value):
         ):
             raise ValueError()
         parsed = datetime.fromisoformat(value)
-        return parsed.astimezone(UTC).isoformat(), "available"
+        utc = parsed.astimezone(UTC).replace(microsecond=0).isoformat()
+        fraction = re.search(r"\.(\d{1,9})(?:Z|[+-]\d\d:\d\d)$", value)
+        # Python datetime truncates beyond microseconds. Preserve the ORIGINAL fractional
+        # digits while converting the integral UTC second, rather than losing source precision.
+        if fraction:
+            utc = utc[:-6] + "." + fraction[1] + "+00:00"
+        return utc, "available"
     except (ValueError, OverflowError):
         return None, "invalid"
 

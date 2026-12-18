@@ -8,8 +8,10 @@ on unmerged59. Candidate code adds bounded original-marker normalization, immuta
 metadata builds, sender/subject candidate fusion, and source-verified budgeted metadata/citations.
 Missing SMTP/sent timestamps remain unknown; received time is never called sent time. Existing body
 passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1133 passed/1 platform
-skip, followed by45 current targeted metadata tests (including four later narrow regressions).
-Windows856 passed/282 database-platform skips. Ruff/format pass; hosted checks/review remain pending.
+skip, followed by52 current targeted metadata tests (including later narrow regressions).
+Windows862 passed/283 database-platform skips. Ruff/format pass; hosted checks/review remain pending.
+Codex identified fractional timestamp compatibility: parser now accepts existing1..9-digit export
+precision and preserves original fractional digits while converting the integral second to UTC.
 No metadata schema/backfill/policy has been installed on Orin. Attachment extraction, cost
 calculation, full SMTP/.msg recovery and exhaustive/latest temporal queries remain separate.
 

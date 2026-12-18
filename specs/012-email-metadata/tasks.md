@@ -17,8 +17,9 @@
 
 ## Delivery
 - [ ] T008 Update status/roadmap, run Ruff/full pytest/Gitleaks, publish issue-linked stacked PR and fresh CI/Codex.
-  - Local full disposable PG/vector suite1133 passed/1 platform skip; four later narrow regression
-    cases verified separately. Ruff/format clean; hosted checks/review remain a distinct gate.
+  - Local full disposable PG/vector suite1133 passed/1 platform skip;52 current targeted metadata
+    cases verified separately. Windows862 passed/283 skips. Codex fractional-precision finding fixed;
+    fresh hosted checks/review remain a distinct gate.
 - [ ] T009 Separately validate native coverage/grants/performance/rollback and owner Telegram receipt/usefulness; no automatic merge.
 
 T002 precedes T003/T004/T005; T006 depends T003/T005; T007 precedes T008; T009 requires reviewed

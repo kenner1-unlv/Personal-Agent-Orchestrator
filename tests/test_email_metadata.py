@@ -59,6 +59,23 @@ def test_received_and_sent_are_distinct_and_timezone_equivalent():
     assert value.sent_utc == "2027-01-02T12:00:00+00:00"
 
 
+@pytest.mark.parametrize("fraction", ["0", "123456", "0000000", "1234567", "123456789"])
+def test_export_fractional_precision_is_preserved_across_utc_normalization(fraction):
+    raw = "2027-01-02T12:00:00." + fraction + "+06:00"
+    expected = "2027-01-02T06:00:00." + fraction + "+00:00"
+    assert timestamp(raw) == (expected, "available")
+    assert timestamp(expected) == (expected, "available")
+    value = marker(receivedUtc=raw, sentUtc=raw)
+    assert value.received_utc == expected and value.sent_utc == expected
+
+
+def test_seven_digit_zero_utc_timestamp_used_by_existing_export_is_available():
+    assert (
+        marker(receivedUtc="2027-01-02T12:00:00.0000000Z").received_utc
+        == "2027-01-02T12:00:00.0000000+00:00"
+    )
+
+
 @pytest.mark.parametrize(
     "value",
     [

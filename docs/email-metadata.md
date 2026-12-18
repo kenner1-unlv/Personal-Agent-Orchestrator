@@ -8,7 +8,8 @@
 Only accepted `complete.json` source bytes provide metadata. Build/selected-read hash and bound
 each marker to its accepted parent. Sender text is not an authenticated identity: only a single
 explicit mailbox can yield sender_address; display-name-only exports remain unresolved. receivedUtc
-and optional sentUtc normalize independent timezone-aware instants to UTC; missing/invalid values
+and optional sentUtc normalize independent timezone-aware instants to UTC, preserving the existing
+export's1..9 fractional digits without microsecond truncation; missing/invalid values
 remain explicitly unknown. Do not use filesystem/export time or quoted body headers as email time.
 
 Subject/sender/received/sent data enter the same untrusted, whole-budgeted packet as body passages.
