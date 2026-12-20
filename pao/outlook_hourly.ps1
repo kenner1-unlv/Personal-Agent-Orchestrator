@@ -17,7 +17,10 @@ function Hash-Text([string]$text) {
 function Get-PaoExportFailureCount([object[]]$messages) {
     $counts = New-Object 'System.Collections.Generic.List[int]'
     foreach ($message in $messages) {
-        $match = [regex]::Match($message.ToString(),'^Finished\.\s*Failures:\s*([0-9]{1,6})(?:\.(?:\s+.*)?|\s*)$')
+        $text = $message.ToString() -replace '[\r\n]+$',''
+        $markers = [regex]::Matches($text,'(?i)Finished\.\s*Failures:').Count
+        if ($markers -gt 1 -or ($markers -eq 1 -and $text -match '[\r\n]')) { throw 'export_completion_unverified' }
+        $match = [regex]::Match($text,'^Finished\.[ \t]*Failures:[ \t]*([0-9]{1,6})(?:\.(?:[ \t]+.*)?|[ \t]*)$')
         if ($match.Success) { $counts.Add([int]$match.Groups[1].Value) }
     }
     if ($counts.Count -ne 1) { throw 'export_completion_unverified' }

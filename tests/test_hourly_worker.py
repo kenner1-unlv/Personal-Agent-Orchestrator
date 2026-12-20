@@ -386,7 +386,7 @@ def test_pinned_completion_summary_accepts_suffix_but_not_missing_duplicate_or_f
         $results+=((Get-PaoExportFailureCount @($line)) -eq 0)
     }
     $results+=((Get-PaoExportFailureCount @('Finished. Failures: 3. Synthetic text.')) -eq 3)
-    foreach($lines in @(@('missing marker'),@('prefix Finished. Failures: 0.'),@('Finished. Failures: 0.5'),@('Finished. Failures: 0.','Finished. Failures: 1.'))) {
+    foreach($lines in @(@('missing marker'),@('prefix Finished. Failures: 0.'),@('Finished. Failures: 0.5'),@('Finished. Failures: 0.','Finished. Failures: 1.'),@("Finished. Failures: 0.`nFinished. Failures: 1."),@('Finished. Failures: 0. Finished. Failures: 1.'),@('Finished. Failures: 0. finished. failures: 2.'))) {
         try { [void](Get-PaoExportFailureCount $lines);$results+=$false } catch {$results+=$true}
     }
     $results | ConvertTo-Json -Compress
@@ -400,4 +400,4 @@ def test_pinned_completion_summary_accepts_suffix_but_not_missing_duplicate_or_f
         check=True,
         **background_options(),
     )
-    assert json.loads(result.stdout) == [True] * 8
+    assert json.loads(result.stdout) == [True] * 11
