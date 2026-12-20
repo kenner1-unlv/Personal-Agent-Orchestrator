@@ -14,6 +14,18 @@ function Hash-Text([string]$text) {
     try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))).Replace('-','').ToLowerInvariant() }
     finally { $sha.Dispose() }
 }
+function Get-PaoExportFailureCount([object[]]$messages) {
+    $counts = New-Object 'System.Collections.Generic.List[int]'
+    foreach ($message in $messages) {
+        $text = $message.ToString() -replace '[\r\n]+$',''
+        $markers = [regex]::Matches($text,'(?i)Finished\.\s*Failures:').Count
+        if ($markers -gt 1 -or ($markers -eq 1 -and $text -match '[\r\n]')) { throw 'export_completion_unverified' }
+        $match = [regex]::Match($text,'^Finished\.[ \t]*Failures:[ \t]*([0-9]{1,6})(?:\.(?:[ \t]+.*)?|[ \t]*)$')
+        if ($match.Success) { $counts.Add([int]$match.Groups[1].Value) }
+    }
+    if ($counts.Count -ne 1) { throw 'export_completion_unverified' }
+    return $counts[0]
+}
 try {
     if (-not [Environment]::UserInteractive) { throw 'user_session_required' }
     # Reject a locked/input-unavailable desktop, never bypass it or manipulate focus.
@@ -127,8 +139,8 @@ public static class PaoHourlyDesktop {
         if ($actualHash -cne $env:PAO_HOURLY_EXPORTER_SHA) { throw 'sealed_exporter_changed' }
         $output = @(& $env:PAO_HOURLY_SCRIPT -Destination $env:PAO_HOURLY_DEST -StoreName $env:PAO_HOURLY_STORE -AllMail 2>&1 6>&1)
     } finally { $exportHash.Dispose(); $exportHandle.Dispose() }
-    $summary = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^Finished\.\s*Failures:\s*0\.?\s*$' })
-    if ($summary.Count -ne 1) { throw 'export_completion_unverified' }
+    $failures = Get-PaoExportFailureCount $output
+    if ($failures -ne 0) { throw 'export_reported_failures' }
     $stage = 'post_export'
     $script:snapshotDeadline = $clock.Elapsed.TotalSeconds + 120
     if ((Snapshot) -cne $before) { throw 'mail_changed_during_export' }
@@ -145,7 +157,7 @@ public static class PaoHourlyDesktop {
         'outlook_start_unavailable','profile_or_connection_mismatch','store_not_unique',
         'connection_changed','folder_quota','item_quota','readiness_timeout',
         'download_incomplete','mail_changed_during_snapshot','local_sync_not_stable',
-        'sealed_exporter_changed','export_completion_unverified','mail_changed_during_export')
+        'sealed_exporter_changed','export_completion_unverified','export_reported_failures','mail_changed_during_export')
     $code = 'outlook_operation_failed'
     if ($_.Exception.Message -cin $allowed) { $code = $_.Exception.Message }
     $errorClass = $_.Exception.GetType().Name
