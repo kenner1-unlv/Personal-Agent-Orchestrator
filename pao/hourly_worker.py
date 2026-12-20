@@ -37,7 +37,7 @@ class HourlySettings(ExportContract):
     execute_enabled: bool = False
     sync_seconds: int = Field(default=60, ge=60, le=600)
     readiness_timeout: int = Field(default=600, ge=120, le=1800)
-    process_timeout: int = Field(default=3600, ge=120, le=7200)
+    process_timeout: int = Field(default=1800, ge=120, le=3600)
 
     @property
     def binding_digest(self):
@@ -70,6 +70,9 @@ class HourlyJob(ExportContract):
     lease_fence: int = Field(ge=0)
     kind: Literal["outlook_filebot_hourly"]
     policy_sha256: Digest
+    min_sync_seconds: int = Field(ge=60, le=600)
+    sync_timeout_seconds: int = Field(ge=60, le=1800)
+    export_timeout_seconds: int = Field(ge=60, le=3600)
 
 
 class LocalExportProof(ExportContract):
@@ -218,11 +221,14 @@ def execute_export(settings, client, job, proof):
                     if no_link(ready_file).st_size > 4096:
                         raise WorkflowError("hourly_readiness_proof_invalid")
                     checkpoint = _read_private(ready_file)
-                    if checkpoint != {
-                        "run_id": str(job.run_id),
-                        "lease_fence": job.lease_fence,
-                        "ready": True,
-                    }:
+                    if (
+                        not isinstance(checkpoint, dict)
+                        or set(checkpoint) != {"run_id", "lease_fence", "ready"}
+                        or checkpoint.get("run_id") != str(job.run_id)
+                        or type(checkpoint.get("lease_fence")) is not int
+                        or checkpoint["lease_fence"] != job.lease_fence
+                        or checkpoint.get("ready") is not True
+                    ):
                         raise WorkflowError("hourly_readiness_proof_invalid")
                     ready = True
                 if now >= heartbeat:
@@ -290,6 +296,12 @@ def run_once(settings, client, executor=execute_export):
         job = HourlyJob.model_validate_json(json.dumps(packet["job"]))
         if job.policy_sha256 != settings.policy_sha256 or job.state != "queued":
             return {"code": "hourly_reconciliation_required"}
+        if (
+            settings.sync_seconds < job.min_sync_seconds
+            or settings.readiness_timeout > job.sync_timeout_seconds
+            or settings.process_timeout > job.export_timeout_seconds
+        ):
+            raise WorkflowError("hourly_granted_budget_mismatch")
         saved = {
             "run_id": str(job.run_id),
             "policy_sha256": settings.policy_sha256,

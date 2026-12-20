@@ -46,6 +46,7 @@ class Client:
         self.id = str(uuid4())
         self.policy = config.policy_sha256
         self.lost_claim = lost_claim
+        self.config = config
 
     def call(self, action, **fields):
         self.calls.append(action)
@@ -58,6 +59,9 @@ class Client:
                     "lease_fence": 0,
                     "kind": "outlook_filebot_hourly",
                     "policy_sha256": self.policy,
+                    "min_sync_seconds": self.config.sync_seconds,
+                    "sync_timeout_seconds": self.config.readiness_timeout,
+                    "export_timeout_seconds": self.config.process_timeout,
                 },
             }
         if action == "claim":
@@ -192,6 +196,23 @@ def test_locked_session_waits_without_contacting_orin(tmp_path, monkeypatch):
     assert client.calls == []
 
 
+def test_server_granted_budget_is_enforced_before_claim(tmp_path):
+    cfg = settings(tmp_path)
+    client = Client(cfg)
+    original = client.call
+
+    def restricted(action, **fields):
+        packet = original(action, **fields)
+        if action == "poll":
+            packet["job"]["min_sync_seconds"] = 120
+        return packet
+
+    client.call = restricted
+    with pytest.raises(WorkflowError, match="granted_budget_mismatch"):
+        run_once(cfg, client, executor)
+    assert client.calls == ["poll"]
+
+
 def test_readiness_deadline_kills_only_worker_child(tmp_path, monkeypatch):
     from pao import hourly_worker
 
@@ -203,6 +224,9 @@ def test_readiness_deadline_kills_only_worker_child(tmp_path, monkeypatch):
         lease_fence=1,
         kind="outlook_filebot_hourly",
         policy_sha256=cfg.policy_sha256,
+        min_sync_seconds=cfg.sync_seconds,
+        sync_timeout_seconds=cfg.readiness_timeout,
+        export_timeout_seconds=cfg.process_timeout,
     )
 
     class Process:

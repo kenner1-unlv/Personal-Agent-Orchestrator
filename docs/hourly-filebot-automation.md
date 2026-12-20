@@ -53,6 +53,8 @@ clarification does not authorize external replies or inventory posting without r
 defaults execute_enabled false. Enrolled worker binding covers private profile/store/paths and
 exporter/adapter hashes. The only execution action is the packaged AllMail adapter; job messages
 cannot choose commands or paths. An unavailable/locked desktop waits without polling/claiming.
+The server supplies approved sync/readiness/export budgets; incompatible local settings fail
+before claim. Deploy the corresponding updated wire with this client, not an older unbudgeted wire.
 Pending local journal state prevents another claim/export after a lost response or interruption.
 
 The adapter uses the exact selected profile/store, preserves the populated export destination,

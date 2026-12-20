@@ -9,7 +9,7 @@ was activated; existing services stayed running.
 
 The next branch adds a disabled one-shot Windows client and pinned AllMail adapter with private
 scope/hash binding, atomic claim/export journal, profile/store checks,60s online observation,
-bounded local snapshot readiness and independent completed-file verification. Nine synthetic
+bounded local snapshot readiness and independent completed-file verification. Ten synthetic
 tests and Windows PowerShell parse checks pass. No actual Outlook/export/filing/Telegram action
 has been performed by this candidate. Archive transfer, Filebot grant and result-return integration
 remain open; neither local export proof nor a delegated assertion counts as workflow completion.

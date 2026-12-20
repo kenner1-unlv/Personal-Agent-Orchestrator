@@ -82,6 +82,9 @@ def dispatch(queue, workflows, policy, data, *, worker_dispatch_enabled=False):
                 "lease_fence": row[2],
                 "kind": "outlook_filebot_hourly",
                 "policy_sha256": policy.digest,
+                "min_sync_seconds": policy.min_sync_seconds,
+                "sync_timeout_seconds": policy.sync_timeout_seconds,
+                "export_timeout_seconds": policy.export_timeout_seconds,
             },
         }
     if action not in {"claim", "heartbeat"} or set(data) != identity | {"run_id", "lease_fence"}:
