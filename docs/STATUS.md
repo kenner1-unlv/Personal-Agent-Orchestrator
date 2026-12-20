@@ -1,5 +1,12 @@
 # Implementation status — 2026-12-09
 
+## Mainline reconciliation — 2026-12-20
+
+Owner requires GitHub/main ahead of deployment: push, current-head CI/Codex review, merge into
+main, then deploy that exact reviewed revision. PR55,57,59,61,64 and72 are now merged into main;
+the remaining context-rollout evidence is reconciled in PR44. Stacked feature-branch merges alone
+are not releases. No runtime deployment, permission change or schedule activation during cleanup.
+
 ## Reviewed side-by-side installation — 2026-12-20
 
 PR73 merged into the conversational-evidence feature branch after current-head CI/Codex passed
@@ -263,6 +270,17 @@ atomic policy-replacement visibility passed. Normal Telegram questions now use r
 tools/cloud remain disabled and old image/settings preserved for guarded rollback. Synthetic PG
 was removed. Owner private-question receipt/quality remains pending, not inferred from tests.
 This documentation-only head needs fresh review; installed executable stays519cd7e.
+
+## Expanded Bolt context deployed — 2026-12-15
+
+Owner-authorized rollout of reviewed PR39 source a190692 is running on the Orin. Actual ARM64
+disposable PostgreSQL suite:274 passed/one platform skip. Synthetic17-message/10,425-character
+probe retained all turns and verified one32768 resident model. Bot uses interactive16384/document
+32768 budgets, output cap2048, history fetch64 then budget trim, and150s shutdown grace. Confirmed
+history/send fingerprints survived replacement; restart count zero. Old4K image/settings remain
+private rollback assets. Telegram3500-character boundary, source data, permissions/cloud controls
+remain unchanged. See [evidence](bot-context-deployment.md); fresh owner reply confirmation is
+separate from configuration/synthetic checks. Incremental intake implementation is separate work.
 
 ## One-shot source-cited owner email candidate — 2026-12-16
 

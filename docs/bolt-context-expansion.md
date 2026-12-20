@@ -1,4 +1,11 @@
-# Bolt context expansion: measured recommendation (not deployed)
+# Bolt context expansion: measured recommendation
+
+## Deployment update — 2026-12-15
+
+The owner subsequently authorized rollout. Reviewed source a190692 is running with shared32768
+resident capacity, interactive16384/document32768 logical budgets and up to2048 output tokens.
+See [deployment evidence and rollback](bot-context-deployment.md). Earlier proposal-only statements
+below describe the benchmark checkpoint, not the current deployment.
 
 Issue [#36](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/36).
 Independent of Outlook/corpus ingestion. All inference below used synthetic prompts on the existing
