@@ -59,6 +59,11 @@
 - [ ] W017 Owner weekday/time, DST/catch-up design and explicit reviewed weekly activation.
 
 ## Owner update: job-scoped agents and reusable authentication
+- [x] W024 Implement deterministic current-receipt ingestion reports using existing owner Telegram
+  queue, with duplicate/uncertain-write fencing and explicit incomplete/no-change distinctions.
+  Candidate tests only; [issue74](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/74).
+- [ ] W025 Merge reviewed report slice to main, install, run one actual exported-folder check and
+  verify a single Telegram report. API acceptance is separate from owner phone receipt.
 - [x] W019 Implement versioned roles/profiles, deterministic per-run session identity and durable
   create intent; bounded supported AHP creation/reconciliation with no uncertain respawn.
   Candidate only: synthetic host and disposable database tests, not native job completion.

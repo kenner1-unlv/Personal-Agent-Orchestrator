@@ -1,5 +1,20 @@
 # Implementation status — 2026-12-09
 
+## Ingestion-to-Telegram candidate — 2026-12-20
+
+Owner requested the first live loop test report, including a plain no-change notification.
+[Receipt reporter](ingestion-telegram-report.md) reopens canonical Orin intake receipts with
+current grant/checkpoint validation and reuses the existing paired-owner control queue. Fixed
+aggregate text, no inference or new outbox/schema. Incomplete/gap/unreadable results cannot claim
+all caught up; uncertain/sent attempts cannot be reset. No live notification or activation yet.
+
+Local tests: full Linux PostgreSQL/vector/recovery1312 passed/2 skipped before the final concurrent
+admission case; final targeted PostgreSQL reporter suite19 passed. Windows983 passed/331 skips
+before that additional database case. Ruff/format and Gitleaks pass. One supervised existing-folder
+check using the already-reviewed installed intake returned no_observed_changes with zero changed,
+missing or incomplete files. No new export directory, Outlook launch, optional RAG step or report
+send was performed by that check. CI/Codex/main merge must precede installing this reporter.
+
 ## Mainline reconciliation — 2026-12-20
 
 Owner requires GitHub/main ahead of deployment: push, current-head CI/Codex review, merge into

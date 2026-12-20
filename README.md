@@ -38,6 +38,10 @@ passed component validation; same-run Filebot/Telegram integration and full acce
 
 ### Website authentication
 
+[Ingestion status reports](docs/ingestion-telegram-report.md) are a separate, deterministic first
+loop milestone: existing exported-folder check to the paired-owner Telegram queue, not completed
+Filebot filing or an activated hourly schedule.
+
 Provision credentials directly in the Orin's private runtime through an SSH terminal, never chat,
 source, issue bodies or logs. Keep report/site permissions separate from credentials. Dedicated
 browser sessions persist between jobs. Reviewed adapters may sign in automatically using saved

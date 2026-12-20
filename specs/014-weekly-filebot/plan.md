@@ -23,6 +23,12 @@ instructions and model claims do not independently enforce the owner's review bo
 
 ## Structure and validation
 
+First notification milestone: owner-only [receipt reporter](../../pao/ingestion_report.py) verifies
+the stored intake notice under current authorization/checkpoint, renders fixed aggregate text,
+and inserts once into the existing Telegram control queue. This avoids another delivery service
+or ledger and works with the established sender. Test no-change, partial failures, wrong-owner,
+pause, duplicate and uncertain restart behavior before one reviewed supervised live report.
+
 - [Contracts](../../pao/filebot_contracts.py), [store](../../pao/filebot_store.py), restricted SSH wire.
 - [Bridge](../../bridge/) local connection, bounded dispatch/reconciliation, private pipe protocol.
 - [Research](research.md), [model](data-model.md), [wire](contracts/bridge.md), [guide](quickstart.md).
