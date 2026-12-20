@@ -30,11 +30,12 @@ LOCK = 71472015
 
 
 class ChatStore:
-    def __init__(self, dsn: str, owner: Owner, *, history_turns: int = 64):
+    def __init__(self, dsn: str, owner: Owner, *, history_turns: int = 64, filebot_commands=None):
         if type(history_turns) is not int or not 0 <= history_turns <= 128:
             raise ValueError("history_turn_limit")
         self._dsn, self.owner = dsn, owner
         self.history_turns = history_turns
+        self.filebot_commands = filebot_commands
 
     def connect(self):
         return psycopg.connect(
@@ -112,9 +113,17 @@ class ChatStore:
                     return False
                 command = text.strip()
                 kind, state, reply = "chat", "queued", None
-                if command.startswith("/"):
+                if command.startswith("/") and command.casefold() not in {"/source", "/sources"}:
                     kind, state = "control", "ready"
-                    if command == "/pause":
+                    if command == "/filebot_run":
+                        if self.filebot_commands is None:
+                            reply = "Filebot automation is not configured. No job started."
+                        else:
+                            try:
+                                reply = self.filebot_commands.request_check(update_id)
+                            except Exception:  # noqa: BLE001 -- never expose private runtime exceptions
+                                reply = "Filebot request could not be confirmed. Check its status before retrying."
+                    elif command == "/pause":
                         c.execute("UPDATE pao_chat.settings SET paused=true WHERE id=1")
                         c.execute(
                             "UPDATE pao_chat.inbox SET state='cancelled' WHERE kind IN ('chat','evidence') "
@@ -217,6 +226,15 @@ class ChatStore:
             if row["state"] == "sent":
                 messages.append({"role": "assistant", "content": row["reply"]})
         return messages
+
+    def source_reference(self, update_id: int):
+        """Prior delivered evidence only. Raw provenance stays private in existing storage."""
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT kind,reply FROM pao_chat.inbox WHERE update_id<%s AND kind IN ('chat','evidence') AND state='sent' ORDER BY update_id DESC LIMIT 1",
+                (update_id,),
+            ).fetchone()
+        return row["reply"] if row and row["kind"] == "evidence" else None
 
     def finish(self, update_id: int, reply: str, *, attempt: int, evidence: bool = False) -> bool:
         # Recovery can requeue/reclaim the same update while an old model call is still alive.

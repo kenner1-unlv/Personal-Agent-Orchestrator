@@ -1,0 +1,16 @@
+{
+  "name": "pao-filebot-bridge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@microsoft/agent-host-protocol": "1.1.0",
+    "ws": "8.23.4"
+  }
+}

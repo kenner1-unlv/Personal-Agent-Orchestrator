@@ -25,6 +25,7 @@ from pao.export_gate import (
     parse_export_request,
 )
 from pao.export_store import private_root, sync_directory
+from pao.processes import background_options
 
 
 class WorkerConfig(ExportContract):
@@ -85,6 +86,7 @@ class SSHClient:
             stderr=subprocess.DEVNULL,
             timeout=60,
             check=False,
+            **background_options(),
         )
         if result.returncode or len(result.stdout) > 16384:
             raise ExportGateError("export_transport_failed")
@@ -221,7 +223,11 @@ def make_manifest(request, payloads):
 def run_process(command, env, client, request, timeout, config):
     """Discard private application output; renew lease and bound the worker-owned process."""
     with subprocess.Popen(
-        command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        command,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **background_options(),
     ) as process:
         start = time.monotonic()
         try:

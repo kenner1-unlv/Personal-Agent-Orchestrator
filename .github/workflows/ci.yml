@@ -3,6 +3,24 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  filebot-bridge:
+    name: filebot bridge (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: bridge/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: bridge
+      - run: npm test
+        working-directory: bridge
   windows-worker:
     name: worker (windows-latest, 3.11)
     runs-on: windows-latest
@@ -14,14 +32,16 @@ jobs:
           python-version: '3.11'
       - run: pip install uv
       - run: uv sync --frozen --extra dev
-      - run: uv run --frozen --extra dev pytest tests/test_export_gate.py tests/test_export_worker.py tests/test_corpus.py tests/test_folder_check.py tests/test_intake.py tests/test_evidence_cleanup.py tests/test_cleanup_retention.py tests/test_attachment_evidence.py tests/test_cleanup_trial.py tests/test_cleanup_snapshot.py tests/test_passage_store.py tests/test_retrieval_packet.py tests/test_passage_build.py tests/test_retrieval_eval.py tests/test_retrieval_integration.py tests/test_rag_bridge.py tests/test_rag_process.py tests/test_rag_views.py tests/test_rag_processing_integration.py -q
+      - run: uv run --frozen --extra dev pytest tests/test_export_gate.py tests/test_export_worker.py tests/test_hourly_worker.py tests/test_processes.py tests/test_corpus.py tests/test_folder_check.py tests/test_intake.py tests/test_evidence_cleanup.py tests/test_cleanup_retention.py tests/test_attachment_evidence.py tests/test_cleanup_trial.py tests/test_cleanup_snapshot.py tests/test_passage_store.py tests/test_retrieval_packet.py tests/test_passage_build.py tests/test_retrieval_eval.py tests/test_retrieval_integration.py tests/test_rag_bridge.py tests/test_rag_process.py tests/test_rag_views.py tests/test_rag_processing_integration.py -q
       - name: Parse adapter without opening Outlook
         shell: powershell
         run: |
           $parseErrors = $null
           $tokens = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/pao/outlook_snapshot.ps1", [ref]$tokens, [ref]$parseErrors)
-          if ($parseErrors.Count -ne 0) { throw 'adapter_parse_failed' }
+          foreach ($adapter in @('outlook_snapshot.ps1','outlook_hourly.ps1')) {
+            [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/pao/$adapter", [ref]$tokens, [ref]$parseErrors)
+            if ($parseErrors.Count -ne 0) { throw 'adapter_parse_failed' }
+          }
   recovery:
     name: recovery (PostgreSQL 17)
     runs-on: ubuntu-latest

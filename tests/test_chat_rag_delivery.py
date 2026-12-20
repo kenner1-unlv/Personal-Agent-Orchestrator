@@ -134,5 +134,6 @@ def test_unchanged_verified_answer_delivers_once(store):
     engine, _, _, sent = pipeline(store)
     store.receive(update(text="When is the synthetic delivery?"))
     assert engine.generate_once() and engine.send_once()
-    assert row(store)["state"] == "sent" and len(sent) == 1 and "Sources:" in sent[0]
+    assert row(store)["state"] == "sent" and len(sent) == 1 and "Sources:" not in sent[0]
+    assert "Sources:" in row(store)["reply"]  # Internal provenance survives wire rendering.
     assert not engine.send_once()
