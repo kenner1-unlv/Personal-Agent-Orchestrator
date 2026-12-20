@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, model_validator
 
+from pao.agent_contracts import AgentProfile
 from pao.export_gate import Digest, ExportContract, Identifier
 
 REPORTS = {
@@ -91,7 +92,8 @@ class WeeklyPolicy(ExportContract):
     collection_enabled: bool = False
     schedule: WeeklyRule = WeeklyRule()
     worker_binding: Digest
-    session_uri: str
+    session_uri: str | None = None
+    agent_profile: AgentProfile | None = Field(default=None, exclude_if=lambda value: value is None)
     websites: tuple[WebsiteSource, ...] = Field(default=(), max_length=6)
     min_sync_seconds: int = Field(default=60, ge=60, le=600)
     sync_timeout_seconds: int = Field(default=600, ge=60, le=1800)
@@ -107,8 +109,13 @@ class WeeklyPolicy(ExportContract):
         if any(s.source_id == "outlook" for s in self.websites):
             raise ValueError("website_source_reserved")
 
-        if not re.fullmatch(
-            r"ahp-session:/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", self.session_uri
+        if self.agent_profile is not None and self.session_uri is not None:
+            raise ValueError("agent_target_ambiguous")
+        if self.agent_profile is None and (
+            self.session_uri is None
+            or not re.fullmatch(
+                r"ahp-session:/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", self.session_uri
+            )
         ):
             raise ValueError("filebot_session_invalid")
         pairs = [(s.provider, s.report) for s in self.websites]
@@ -160,6 +167,7 @@ class FilebotHandoff(ExportContract):
     run_id: UUID
     policy_sha256: Digest
     session_uri: str
+    agent_profile: AgentProfile | None = Field(default=None, exclude_if=lambda value: value is None)
     turn_id: UUID
     sources: tuple[ArchivedSource, ...] = Field(min_length=1, max_length=10000)
     source_outcomes: dict[Identifier, SourceOutcome]

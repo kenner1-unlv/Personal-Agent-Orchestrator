@@ -15,12 +15,18 @@ messages only, verify originals/hashes and durable Orin archive receipts. Do not
 Park Street: Sales Invoices, Inventory Management Overview, Sales Orders, Shipments. DISTILL x5:
 Finished Products Inventory, Supplies Inventory. Use approved API or official export controls;
 no hidden endpoints. Credentials/browser profiles remain private on Orin, never prompts/logs/source.
-MFA/expired login -> authentication_required; incomplete download/coverage -> incomplete. Stop
+Reuse persistent browser sessions across fresh jobs; saved credentials permit normal automatic
+sign-in and supported refresh. Actual MFA/CAPTCHA/rejected credentials -> authentication_required;
+incomplete download/coverage -> incomplete. Stop
 that source independently; don't invent an export or claim inventory uploads/physical movement.
 
-### US3 — Actual existing-session handoff (P1)
-After verified intake, stable run ID/source refs enter the exact configured existing Filing agent
-session through supported AHP, not guessed Codex thread IDs. Durable handoff_pending until actual
+### US3 — Run-bound Filebot handoff (P1)
+Owner superseded the fixed-session dependency: create one fresh Filebot agent per job using a
+versioned trusted role, exact host/provider/workspace configuration and established ledger binding.
+After verified intake, stable run ID/source refs enter its run-derived session through supported
+AHP. A durable creation intent precedes the host call. Reconnect reuses the same session; uncertain
+creation never spawns an alternate. Legacy enrolled sessions remain supported explicitly.
+Durable handoff_pending until actual
 host acceptance; receipt is not completed triage. Lost acknowledgement requires reconciliation,
 never blind duplicate dispatch. Offline/unknown interface retains pending work.
 
@@ -61,7 +67,12 @@ replies and ambiguous business decisions retain owner review. RAG ingestion is i
 - FR8 Handoff source refs must resolve to verified intake, stable run ID and current scope. Host
   acknowledgement, triage result and owner acceptance are separate durable states.
 - FR9 Summary item refs/dates validate; unsupported refs, cross-run results, inventory-recorded or
-  external-sent claims cannot bypass owner review. No fresh alternate model/session silently used.
+  external-sent claims cannot bypass owner review. No alternate model/session after uncertain dispatch.
+- FR11 Fresh agents share durable ledger/checkpoints/outbox and persistent private browser profiles,
+  not conversation memory or credentials. Role text cannot grant tool or account authority.
+- FR12 Exact per-service operations, origins, resource IDs, expiry and artifact bindings are checked
+  by trusted code before credential resolution. Missing grants/adapters fail closed. Approved routine
+  Trello filing is distinct from owner-reviewed external replies and inventory posting.
 - FR10 Schedule defaults disabled. Enable requires reviewed code, configured weekday/time/timezone,
   successful supervised export/transfer/handoff/summary and explicit owner enable. DST/catch-up and
   retries bounded; no activation based on synthetic tests or queued session message alone.

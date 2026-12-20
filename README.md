@@ -40,6 +40,12 @@ passed component validation; same-run Filebot/Telegram integration and full acce
 
 Provision credentials directly in the Orin's private runtime through an SSH terminal, never chat,
 source, issue bodies or logs. Keep report/site permissions separate from credentials. Dedicated
-browser sessions require owner login/MFA; expired sessions stop with authentication_required.
+browser sessions persist between jobs. Reviewed adapters may sign in automatically using saved
+credentials or supported refresh; owner interaction is only needed for actual MFA/CAPTCHA or
+rejected credentials. Credential storage does not itself enable service permissions.
 See [private provisioning boundaries](docs/filebot-bridge.md#private-settings-and-installation-after-review).
 SSH protects transport; file permissions alone do not provide encryption at rest.
+
+[Job-scoped Filebot contracts](docs/job-scoped-filebot.md) add a fresh, run-bound agent while
+retaining the established ledger and persistent private authentication. Service grants and concrete
+account adapters remain separate deployment gates; this candidate has not run live account actions.

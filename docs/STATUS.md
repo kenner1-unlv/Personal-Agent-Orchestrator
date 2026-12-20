@@ -1,5 +1,15 @@
 # Implementation status — 2026-12-09
 
+## Reviewed side-by-side installation — 2026-12-20
+
+PR73 merged into the conversational-evidence feature branch after current-head CI/Codex passed
+and its finding was resolved. Reviewed executable bd7e1f9 was installed separately on Orin and
+Windows, with a matching archive hash. Native permission init/status, automation status and the
+installed Windows bridge's synthetic tests passed (21 passed/1 POSIX-permission skip).
+Private grants remain empty and scheduling/dispatch remain disabled. The owner SSH run-now entry
+point queues intent only; existing-ledger/source/host-policy wiring and supervised complete-loop
+acceptance are still open. This installation is not unattended email automation or a main merge.
+
 ## Native supervised export / raw archive passed — 2026-12-19
 
 After two stopped/fenced attempts and reviewed diagnostic/summary compatibility fixes (PR70/71),
@@ -10,6 +20,33 @@ existing raw intake keeps its normal lightweight indexing. [Bounded evidence](su
 separates those component observations from the still-incomplete automated workflow. All execution,
 dispatch and scheduling flags off again; journals/originals preserved. No Filebot posting or Telegram
 result delivery performed. Next: same-run transfer/receipt retirement and scoped Filebot/report relay.
+
+## Job-scoped Filebot / reusable authentication candidate — 2026-12-20
+
+Owner replaced the fixed-chat dependency with one fresh agent per job, while retaining the
+established ledger/checkpoints/outbox. [Contracts and permission gates](job-scoped-filebot.md)
+now implement versioned profiles, deterministic session identity, explicit optional PostgreSQL
+creation journal and supported AHP creation/reconciliation. No uncertain replacement session.
+Private service grants/broker deny before credential access; the broker injects the existing
+ledger and requires independently verified adapter receipts. No second business ledger is created.
+
+One-time hidden-terminal credential provisioning and saved-session/automatic-login helper are
+candidate code. Repeated interactive login is NOT required; actual MFA/CAPTCHA/rejected credentials
+stop the source. Synthetic tests cover saved login, automatic expired-session login, no-retry
+challenges, secret-output absence, scope/revocation and cross-job deduplication. Concrete account
+adapters, existing-ledger binding and verified host restrictions remain open. No live account
+credentials, authenticated browser state, business agent turn or schedule were used/activated.
+
+Local candidate checks: Windows965 passed/327 skipped without disposable-DB configuration;
+targeted PostgreSQL17 session/bridge suite17 passed; Linux full PostgreSQL17/vector/recovery suite
+1288 passed/2 skipped before two extra origin-guard cases (those pass in the final targeted suite).
+Node21 passed/1 Windows POSIX-permission skip; Ruff/format and Gitleaks hook/directory scans pass.
+Hosted current-head CI/Codex review and reviewed installation remain required.
+
+PR73 review follow-up: normalize equivalent trailing-slash origins before permission checking,
+effect-key derivation and adapter execution. Four synthetic regressions cover both spellings,
+verified writes and lost-response uncertainty across jobs. Windows969 passed/327 skips; Ruff
+passes. Fresh current-head hosted checks/review are required; no activation.
 
 ## Native completion-summary compatibility finding — 2026-12-19
 
