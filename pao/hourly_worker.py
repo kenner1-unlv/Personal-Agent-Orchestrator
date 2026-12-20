@@ -119,6 +119,7 @@ class ExportFailure(ExportContract):
         "local_sync_not_stable",
         "sealed_exporter_changed",
         "export_completion_unverified",
+        "export_reported_failures",
         "mail_changed_during_export",
         "outlook_operation_failed",
     ]

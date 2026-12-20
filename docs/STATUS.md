@@ -1,5 +1,14 @@
 # Implementation status — 2026-12-09
 
+## Native completion-summary compatibility finding — 2026-12-19
+
+The reviewed diagnostic update was merged/installed and a separate supervised job again passed
+readiness but stopped at export_completion_unverified. No success/replay inferred; dispatch off.
+Static inspection of the pinned exporter's summary template (no mail contents) showed an extra
+explanatory sentence, which the adapter's bare-line regex rejected. Compatibility candidate parses
+exactly one anchored nonnegative failure counter with optional suffix, still rejects nonzero,
+missing/duplicate/malformed markers, and is tested in isolated PowerShell without Outlook.
+
 ## Supervised Windows enrollment / stopped export — 2026-12-19
 
 PR69 merged into its existing feature target after green CI/Codex. Reviewed release installed

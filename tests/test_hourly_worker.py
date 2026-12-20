@@ -360,3 +360,44 @@ def test_failure_report_is_run_bound_and_fixed_enum_only(tmp_path):
         path.write_text(json.dumps(body | change))
         with pytest.raises(ValueError):
             read_export_failure(proof, job)
+
+
+@pytest.mark.skipif(
+    __import__("sys").platform != "win32", reason="Windows PowerShell parser/host only"
+)
+def test_pinned_completion_summary_accepts_suffix_but_not_missing_duplicate_or_failed_marker():
+    import os
+    import subprocess
+
+    from pao.processes import background_options
+
+    source = Path(__file__).parents[1] / "pao/outlook_hourly.ps1"
+    literal = "'" + str(source).replace("'", "''") + "'"
+    command = (
+        "$e=$null;$t=$null;$ast=[System.Management.Automation.Language.Parser]::ParseFile("
+        + literal
+        + ",[ref]$t,[ref]$e);"
+        + r"""
+    if($e.Count){throw 'parse_failed'}
+    $node=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PaoExportFailureCount'},$true)
+    . ([scriptblock]::Create($node.Extent.Text))
+    $results=@()
+    foreach($line in @('Finished. Failures: 0','Finished. Failures: 0.','Finished. Failures: 0. Synthetic explanatory sentence.')) {
+        $results+=((Get-PaoExportFailureCount @($line)) -eq 0)
+    }
+    $results+=((Get-PaoExportFailureCount @('Finished. Failures: 3. Synthetic text.')) -eq 3)
+    foreach($lines in @(@('missing marker'),@('prefix Finished. Failures: 0.'),@('Finished. Failures: 0.5'),@('Finished. Failures: 0.','Finished. Failures: 1.'))) {
+        try { [void](Get-PaoExportFailureCount $lines);$results+=$false } catch {$results+=$true}
+    }
+    $results | ConvertTo-Json -Compress
+    """
+    )
+    executable = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run(
+        [str(executable), "-NoProfile", "-NonInteractive", "-Command", command],
+        capture_output=True,
+        timeout=30,
+        check=True,
+        **background_options(),
+    )
+    assert json.loads(result.stdout) == [True] * 8
