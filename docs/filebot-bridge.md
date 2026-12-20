@@ -29,6 +29,8 @@ All settings, DSNs, SSH identities/known-hosts, browser state and operational pa
 outside all source checkouts. Linux files require owner-only permissions. Windows private settings
 and SSH material require reviewed owner/SYSTEM/Administrators-only ACLs at installation; the Node
 file reader checks type/path/size but does **not** certify Windows ACLs. Do not log wire stdout.
+Use canonical absolute settings paths; symlinks/junctions/8.3 path aliases are not accepted as
+substitutes. CI fixtures resolve the runner's temporary-directory alias before testing contents.
 
 Orin settings keys: database_url_file, policy_file, dispatch_enabled (**false** initially).
 Windows settings keys: code_executable, ssh_executable, ssh_alias, session_uri, policy_sha256,
