@@ -7,6 +7,8 @@ is a normal waiting condition. Missed slots become one pending check, not a burs
 The new queue stores intents separately from executable workflows. It creates no export request
 or lease while waiting. A trusted availability observation precedes workflow admission with a
 stable idempotency key. A lost admission response reconciles that key without another workflow.
+Cancelling a waiting intent also reconciles that stable key first; admitted work is linked back
+and cancellation refused, so the workflow stays visible to the worker rather than becoming orphaned.
 Collection timeouts start at actual claim; creation timestamps/audit are preserved. Manual Run
 now bypasses the calendar only and coalesces with pending/active work. Uncertain external actions
 remain blocked for explicit reconciliation, never automatically replayed.

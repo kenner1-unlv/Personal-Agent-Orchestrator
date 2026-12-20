@@ -239,11 +239,33 @@ class AutomationQueue:
             return run
 
     def cancel_waiting(self, intent):
+        admitted = False
         with connect(self.dsn) as c:
             self._verify(c)
-            changed = c.execute(
-                "UPDATE pao_automation.intents SET state='cancelled',events=events||'[\"operator_cancelled\"]'::jsonb WHERE id=%s AND state='waiting' RETURNING id",
+            c.execute("SELECT pg_advisory_xact_lock(%s)", (71472889,))
+            waiting = c.execute(
+                "SELECT policy_sha FROM pao_automation.intents WHERE id=%s AND state='waiting' FOR UPDATE",
                 (intent,),
             ).fetchone()
-            if changed is None:
+            if waiting is None:
                 raise WorkflowError("automation_not_waiting")
+            workflow = c.execute(
+                "SELECT id,policy_sha FROM pao_filebot.runs WHERE idempotency_key=%s",
+                ("automation-" + intent.hex,),
+            ).fetchone()
+            if workflow:
+                if workflow[1] != waiting[0]:
+                    raise WorkflowError("automation_workflow_admission_mismatch")
+                c.execute(
+                    "UPDATE pao_automation.intents SET state='dispatched',run_id=%s,events=events||'[\"admission_reconciled\"]'::jsonb WHERE id=%s",
+                    (workflow[0], intent),
+                )
+                admitted = True
+            else:
+                c.execute(
+                    "UPDATE pao_automation.intents SET state='cancelled',events=events||'[\"operator_cancelled\"]'::jsonb WHERE id=%s",
+                    (intent,),
+                )
+        if admitted:
+            # Keep the reconciliation committed, including when the caller sees refusal.
+            raise WorkflowError("automation_already_admitted")

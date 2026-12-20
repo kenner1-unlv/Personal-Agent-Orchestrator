@@ -103,6 +103,31 @@ def test_enqueue_commit_before_intent_commit_reconciles_without_duplicate(store)
 
 
 @pytest.mark.integration
+def test_cancel_reconciles_workflow_admitted_before_lost_intent_commit(store):
+    from pao.automation_wire import dispatch
+
+    q = AutomationQueue(store.dsn)
+    q.initialize()
+    p = policy()
+    intent = q.request(p, manual=True)
+    run = store.enqueue(p, "automation-" + intent.hex)
+    with pytest.raises(WorkflowError, match="already_admitted"):
+        q.cancel_waiting(intent)
+    assert q.pending(p) is None
+    packet = dispatch(
+        q,
+        store,
+        p,
+        {"action": "poll", "worker_binding": p.worker_binding, "policy_sha256": p.digest},
+        worker_dispatch_enabled=True,
+    )
+    assert packet["job"]["run_id"] == str(run)
+    assert q.request(p, manual=True) == intent
+    with store.connection() as c:
+        assert c.execute("SELECT count(*) FROM pao_filebot.runs").fetchone()[0] == 1
+
+
+@pytest.mark.integration
 def test_explicit_v1_migration_preserves_old_deadline_and_rejects_automatic_adoption(store):
     p = policy()
     run = store.enqueue(p, "old-active-run")
