@@ -1,4 +1,7 @@
-"""Optional Orin-owned session-creation journal. Create intent precedes any native AHP call."""
+"""Orin creation journal. AHP-ready is observed host state; CLI-ready is a staged packet.
+
+Neither is model acceptance. Dispatch intent must precede native process/turn submission.
+"""
 
 from pao.filebot_contracts import WorkflowError, fingerprint
 

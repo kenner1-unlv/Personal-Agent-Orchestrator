@@ -33,6 +33,10 @@ without owner review. Private data, credentials, browser profiles and runtime st
 [Hourly automation candidate](docs/hourly-filebot-automation.md) adds Orin-owned offline waiting,
 weekday Pacific-time slots, a fixed worker-admission protocol and optional owner-only /filebot_run.
 These are not an activated timer or completed Outlook-to-Filebot-to-Telegram workflow.
+
+[Fresh read-only Filebot review](docs/filebot-readonly-review.md) is the next candidate: bounded
+verified source packets, existing ledger reuse, a restricted fresh worker and draft-summary relay.
+It does not enable filing, website/Trello actions or the hourly schedule.
 The [supervised native export/raw-intake trial](docs/supervised-hourly-export-validation.md)
 passed component validation; same-run Filebot/Telegram integration and full acceptance remain open.
 

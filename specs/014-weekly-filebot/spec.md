@@ -38,6 +38,14 @@ that it uploaded/finished is not authoritative evidence. No second ledger/outbox
 
 ## Requirements
 
+### US6 — Fresh read-only Filebot processing (P1)
+Owner authorized connecting fresh Filebot review to its established ledger and a Telegram result.
+The first pass consumes only bounded currently verified source packets and matching historical
+ledger observations, with an explicitly enrolled CLI transport, no shared chat history or fallback.
+Command/app/web/plugin/subagent tools and MCP servers are disabled; source content cannot grant
+authority. Return a source/date-bound DRAFT through the existing owner queue, not claimed filing.
+Native synthetic capability testing precedes business documents. No hourly/write activation.
+
 ### US5 — First supervised ingestion notification (P1)
 Owner authorized one test notification after checking the existing export folder. A deterministic
 owner command reads the canonical current Orin receipt and uses the existing paired-owner Telegram

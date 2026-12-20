@@ -62,8 +62,15 @@
 - [x] W024 Implement deterministic current-receipt ingestion reports using existing owner Telegram
   queue, with duplicate/uncertain-write fencing and explicit incomplete/no-change distinctions.
   Candidate tests only; [issue74](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/74).
-- [ ] W025 Merge reviewed report slice to main, install, run one actual exported-folder check and
+- [x] W025 Merge reviewed report slice to main, install, run one actual exported-folder check and
   verify a single Telegram report. API acceptance is separate from owner phone receipt.
+  - PR75 merged to main before install. Native unchanged-folder receipt revalidated, canonical
+    warning checks clean; Telegram accepted exactly one send and owner confirmed phone receipt.
+- [x] W026 Implement explicit packet-only CLI transport, current-source material verification,
+  established-ledger read-only projection and draft relay with synthetic/disposable-PG tests.
+  Candidate only; [issue76](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/76).
+- [ ] W027 Reviewed main merge/install, native synthetic worker/capability trial and one draft
+  notification; then eligible business-source usefulness/restart acceptance before activation.
 - [x] W019 Implement versioned roles/profiles, deterministic per-run session identity and durable
   create intent; bounded supported AHP creation/reconciliation with no uncertain respawn.
   Candidate only: synthetic host and disposable database tests, not native job completion.

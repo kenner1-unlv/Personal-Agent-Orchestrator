@@ -308,7 +308,7 @@ class FilebotStore:
                 (run_id, source.reference_id, source.model_dump_json(), digest),
             )
 
-    def seal_intake(self, run_id, fence):
+    def seal_intake(self, run_id, fence, *, documents=()):
         with self.connection() as c:
             policy = self._lease(c, run_id, fence)
             rows = c.execute(
@@ -345,6 +345,7 @@ class FilebotStore:
                 )
                 return None  # Context manager commits; no fabricated handoff or model call.
             handoff = FilebotHandoff(
+                documents=documents,
                 run_id=run_id,
                 policy_sha256=policy.digest,
                 session_uri=policy.agent_profile.session_uri(policy.policy_id, run_id)
@@ -436,13 +437,27 @@ class FilebotStore:
                 (run_id,),
             )
 
-    def acknowledge_handoff(self, run_id, digest, turn_id, ack):
+    def acknowledge_handoff(self, run_id, digest, turn_id, ack, *, ledger_snapshot_sha256=None):
         if ack != "host_turn_accepted":
             raise WorkflowError("filebot_handoff_ack_invalid")
+        evidence = {"kind": ack}
+        if ledger_snapshot_sha256 is not None:
+            import re
+
+            if not isinstance(ledger_snapshot_sha256, str) or not re.fullmatch(
+                r"[a-f0-9]{64}", ledger_snapshot_sha256
+            ):
+                raise WorkflowError("filebot_ledger_evidence_invalid")
+            evidence["ledger_snapshot_sha256"] = ledger_snapshot_sha256
         with self.connection() as c:
+            previous = c.execute(
+                "SELECT ack FROM pao_filebot.handoffs WHERE run_id=%s FOR UPDATE", (run_id,)
+            ).fetchone()
+            if previous and previous[0] is not None and previous[0] != evidence:
+                raise WorkflowError("filebot_handoff_ack_conflict")
             changed = c.execute(
                 "UPDATE pao_filebot.handoffs SET state='accepted',ack=%s::jsonb WHERE run_id=%s AND handoff_sha=%s AND turn_id=%s AND state IN ('dispatch_started','accepted') RETURNING run_id",
-                (json.dumps({"kind": ack}), run_id, digest, turn_id),
+                (json.dumps(evidence), run_id, digest, turn_id),
             ).fetchall()
             if len(changed) != 1:
                 raise WorkflowError("filebot_handoff_ack_mismatch")

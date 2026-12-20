@@ -22,7 +22,22 @@ OPERATIONS = {
 }
 
 
+class TriageDocument(ExportContract):
+    sender: str | None = Field(default=None, max_length=1024)
+    subject: str | None = Field(default=None, max_length=2048)
+    received_utc: str | None = Field(default=None, max_length=64)
+    notice_id: Digest
+    message_id: Digest
+    source_ref: Identifier
+    source_sha256: Digest
+    text: str = Field(min_length=1, max_length=12000)
+    truncated: bool
+
+
 class AgentProfile(ExportContract):
+    transport: Literal["ahp", "codex_exec"] = Field(
+        default="ahp", exclude_if=lambda value: value == "ahp"
+    )
     profile_id: Identifier = "filebot"
     revision: int = Field(ge=1)
     provider: Literal["codex"] = "codex"
@@ -53,7 +68,8 @@ class AgentProfile(ExportContract):
         return fingerprint(self.model_dump(mode="json"))
 
     def session_uri(self, policy_id, run_id):
-        return "ahp-session:/" + str(uuid5(policy_id, str(run_id) + ":" + self.digest))
+        prefix = "ahp-session:/" if self.transport == "ahp" else "pao-codex-exec:/"
+        return prefix + str(uuid5(policy_id, str(run_id) + ":" + self.digest))
 
 
 class ServiceGrant(ExportContract):
