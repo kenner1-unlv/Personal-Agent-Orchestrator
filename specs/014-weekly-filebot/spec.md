@@ -38,6 +38,14 @@ that it uploaded/finished is not authoritative evidence. No second ledger/outbox
 
 ## Requirements
 
+### US5 — First supervised ingestion notification (P1)
+Owner authorized one test notification after checking the existing export folder. A deterministic
+owner command reads the canonical current Orin receipt and uses the existing paired-owner Telegram
+queue. Complete no-change checks may report all caught up for that exported-folder observation.
+Incomplete, missing, stale, revoked or unreadable results cannot claim success. No inference,
+second outbox, new download directory, filing or website permissions are required for this slice.
+Queued, Telegram API acceptance and owner phone receipt remain distinct; uncertain sends never replay.
+
 ### Owner clarification: deterministic hourly automation
 
 Hourly change checks, Monday-Friday05:00 through before18:00 America/Los_Angeles, DST-aware.
