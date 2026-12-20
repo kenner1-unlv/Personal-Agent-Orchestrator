@@ -1,0 +1,57 @@
+# Weekly Filebot workflow
+
+**Branch**: feat/weekly-filebot | **Created**: 2026-12-19 | **Status**: disabled candidate
+
+## User scenarios
+
+### US1 — Durable weekly collection (P1)
+Orin schedules fixed authorized source jobs, records run state/receipts and prevents overlap.
+Windows user-session worker opens the exact configured classic profile, observes at least60seconds
+for synchronization, verifies bounded readiness and runs the pinned one-shot AllMail exporter.
+Elapsed time, process existence and exporter assertion are not completion. Consume complete.json
+messages only, verify originals/hashes and durable Orin archive receipts. Do not execute .lnk on Orin.
+
+### US2 — Allowlisted reporting (P1)
+Park Street: Sales Invoices, Inventory Management Overview, Sales Orders, Shipments. DISTILL x5:
+Finished Products Inventory, Supplies Inventory. Use approved API or official export controls;
+no hidden endpoints. Credentials/browser profiles remain private on Orin, never prompts/logs/source.
+MFA/expired login -> authentication_required; incomplete download/coverage -> incomplete. Stop
+that source independently; don't invent an export or claim inventory uploads/physical movement.
+
+### US3 — Actual existing-session handoff (P1)
+After verified intake, stable run ID/source refs enter the exact configured existing Filing agent
+session through supported AHP, not guessed Codex thread IDs. Durable handoff_pending until actual
+host acceptance; receipt is not completed triage. Lost acknowledgement requires reconciliation,
+never blind duplicate dispatch. Offline/unknown interface retains pending work.
+
+### US4 — Existing ledger and review (P1)
+Filebot reuses its established source/upload ledger and reporting outbox, deduplicates and triages
+new sources. Return run-bound decisions, discrepancies, missing details and deadlines with source
+dates/references. External replies and inventory uploads require owner review. A model's assertion
+that it uploaded/finished is not authoritative evidence. No second ledger/outbox in this checkout.
+
+## Requirements
+- FR1 Orin/PostgreSQL is authoritative; no Redis/Kubernetes or competing Windows scheduler.
+- FR2 Every run/job/result/source binds exact private policy, idempotency key, version and fence.
+- FR3 One active run/worker/profile; bound times/files/bytes/retries, preserve receipts across restart.
+- FR4 Minimum60s sync plus observed supported readiness/download coverage; never call send/receive
+  methods that send queued mail. Unsupported server-completeness proof is explicit, not guessed.
+- FR5 Pinned exporter/profile/AllMail arguments/destination, exit outcome, markers/hashes and durable
+  receipts required. No arbitrary paths/commands/URLs/session targets from jobs or model content.
+- FR6 Website origins/reports/export routes explicit; no automatic login bypass, hidden scrape or
+  credentials/browser state in model context. Source failure remains distinct from no new documents.
+- FR7 Bridge uses official authenticated endpoint discovery/protocol negotiation and named target;
+  no general host endpoint exposure, no approving tool calls on behalf of owner, no secret logging.
+- FR8 Handoff source refs must resolve to verified intake, stable run ID and current scope. Host
+  acknowledgement, triage result and owner acceptance are separate durable states.
+- FR9 Summary item refs/dates validate; unsupported refs, cross-run results, inventory-recorded or
+  external-sent claims cannot bypass owner review. No fresh alternate model/session silently used.
+- FR10 Schedule defaults disabled. Enable requires reviewed code, configured weekday/time/timezone,
+  successful supervised export/transfer/handoff/summary and explicit owner enable. DST/catch-up and
+  retries bounded; no activation based on synthetic tests or queued session message alone.
+
+## Success/acceptance
+Synthetic failure/duplicate/crash/auth/receipt/ack tests precede one supervised actual run. Mark each
+leg separately; keep schedule disabled if any required source, handoff or summary is unverified.
+No private runtime data, credentials or existing dirty work copied into public fixtures/artifacts.
+No account/profile identity or authenticated site URLs are embedded in public example configuration.
