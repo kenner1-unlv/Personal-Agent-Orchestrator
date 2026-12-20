@@ -1,0 +1,29 @@
+# Implementation tasks
+
+## Research and contracts
+- [x] W001 Read scope, constitution, status, Outlook contract and actual implementation.
+- [x] W002 Create issue65, isolated branch and Spec Kit feature; establish six routine report names.
+- [x] W003 Verify supported existing-session AHP discovery with a read-only native probe.
+- [x] W004 Record design, model, bounded wire and acceptance gates.
+
+## First reviewed bridge slice
+- [x] W005 Strict policy/source/handoff/summary contracts; reject source/authority mismatch.
+- [x] W006 Orin outbox, explicit migration, schema checks, fencing and overlap guard.
+- [x] W007 Restricted SSH wire and bounded Windows AHP worker; host ack distinct from result.
+- [x] W008 Crash/lost-ack reconciliation without replay; run-scoped output only; no tool approval.
+- [ ] W009 Synthetic Node/Python/disposable PG tests, Ruff, Gitleaks and current-head CI/Codex.
+  - Local: latest Linux/disposable PG+vector suite1224 passed/1 platform skip; Windows suite1153
+    passed/70 platform/vector skips before the final two synthetic regressions. All31 new Python
+    contract/PG cases passed; Node Windows17 passed/1 POSIX permission skip. Ruff/format and Gitleaks
+    directory/hook scans pass. Initial overlapping DB suites invalidated topology assertions;
+    the full sequential Linux rerun passed. Hosted checks/review remain pending.
+
+## Remaining weekly gates (not established by bridge)
+- [ ] W010 Final-ready incremental receipt/original resolver and exact source access for Filing.
+- [ ] W011 Pinned Windows AllMail job, exact profile/account and preserved destination.
+- [ ] W012 Minimum60s plus bounded sync readiness; process outcome and complete markers.
+- [ ] W013 Official controls: four Park Street and two DISTILL x5 reports.
+- [ ] W014 Private Orin browser/auth storage; authentication_required/incomplete stop behavior.
+- [ ] W015 Restrictive Filing tool/approval boundary and existing-ledger dedup; no external writes.
+- [ ] W016 Reviewed install, supervised export/transfer/handoff/summary and restart acceptance.
+- [ ] W017 Owner weekday/time, DST/catch-up design and explicit reviewed weekly activation.

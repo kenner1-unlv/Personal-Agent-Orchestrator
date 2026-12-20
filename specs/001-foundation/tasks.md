@@ -35,6 +35,12 @@
 
 ## Later slices
 
+- [ ] T037 Reviewed weekly Filebot workflow with Orin authority and supported existing-session bridge.
+  - [Issue65](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/65) /
+    [feature014](../014-weekly-filebot/tasks.md). Bridge candidate is not weekly acceptance;
+    schedule stays disabled pending verified source access, AllMail/readiness, six official exports,
+    restrictive Filebot permissions, reviewed deployment and supervised end-to-end evidence.
+
 ### Early Phase 1 messaging (owner reprioritization)
 - [x] T025 Deliver owner-only Telegram messaging with bounded local Bolt, durable conversation
   receipt/cursors, deterministic /status and /pause, and mocked transport tests.

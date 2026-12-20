@@ -1,5 +1,27 @@
 # Implementation status — 2026-12-09
 
+## Weekly Filebot bridge candidate — 2026-12-19
+
+[Issue65](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/65) /
+[feature014](../specs/014-weekly-filebot/tasks.md): first bridge slice on `feat/weekly-filebot`,
+stacked on the conversational-evidence branch. Strict source/handoff/summary contracts, optional
+Orin PostgreSQL outbox and restricted SSH wire, bounded Windows AHP worker and non-replaying
+reconciliation are implemented as a candidate. Read-only native probe verified the exact existing
+Filing session/default chat and negotiated AHP1.0.0; no business turn sent. Synthetic host/DB tests
+are not a live filing run. [Bridge/deployment gates](filebot-bridge.md) distinguish actual local
+evidence from pending current-head CI/Codex and reviewed installation. Latest Linux suite with
+actual disposable PostgreSQL17/pgvector:1224 passed/1 platform skip, including all31 new Python
+cases. Windows full run1153 passed/70 platform/vector skips before the final two regressions;
+latest Node Windows17 passed/1 POSIX permission skip. Ruff/format and Gitleaks directory/hook
+scans pass. An initial concurrent DB run invalidated global-topology assertions; the complete
+sequential Linux rerun passed. No application workaround or test suppression was introduced.
+
+No new native schema, source processing, service, SSH key or weekly schedule is installed. Schedule
+activation is rejected by this slice. Remaining gates: final-ready receipt/source resolver, actual
+restrictive Filing tool policy, pinned AllMail with >=60s and bounded readiness, official four
+Park Street/two DISTILL x5 exports, supervised complete run and owner-selected weekly time. No
+external replies, inventory upload, new ledger or copied private data is authorized by a handoff.
+
 ## Conversational evidence candidate — 2026-12-18
 
 Owner rejected technical hash-heavy default replies and reported a component-specific miss.
