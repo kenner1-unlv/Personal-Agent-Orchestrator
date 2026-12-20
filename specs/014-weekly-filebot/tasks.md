@@ -35,10 +35,15 @@
     incremental receipts fail closed. No live source tool or Filing permission grant is installed;
     W010 remains incomplete until reviewed source access is connected.
 - [ ] W011 Pinned Windows AllMail job, exact profile/account and preserved destination.
+  - Native owner-supervised export component passed after reviewed PR70/71 fixes. Private account/
+    profile/store pins, expected markers and file hashes verified; no new download directory.
+    Full automatic lifecycle/receipt retirement still unbuilt, so task stays open.
   - Disabled one-shot runner candidate pins exporter/adapter hashes, profile/store and existing
     export root. Atomic local journal blocks duplicate claims/exports after uncertainty. Awaiting
     current-head CI/review, private enrollment and actual supervised Windows export.
 - [ ] W012 Minimum60s plus bounded sync readiness; process outcome and complete markers.
+  - Native local readiness/export acceptance and separate raw Orin archive receipt/byte rehash passed;
+    not global server freshness or a completed same-run automated workflow. [Evidence](../../docs/supervised-hourly-export-validation.md).
   - Adapter candidate observes60s after verified online profile, bounded stable downloaded local
     AllMail snapshots, exporter zero-failure summary and unchanged post-export snapshot. Python
     independently checks expected completed message IDs and file hashes. This is local coverage,
@@ -65,3 +70,6 @@
 - [ ] W022 Provision exact service resources/operations and credentials privately; implement/verify
   concrete Trello, Park Street, DISTILL x5 and Tower adapters before authorizing their actions.
 - [ ] W023 Supervised fresh-job export/archive/triage/report/restart acceptance, then owner activation.
+  - PR73 CI/Codex passed and reviewed executable bd7e1f9 is installed side-by-side on both nodes.
+    Native status/import and Windows bridge fixture checks pass; grants/dispatch/schedule remain
+    disabled. This partial installation does not establish W021-W023 or full-loop completion.

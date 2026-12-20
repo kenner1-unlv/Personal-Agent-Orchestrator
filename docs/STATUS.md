@@ -1,5 +1,26 @@
 # Implementation status — 2026-12-09
 
+## Reviewed side-by-side installation — 2026-12-20
+
+PR73 merged into the conversational-evidence feature branch after current-head CI/Codex passed
+and its finding was resolved. Reviewed executable bd7e1f9 was installed separately on Orin and
+Windows, with a matching archive hash. Native permission init/status, automation status and the
+installed Windows bridge's synthetic tests passed (21 passed/1 POSIX-permission skip).
+Private grants remain empty and scheduling/dispatch remain disabled. The owner SSH run-now entry
+point queues intent only; existing-ledger/source/host-policy wiring and supervised complete-loop
+acceptance are still open. This installation is not unattended email automation or a main merge.
+
+## Native supervised export / raw archive passed — 2026-12-19
+
+After two stopped/fenced attempts and reviewed diagnostic/summary compatibility fixes (PR70/71),
+a new owner-supervised job passed actual Windows AllMail/local snapshot/marker/hash acceptance.
+Existing raw intake then returned accepted intake_ready; reopened Orin receipt and archived
+manifest/original byte hashes independently verified. No optional derived-RAG hook requested;
+existing raw intake keeps its normal lightweight indexing. [Bounded evidence](supervised-hourly-export-validation.md)
+separates those component observations from the still-incomplete automated workflow. All execution,
+dispatch and scheduling flags off again; journals/originals preserved. No Filebot posting or Telegram
+result delivery performed. Next: same-run transfer/receipt retirement and scoped Filebot/report relay.
+
 ## Job-scoped Filebot / reusable authentication candidate — 2026-12-20
 
 Owner replaced the fixed-chat dependency with one fresh agent per job, while retaining the
