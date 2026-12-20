@@ -76,6 +76,23 @@ explicitly allow dispatch. Leave both false until the remaining deployment gates
 
 ## Evidence and remaining gates
 
+### Verified-source resolver candidate
+
+[Resolver](../pao/filebot_sources.py) is an application-only read-only primitive, not a model
+filesystem tool. It resolves one message from the current final-ready incremental snapshot and
+independently checks persisted batch receipt, exact manifest/request/group/object membership,
+file hashes and complete marker/attachment links under current authorization. It has a15-second,
+1024-object/64MiB bound and returns opaque references with private application-only paths. Unknown
+source dates remain unknown. Exceptions redact filesystem/parser details.
+
+Baseline archives without incremental batch receipts are explicitly unsupported, not silently
+accepted. No source bytes are put into the handoff or coding model, and no new wire operation,
+Filebot tool, execution permission or live deployment is added by this primitive. Six synthetic
+PostgreSQL regressions cover pending/ready intake, tampering, revoked scope, stale snapshots,
+forged membership and private-error behavior. Existing Filing repository instructions require
+ledger/outbox reuse; they are not proof of an independently enforced read-only host/tool policy.
+Actual source access and permission enforcement remain deployment gates.
+
 Read-only native discovery verified the existing target/default chat and AHP1.0.0 with no turn sent.
 Synthetic SDK tests use authenticated local sockets on Windows/Linux, host acceptance and a
 run-bound summary. PostgreSQL tests use explicitly disposable databases; no real corpus is tested.

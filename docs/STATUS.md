@@ -1,5 +1,15 @@
 # Implementation status — 2026-12-09
 
+## Filebot verified-source resolver candidate — 2026-12-19
+
+Follow-up to merged PR66, on `feat/filebot-verified-sources`, refs issue65/W010. A read-only
+incremental resolver verifies current final-ready snapshot, receipt/manifest/original identity and
+complete message/attachment membership with bounded I/O and redacted exceptions. Six synthetic
+disposable-PostgreSQL cases pass locally. Baseline-only archives fail closed pending separate proof
+support. This is not a live source tool or completed W010/W015: Filing's existing instructions
+require ledger reuse but do not establish deterministic tool permissions. No native processing,
+credentials, permission grants, model disclosure or schedule activation occurred.
+
 ## Weekly Filebot bridge candidate — 2026-12-19
 
 [Issue65](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/65) /
