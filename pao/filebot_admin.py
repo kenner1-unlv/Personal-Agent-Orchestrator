@@ -15,12 +15,17 @@ def main():
     commands.add_parser("init")
     status = commands.add_parser("status")
     status.add_argument("--run-id", required=True, type=UUID)
+    expire = commands.add_parser("expire-collection")
+    expire.add_argument("--run-id", required=True, type=UUID)
     args = parser.parse_args()
     try:
         store, _, _ = load_server(args.settings)
         if args.command == "init":
             store.initialize()
             result = {"code": "filebot_schema_ready", "schedule_state": "not_installed"}
+        elif args.command == "expire-collection":
+            store.expire_collection(args.run_id)
+            result = {"code": "collection_expired", "export_replayed": False}
         else:
             result = store.status(args.run_id)
         print(json.dumps(result), flush=True)

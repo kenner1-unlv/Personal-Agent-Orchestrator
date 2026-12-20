@@ -17,6 +17,37 @@ from pao.filebot_wire import dispatch
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize("deadline", [False, True])
+def test_operator_expiration_fences_worker_preserves_sources_without_replay(store, deadline):
+    p = policy()
+    run = store.enqueue(p, "interrupted")
+    fence = store.claim(run, p.digest)
+    item = source()
+    store.record_source(run, fence, item, lambda candidate: candidate == item)
+    with pytest.raises(WorkflowError, match="not_expired"):
+        store.expire_collection(run)
+    with psycopg.connect(store.dsn) as c:
+        query = (
+            "created_at=now()-interval '5 hours'"
+            if deadline
+            else "lease_until=now()-interval '1 second'"
+        )
+        c.execute("UPDATE pao_filebot.runs SET " + query + " WHERE id=%s", (run,))
+    store.expire_collection(run)
+    assert store.status(run)["state"] == "incomplete"
+    with pytest.raises(WorkflowError, match="lease_invalid"):
+        store.heartbeat(run, fence)
+    with store.connection() as c:
+        assert (
+            c.execute(
+                "SELECT count(*) FROM pao_filebot.sources WHERE run_id=%s", (run,)
+            ).fetchone()[0]
+            == 1
+        )
+    assert store.next_handoff(p) is None
+    assert store.enqueue(p, "after-interruption") != run
+
+
 @pytest.mark.parametrize(
     "outcome,terminal",
     [("no_new_documents", "no_new_documents"), ("authentication_required", "incomplete")],

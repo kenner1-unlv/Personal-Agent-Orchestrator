@@ -104,6 +104,9 @@ class WeeklyPolicy(ExportContract):
     def bound_sources(self):
         import re
 
+        if any(s.source_id == "outlook" for s in self.websites):
+            raise ValueError("website_source_reserved")
+
         if not re.fullmatch(
             r"ahp-session:/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", self.session_uri
         ):

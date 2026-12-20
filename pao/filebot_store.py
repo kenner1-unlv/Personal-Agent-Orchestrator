@@ -208,6 +208,20 @@ class FilebotStore:
                 raise WorkflowError("filebot_run_not_claimable")
             return row[0]
 
+    def expire_collection(self, run_id):
+        """Operator only, after stopping the worker. No export retry or handoff mutation."""
+        with self.connection() as c:
+            row = c.execute(
+                "UPDATE pao_filebot.runs SET state='incomplete',lease_fence=lease_fence+1,"
+                "lease_until=NULL,updated_at=now(),events=events||'[\"operator_expired\"]'::jsonb "
+                "WHERE id=%s AND state='collecting' AND (lease_until<=now() OR "
+                "created_at+make_interval(secs=>(policy->>'total_timeout_seconds')::int)<=now()) "
+                "RETURNING id",
+                (run_id,),
+            ).fetchone()
+            if not row:
+                raise WorkflowError("filebot_collection_not_expired")
+
     def _lease(self, c, run_id, fence):
         row = c.execute(
             "SELECT policy,state,lease_fence,lease_until>now(),created_at+make_interval(secs=>(policy->>'total_timeout_seconds')::int)>now() FROM pao_filebot.runs WHERE id=%s FOR UPDATE",

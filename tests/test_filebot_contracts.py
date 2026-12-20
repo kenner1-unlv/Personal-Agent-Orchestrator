@@ -156,6 +156,8 @@ def test_unique_sources_and_policy_hash_changes():
         policy(websites=[s, s])
     p = policy()
     assert p.digest != p.model_copy(update={"version": 2}).digest
+    with pytest.raises(ValidationError, match="website_source_reserved"):
+        policy(websites=[s.model_copy(update={"source_id": "outlook"})])
 
 
 def test_handoff_preserves_partial_outcomes_without_claiming_whole_run_success():

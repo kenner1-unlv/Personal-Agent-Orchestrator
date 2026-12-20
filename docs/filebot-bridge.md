@@ -28,6 +28,12 @@ creates a handoff or model call. Missing source coverage still prevents prematur
 The optional initial schema is still undeployed; pre-release schema/checksum changes must not be
 silently applied over any independently provisioned older schema.
 
+For an expired collection, the operator must first stop/verify the collector is no longer running,
+then use `python -m pao.filebot_admin --settings PRIVATE_SETTINGS expire-collection --run-id RUN_ID`.
+Only expired collecting runs can transition to incomplete; receipts remain and the fence advances.
+This command never replays exports or changes uncertain/dispatched handoffs. It is not exposed on
+the worker wire. Website source IDs cannot reuse the reserved outlook identity.
+
 Schedule enabled is rejected by the policy contract; no timer or enable operation is provided.
 Collection/outbox records are not a replacement Filebot source/upload ledger or reporting outbox.
 Summary ledger/dedup assertions remain agent reports, not independently proven acceptance.
