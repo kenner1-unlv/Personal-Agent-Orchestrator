@@ -22,6 +22,11 @@ Busy chats, queued work, an owner draft or disabled configuration remain pending
 Intake sealing enforces the bridge's 60,000-byte compact source-packet budget before creating a
 handoff. An oversized intake commits a terminal incomplete outcome, preserves archived evidence
 and does not block the next run. It is not silently truncated or automatically retried/split.
+Fully covered collections with no admitted originals end as no_new_documents when every source
+reports no change; otherwise they end incomplete with source failures preserved. Neither case
+creates a handoff or model call. Missing source coverage still prevents premature finalization.
+The optional initial schema is still undeployed; pre-release schema/checksum changes must not be
+silently applied over any independently provisioned older schema.
 
 Schedule enabled is rejected by the policy contract; no timer or enable operation is provided.
 Collection/outbox records are not a replacement Filebot source/upload ledger or reporting outbox.

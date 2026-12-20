@@ -22,7 +22,7 @@ CREATE TABLE pao_filebot.runs(
  id uuid PRIMARY KEY,idempotency_key text UNIQUE NOT NULL,policy_sha text NOT NULL,
  policy jsonb NOT NULL,state text NOT NULL CHECK(state IN
  ('queued','collecting','handoff_pending','handoff_uncertain','handoff_accepted',
- 'awaiting_owner_review','cancelled','failed','incomplete','authentication_required')),
+ 'awaiting_owner_review','cancelled','failed','incomplete','authentication_required','no_new_documents')),
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),lease_fence integer NOT NULL DEFAULT 0,
  lease_until timestamptz,source_results jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -135,6 +135,7 @@ def verify_schema(c):
             "failed",
             "incomplete",
             "authentication_required",
+            "no_new_documents",
         ),
         "handoffs": ("pending", "dispatch_started", "accepted", "summary_received"),
     }.items():
@@ -281,8 +282,6 @@ class FilebotStore:
                 "SELECT source FROM pao_filebot.sources WHERE run_id=%s ORDER BY reference_id",
                 (run_id,),
             ).fetchall()
-            if not rows:
-                raise WorkflowError("filebot_no_verified_intake")
             sources = tuple(ArchivedSource.model_validate_json(json.dumps(r[0])) for r in rows)
             if (
                 len(sources) > policy.max_files
@@ -300,6 +299,18 @@ class FilebotStore:
                 if value == "archive_verified"
             ):
                 raise WorkflowError("filebot_source_coverage_incomplete")
+            if not rows:
+                terminal = (
+                    "no_new_documents"
+                    if all(value == "no_new_documents" for value in outcomes.values())
+                    else "incomplete"
+                )
+                c.execute(
+                    "UPDATE pao_filebot.runs SET state=%s,lease_until=NULL,updated_at=now(),"
+                    "events=events||'[\"collection_without_verified_sources\"]'::jsonb WHERE id=%s",
+                    (terminal, run_id),
+                )
+                return None  # Context manager commits; no fabricated handoff or model call.
             handoff = FilebotHandoff(
                 run_id=run_id,
                 policy_sha256=policy.digest,

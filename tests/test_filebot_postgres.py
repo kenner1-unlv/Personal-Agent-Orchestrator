@@ -17,6 +17,24 @@ from pao.filebot_wire import dispatch
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize(
+    "outcome,terminal",
+    [("no_new_documents", "no_new_documents"), ("authentication_required", "incomplete")],
+)
+def test_empty_complete_coverage_is_terminal_and_does_not_block(store, outcome, terminal):
+    p = policy(websites=[website()])
+    run = store.enqueue(p, "empty")
+    fence = store.claim(run, p.digest)
+    store.source_outcome(run, fence, "outlook", "no_new_documents")
+    with pytest.raises(WorkflowError, match="coverage_incomplete"):
+        store.seal_intake(run, fence)
+    store.source_outcome(run, fence, "synthetic-report", outcome)
+    assert store.seal_intake(run, fence) is None
+    assert FilebotStore(store.dsn).status(run)["state"] == terminal
+    assert store.next_handoff(p) is None
+    assert store.enqueue(p, "after-empty") != run
+
+
 def test_oversized_handoff_is_terminal_and_does_not_block_next_run(store):
     p = policy(max_files=200)
     run = store.enqueue(p, "oversized")
