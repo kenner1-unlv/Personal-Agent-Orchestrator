@@ -1,5 +1,48 @@
 # Implementation status — 2026-12-09
 
+## Source-verified email metadata candidate — 2026-12-17
+
+[Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /
+[feature012](../specs/012-email-metadata/tasks.md): separate branch `feat/email-metadata`, stacked
+on unmerged59. Candidate code adds bounded original-marker normalization, immutable current-snapshot
+metadata builds, sender/subject candidate fusion, and source-verified budgeted metadata/citations.
+Missing SMTP/sent timestamps remain unknown; received time is never called sent time. Existing body
+passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1158 passed/1 platform
+skip. Windows873 passed/286 database-platform skips.
+Ruff/format pass; hosted checks/review remain pending.
+Codex identified fractional timestamp compatibility: parser now accepts existing1..9-digit export
+precision and preserves original fractional digits while converting the integral second to UTC.
+The subsequent delivery-budget finding is fixed with per-parent metadata deduplication, full
+source hashes/timestamps, and explicitly truncated display previews inside a reserved UTF-16 budget;
+full evidence fields remain unmodified in the model packet. Native metadata adoption remains gated.
+The subsequent address-token finding is fixed by preserving complete mailbox tokens in metadata
+queries only; existing body tokenization is unchanged. Actual PG address-only/uppercase/tagged
+sender regressions pass. Source snapshots/metadata columns are not inferred from names or bodies.
+Reviewed2eef8a0 passed current-head CI/Codex with all three review threads resolved. Native DB backup
+passed a disposable restore; a finite original-marker backfill reached complete verified current
+coverage, and the runtime role's SELECT-only access/connection limit were independently checked.
+Reviewed final executabledbe375b passed all current-head CI and clean Codex review, including the
+pilot-driven empty-missing-result classification fix and five regressions. Final native probes
+returned three cited attributed answers within delivery bounds; no private answers were inspected
+or published. The chat-only switch to the reviewed metadata image/policy is complete; active
+container independently revalidated complete current readiness. Database/mounts/pairing unchanged;
+grace360s exceeds computed320s. [Live validation](email-metadata-live-validation.md) distinguishes
+direct-provider and actual synthetic-model evidence from pending owner Telegram receipt/usefulness.
+Attachment extraction, cost
+calculation, full SMTP/.msg recovery and exhaustive/latest temporal queries remain separate.
+
+### Updated preceding hybrid rollout evidence
+
+Reviewed executable8fda20e passed all current-head CI/Codex; the private generation completed full
+coverage and independent final validation. The hybrid chat image is now active; two of three broad
+native natural-language pipeline probes produced cited answers, while pricing hit structured-answer
+validation and returned safe unavailable. Owner notes prices generally require still-unextracted PDF
+attachments; this is not a pricing-accuracy benchmark. Private answers were not exposed to the coding
+agent. These were direct calls through the activated provider configuration, NOT owner-originated
+Telegram messages; owner Telegram usefulness/receipt remains pending. The initial read-only role
+needed pgvector schema USAGE (no public-table SELECT/CREATE/write) in addition to hybrid SELECT.
+PR59/issue58 remain open. Earlier lexical-only/no-live-change statements below describe prior stages.
+
 ## Hybrid semantic retrieval implementation candidate — 2026-12-17
 
 Owner subsequently authorized a supervised pre-merge rollout. PR59/issue58 remain open.

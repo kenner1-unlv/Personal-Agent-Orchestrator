@@ -51,13 +51,37 @@ _RANK_FIELDS = {"score", "rank", "semantic_score", "fusion_score", "lexical_rank
 def reciprocal_rank_fusion(
     lexical, semantic, *, k=60, lexical_weight=1.0, semantic_weight=1.0, limit=8
 ):
+    return _rank_fusion(
+        lexical,
+        semantic,
+        k=k,
+        lexical_weight=lexical_weight,
+        semantic_weight=semantic_weight,
+        limit=limit,
+        maximum=8,
+    )
+
+
+def metadata_rank_fusion(lexical, metadata, *, limit=20):
+    """Bounded first-stage lexical/metadata ranks before existing semantic fusion."""
+    return _rank_fusion(
+        lexical, metadata, k=60, lexical_weight=1.0, semantic_weight=1.0, limit=limit, maximum=20
+    )
+
+
+def _rank_fusion(lexical, semantic, *, k, lexical_weight, semantic_weight, limit, maximum):
     """Deduplicate each bounded leg before ranking and reject conflicting identities.
 
     Readers validate source authenticity. Here every non-ranking field is part of
     identity: the same passage ID cannot silently name different source evidence.
     Returned hits are independent copies, preserving original provenance.
     """
-    if type(k) is not int or not 1 <= k <= 1000 or type(limit) is not int or not 1 <= limit <= 8:
+    if (
+        type(k) is not int
+        or not 1 <= k <= 1000
+        or type(limit) is not int
+        or not 1 <= limit <= maximum
+    ):
         raise HybridMathError("hybrid_rank_settings_invalid")
     for weight in (lexical_weight, semantic_weight):
         if type(weight) not in (float, int) or not 0 < weight <= 10 or not math.isfinite(weight):
