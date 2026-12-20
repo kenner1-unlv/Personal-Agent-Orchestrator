@@ -11,6 +11,205 @@ private rollback assets. Telegram3500-character boundary, source data, permissio
 remain unchanged. See [evidence](bot-context-deployment.md); fresh owner reply confirmation is
 separate from configuration/synthetic checks. Incremental intake implementation is separate work.
 
+## One-shot source-cited owner email candidate — 2026-12-16
+
+[Issue54](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/54) /
+[feature009](../specs/009-one-shot-cited-email/tasks.md) scopes one deterministic latest-sender
+excerpt through the existing paired-owner transport. SELECT-only current snapshot/metadata and
+original-byte verification precede a bounded citation. An expiring, settings/owner-bound grant
+and durable stable UUID claim prevent replay, including uncertain/rejected sends. There is no
+polling, model inference, ongoing bot retrieval, attachment extraction or source/index mutation.
+Local synthetic tools with disposable PostgreSQL17:718 passed/1 Windows-only skip; Windows
+Python3.14:524 passed/195 database/platform skips. This includes28 selector cases (real SELECT-only
+role) and28 delivery lifecycle cases, including first-use claim-directory persistence and failure
+before token consumption. Ruff/format pass. Current-head CI/Codex, separate reviewed
+target installation and actual single-send/owner receipt remain pending gates.
+See [operator boundaries](one-shot-cited-email.md). No live success is claimed.
+
+Executable b71f3d7 subsequently passed hosted CI and completed clean current-head Codex review;
+the first review's parent-directory persistence finding was fixed and resolved. Separate verified
+Orin installation passed56 actual ARM synthetic tests, including disposable SELECT-only PG.
+Private default-off policy refusal and SELECT-only grants were verified without token disclosure.
+The actual finite selector returned ambiguous sender and one clarification received API acknowledgement;
+no email excerpt/selected-email citation was delivered. Grant and reader login are disabled, audit
+claim retained, temporary synthetic database removed and existing chat still running unchanged.
+Exact sender input and separate owner receipt remain open; no resend occurred. This evidence-only
+documentation head requires fresh CI/Codex. Installed executable remains b71f3d7.
+
+Exact-address follow-up returned missing and acknowledged a not-found response, not an email.
+Metadata-only audit confirms matching sender names are saved, but matching completion records
+lack usable SMTP sender identity/address fields; original MSG availability is not established.
+New grant/reader login disabled, both claims retained. Normal Telegram chat is still not wired
+to email retrieval. See the one-shot evidence above; selected-email acceptance remains open.
+
+## Incremental canonical/RAG processing current — 2026-12-16
+
+Reviewed runtimeb06bede passed current-head CI/Codex, verified separate installation and actual
+ARM662 tests/1 Windows-only skip. The least-privilege snapshot-lock issue was corrected without
+granting raw history UPDATE. Owner bootstrap reused validated old canonical files and body/vector
+components, processed legitimate new input only, and finished exact accepted-checkpoint-current
+with zero failures/pending work. Independent all-selected-canonical SHA audit, no-copy growth,
+content/delivery links, restricted runtime status and stale-checkpoint refusal passed.
+
+The updated fixed SSH/finite PC launcher is enabled under the same enrolled source/policy. Its
+actual no-change run reported current RAG with zero uploads/derived records/attempts. Originals,
+raw receipt/checkpoint/legacy semantics, enrollment and SSH restrictions remain intact; private
+counts/content/config/reports stay off source. See [actual processing evidence](incremental-rag-processing.md#actual-supervised-processing-acceptance--2026-12-16).
+No watcher/model/bot/answer promotion, extraction or external writes occurred. The separate
+model no-evidence gap remains open. Documentation head needs review; installed runtime staysb06bede.
+
+## Accepted delta; incremental RAG processing candidate — 2026-12-16
+
+Owner identified legitimate newly completed PC exports after the pinned experimental candidate.
+The existing reviewed finite intake accepted only new bytes, reused prior lexical revisions and
+advanced its exact ready checkpoint. Independent receipt/batch/catalog/delta-byte rehash verified
+raw acceptance. No Outlook/export/new download folder/model or deletion action occurred. The
+older experimental RAG candidate remains historical, not a claim of current derived coverage.
+
+[Issue52](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/52) /
+[feature008](../specs/008-incremental-rag-processing/tasks.md) adds finite post-intake canonical
+cleanup/content identity/delivery links and metadata-only RAG snapshot overlays, reusing unchanged
+canonical files/body/vector rows. Exact trusted source membership/freshness and separate raw/RAG
+statuses fail closed. Local PostgreSQL tools662 passed/1 platform skip; Windows469/194 skips.
+Review, separate installation and actual RAG-current acceptance remain gates. See
+[operator boundaries](incremental-rag-processing.md). No bot/model promotion is implied.
+
+## Candidate built; model-quality gap retained — 2026-12-16
+
+Reviewed executable6368459 passed hosted CI/Codex before separate Orin installation. Actual
+ARM synthetic tools603 passed/1 platform skip. Actual Bolt evaluation made10 synthetic-only
+calls, no retries: all answer-bearing evidence retrieved/included,9 answers passed; the empty-
+evidence case failed structured output validation. Keep that measured failure visible. Full
+private candidate ingestion/finalization completed ready with zero failures, complete original-
+body/hash/range coverage and unchanged accepted checkpoint/catalog/legacy ready index.
+
+No promotion/bot connection, business-model input, source changes, attachment extraction,
+living-document/site writes, service reconfiguration or new worker permissions occurred.
+Actual counts/private reports remain off public source. See [measured results and limitations](passage-retrieval-candidate.md#actual-orin-candidateevaluation--2026-12-16).
+The next acceptance gate is reliable no-evidence handling outside inference before any consumer
+handoff. This documentation-only head requires its own CI/Codex; installed code stays6368459.
+
+## Bounded email passage retrieval candidate — 2026-12-16
+
+[Issue50](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/50) /
+[feature007](../specs/007-bounded-passage-retrieval/tasks.md) adds isolated full-body original-
+offset passages, exact readiness/source integrity, whole-packet budgeting and finite synthetic
+Bolt evaluation. Attachments remain separate/unextracted, and no active index or bot is changed.
+Local disposable PostgreSQL17 tools603 passed/1 Windows-only skip; Windows434/170 skips. RealPG
+and real packet/parser pass10 oracle cases with model answers explicitly mocked. Actual device/
+model outcomes remain separate gates after current-head CI/Codex review. See
+[candidate limits and operator gates](passage-retrieval-candidate.md).
+Codex review additionally found valid-looking source-pointer substitution and reversed-date
+oracle gaps; full admitted Source binding and correction-aware qualification regressions fix
+both. Wrong quantity units also fail the literal oracle. Fresh current-head review is required.
+
+## Supervised canonical trial completed through validation — 2026-12-16
+
+Reviewed executablefb4b220 passed hosted CI/Codex before separate actual Orin installation.
+Native ARM synthetic tools474 passed/1 Windows-only skip; installed host imports passed on
+Python3.11.16. The finite owner-authorized pinned existing-corpus trial completed its full
+expected set with zero failed/unprocessed messages. Original hashes, full bodies, lexical
+retention and attachment provenance validated; an independent persisted readback regenerated
+all records and rehashed every original with all comparisons passing. A post-run pin confirmed
+the accepted checkpoint/source catalog unchanged, and the old lexical index remained ready.
+
+Only private separate candidate records were created. No original/index mutation, extraction,
+index build/promotion, model/cloud/Telegram disclosure, living-document/site write or new worker
+permission/service occurred. Quote/signature removal without independent proof was deliberately
+not attempted. Private operational counts/content remain off public source. See
+[actual acceptance and limits](canonical-trial.md#actual-supervised-acceptance--2026-12-16).
+This documentation-only follow-up requires its own current-head CI/Codex review before merge;
+installed executable source remains the previously reviewed hash above.
+
+## Authorized supervised cleanup trial preparation — 2026-12-15
+
+PR47 merged with current-head CI/Codex review and resolved findings. Owner authorized proceeding
+through separate cleanup generation and validation, without building/promoting an index.
+[Issue #48](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/48) tracks a finite
+private-output runner and read-only accepted-checkpoint manifest pinning. See the
+[operator sequence](canonical-trial.md). No live cleanup acceptance is claimed at preparation;
+new runner installation follows its own current-head review and hardware synthetic validation.
+Combined local synthetic PostgreSQL17 tools474 passed/1 Windows-only skip; Windows3.14 full
+suite333 passed/142 dependency/platform skips. Seven checkpoint/pointer/bounds and23 runner
+regressions passed. Ruff/format/Gitleaks passed. Hosted and actual hardware/live gates remain.
+
+## Canonical evidence cleanup candidate — 2026-12-15
+
+Issue [#46](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/46) / T029 adds
+versioned conservative email cleanup, complete original-offset provenance, preserved searchable
+headers/contact signatures and uniquely source-linked duplicate quotes. Unknown/edited/ambiguous
+content remains. A separate content-addressed attachment catalog retains every email/ordinal
+delivery edge, checks bytes/hash/size and rejects conflicting retries atomically. Attachment
+extraction remains `not_attempted`; duplicate evidence is not a business transaction.
+
+Full synthetic Python3.11/PostgreSQL17 tools validation:444 passed/1 Windows-only skip, including
+real backup/disposable restore of attachment identity and delivery links. Local Windows3.14:
+311 passed/134 dependency/platform skips. Ruff/format pass. The67 cleanup retention cases and
+52 attachment cases include independently authored critical-fact/provenance checks; four initially
+misclassified substantive footers were found and fixed. Codex additionally identified title-case
+ambiguity and quadratic quote matching: free-form footer lines now stay regardless of case,
+matching stops at two occurrences, repeated blocks use a cache and total scans have a32MiB budget.
+See [usage and boundaries](canonical-evidence.md)
+and [feature006 tasks](../specs/006-canonical-evidence/tasks.md).
+
+This is a review candidate, not live backfill/index integration or deployment. Originals, current
+index and worker permissions remain unchanged. No attachment extraction, semantic chunking/labels,
+embeddings, business facts/living documents or reporting-site writes are claimed. Current-head
+hosted CI, Gitleaks and completed Codex review remain PR gates.
+
+## Standing-scope intake connection verified — 2026-12-15
+
+Owner-reported rollout installed reviewed executable commit
+`2688e9055064aa0aea3059624b93959b10b78e89` in separate Windows/ARM64 environments after its
+current-head CI and clean Codex review. The actual Orin synthetic tools suite also passed, with
+the Windows-only case explicitly skipped. The default-disabled scoped grant was seeded from
+the already verified corpus/ready index without copying originals, then enabled with an owner-
+selected expiry. Dedicated fixed-command SSH rejected shell/forwarding attempts and rejected
+checkpoint admission while the grant was disabled.
+
+The real finite Windows check returned `no_observed_changes` with an authenticated notice and
+no pending attempt. The receiver recorded the observation without accepting new byte batches;
+the accepted checkpoint/catalog and ready lexical baseline were unchanged. Runtime paths,
+operational counts and source references remain private. This is real no-change connection/
+checkpoint-reuse evidence, not a production changed-file or newly indexed-content acceptance.
+Changed/failed/partial paths remain supported by synthetic disposable-fixture tests; no test
+messages were inserted into the private export to manufacture a live delta.
+
+The scoped expiring standing grant remains enabled for later finite calls; no watcher, schedule,
+Outlook refresh, model/analysis, living-document or reporting-site permission was added. Existing
+corpus originals were retained. This intake rollout did not change chat/provider deployment;
+the independent context rollout is tracked separately. The owner knowledge wrapper follows the
+accepted folder checkpoint, with its prior wrapper retained for rollback. See
+[operator evidence and rollback](incremental-folder-intake.md#owner-reported-connection-acceptance).
+This follow-up is documentation-only; installed executable source remains the reviewed commit
+above. The new documentation head requires its own current-head CI/Codex review before merge.
+
+Earlier candidate-only records below are historical and superseded by this measured scope.
+
+## Standing-scope incremental folder intake candidate — 2026-12-15
+
+Issue #43 / [feature005 plan](../specs/005-folder-check-intake/plan.md) connects a finite existing-
+folder scan to authenticated Orin notices, an explicit default-disabled expiring owner folder
+grant, accepted-artifact reuse, delta-only intact transfer and ready lexical snapshot checkpoints.
+Unchanged files are not uploaded; unchanged local index revisions/vectors are reused. Missing
+source files are observations, not deletion authority. Current-scope checks surround I/O and
+readiness/checkpoint commit is atomic. No Outlook, watcher, schedule, model/cloud, content analysis,
+embedding, living-document/reporting write, new app permission or real-data test was performed.
+
+Synthetic Python3.11/PostgreSQL17 tools suite:322 passed, one Windows-only skip. This includes
+catalog/checkpoint/readiness backup+disposable restore, duplicates/lost acknowledgements,
+revocation/budget change during I/O, malformed plans/omitted attachments, partial index retry,
+unchanged revision reuse and oversized-file-last preservation. Ruff/format/diff checks passed.
+Hosted current-head CI/Codex review and reviewed installation/enrollment/live zero-change
+acceptance remain gates. [Operator commands and rollback](incremental-folder-intake.md) keep
+the old observation-only producer distinct from the new explicit intake connection.
+
+PR45 review identified a checkpoint admission race: a grant captured before waiting for the
+per-grant lock could survive owner revocation during that wait. A synthetic regression failed
+against the reviewed head, then passed after moving the current-grant read inside the acquired
+transaction. Updated full disposable PostgreSQL tools validation:323 passed, one Windows-only
+skip. Fresh current-head CI/Codex review remains required; no executable deployment was changed.
+
 ## One-shot folder observation producer
 
 Owner clarified that the PC invokes a short-lived worker over the existing completed export,

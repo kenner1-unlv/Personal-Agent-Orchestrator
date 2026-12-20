@@ -554,6 +554,124 @@ def test_backup_subprocess_preserves_explicit_tls_policy_and_does_not_export_pas
     assert not password_file.exists()
 
 
+def test_attachment_identity_and_all_delivery_links_survive_restore(database, recovery):
+    from pao.attachment_evidence import AttachmentCatalog
+    from tests.test_attachment_evidence import CONTENT, delivery, digest
+
+    dsn, admin = database
+    populated(dsn)
+    catalog = AttachmentCatalog(dsn)
+    catalog.initialize()
+    first = delivery()
+    second = delivery(message_id="c" * 64, original_name="Another synthetic name.pdf")
+    receipt = catalog.register(CONTENT, first)
+    catalog.register(CONTENT, second)
+    before = catalog.links_for_document(digest(CONTENT))
+    folder = recovery.backup(dsn)
+    target = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, target)["status"] == "verified"
+        restored = AttachmentCatalog(target.connection.get_secret_value())
+        assert restored.links_for_document(digest(CONTENT)) == before
+        assert restored.get_document(digest(CONTENT)) == catalog.get_document(digest(CONTENT))
+        assert restored.stats() == catalog.stats()
+        assert restored.register(CONTENT, first) == receipt
+        assert restored.stats()["delivery_links"] == 2
+    finally:
+        recovery.drop_target(admin, target)
+
+
+def test_partial_attachment_namespace_fails_backup_closed(database, recovery):
+    from pao.attachment_evidence import AttachmentCatalog
+
+    dsn, _ = database
+    populated(dsn)
+    AttachmentCatalog(dsn).initialize()
+    with connect(dsn) as c:
+        c.execute("DROP TABLE pao_attachment_evidence.links")
+    with pytest.raises(RecoveryError, match="attachment_schema_incompatible"):
+        recovery.backup(dsn)
+
+
+def test_full_body_passage_candidate_and_sources_survive_restore(database, recovery):
+    from pao.passage_store import PassageStore
+    from tests.test_retrieval_packet import source
+
+    dsn, admin = database
+    populated(dsn)
+    store = PassageStore(dsn)
+    store.initialize()
+    candidate, message = "c" * 64, "d" * 64
+    body = (
+        "Synthetic background evidence. " * 3000
+        + "\nSKU SYN-LATE confirmed USD 18.43, NOT USD 81.43.\n"
+    )
+    store.start_candidate(candidate, [message])
+    store.index_message(candidate, message, body, source(body))
+    store.complete_candidate(candidate)
+    before = store.search(candidate, "What is the SYN-LATE confirmed price?")
+    assert any(hit["start"] > 64000 and "18.43" in hit["text"] for hit in before)
+    folder = recovery.backup(dsn)
+    target = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, target)["status"] == "verified"
+        restored = PassageStore(target.connection.get_secret_value())
+        assert restored.stats(candidate) == store.stats(candidate)
+        assert restored.search(candidate, "What is the SYN-LATE confirmed price?") == before
+        assert (
+            restored.index_message(candidate, message, body, source(body))["code"]
+            == "already_indexed"
+        )
+    finally:
+        recovery.drop_target(admin, target)
+
+
+def test_partial_passage_namespace_fails_backup_closed(database, recovery):
+    from pao.passage_store import PassageStore
+
+    dsn, _ = database
+    populated(dsn)
+    PassageStore(dsn).initialize()
+    with connect(dsn) as c:
+        c.execute("DROP TABLE pao_passages.passages")
+    with pytest.raises(RecoveryError, match="passage_schema_incompatible"):
+        recovery.backup(dsn)
+
+
+def test_current_rag_membership_and_deduplicated_deliveries_survive_restore(database, recovery):
+    from pao.rag_views import ViewStore
+    from tests.test_rag_views import Harness, message
+
+    dsn, admin = database
+    populated(dsn)
+    harness = Harness(dsn)
+    first = message("restore-a", "Synthetic freight cost USD 12.75.", attachment="same bytes")
+    second = message("restore-b", "Synthetic freight cost USD 15.20.", attachment="same bytes")
+    target_sha, expected = harness.snapshot([first, second])
+    component = harness.component([first, second])
+    started = harness.views.start_view(harness.scope, target_sha, expected)
+    for item in (first, second):
+        record = harness.record(item)
+        harness.views.put_member(started["view_id"], item["id"], record, component)
+    harness.views.complete_view(started["view_id"], expected_snapshot_sha=target_sha)
+    before = harness.views.search(harness.scope, "freight cost", expected_snapshot_sha=target_sha)
+    assert {hit["message_id"] for hit in before} == {first["id"], second["id"]}
+    folder = recovery.backup(dsn)
+    restore = recovery.provision_target(admin)
+    try:
+        assert recovery.restore_disposable(folder, restore)["status"] == "verified"
+        restored = ViewStore(restore.connection.get_secret_value())
+        assert restored.stats(harness.scope, target_sha) == harness.views.stats(
+            harness.scope, target_sha
+        )
+        assert (
+            restored.search(harness.scope, "freight cost", expected_snapshot_sha=target_sha)
+            == before
+        )
+    finally:
+        recovery.drop_target(admin, restore)
+
+
 @pytest.mark.parametrize(
     "extra", ["service=uncontrolled", "options=-cstatement_timeout=0", "sslpassword=synthetic-only"]
 )

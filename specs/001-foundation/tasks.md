@@ -46,6 +46,21 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T031 Incremental accepted-data canonical/dedup processing and checkpoint-current RAG views.
+  - [Issue52](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/52),
+    [feature008 tasks](../008-incremental-rag-processing/tasks.md). Raw legitimate delta accepted/
+    rehashed; downstream metadata-only no-copy/currentness processing is tested locally but not
+    installed or claimed current yet. Same folder scope, no model/bot/permission bypass.
+- [ ] T030 Bounded candidate email passage retrieval and synthetic local Bolt evaluation.
+  - [Issue #50](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/50),
+    [feature007 tasks](../007-bounded-passage-retrieval/tasks.md). Full-body passages and finite
+    evidence packets are implemented/tested locally; current-head review and actual model/device
+    measurements remain gates. No index promotion, embedding, attachment extraction or bot change.
+- [x] T029 Canonical evidence cleanup and separate source-linked attachment identity.
+  - [Issue #46](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/46),
+    [feature006 tasks](../006-canonical-evidence/tasks.md). Reviewed PR47/49, actual private
+    generation/validation and independent persisted readback passed. Originals and active index
+    remain unchanged; extraction and index promotion remain separate future work.
 - [ ] T028 One-shot completed-folder observations and authorized Orin intake/analysis.
   - [Feature 005](../005-folder-check-intake/spec.md) / [delivery tasks](../005-folder-check-intake/tasks.md).
     Producer exists; authenticated notices, standing-scope intake and processing are not yet deployed.
