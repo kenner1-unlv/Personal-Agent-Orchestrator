@@ -1,5 +1,19 @@
 # Implementation status — 2026-12-09
 
+## Hourly offline-safe Filebot queue candidate — 2026-12-19
+
+Owner prioritized deterministic Orin automation over Bolt inference. New intent-store/owner-CLI
+candidate coalesces hourly Pacific weekday checks and manual requests, waits without execution
+leases while PC is offline, and admits a stable-key workflow only after trusted availability.
+Explicit workflow migration v2 starts total execution budget at claim while preserving creation
+history and existing active-run deadlines conservatively. Quiet Windows console children avoid
+new terminal windows; actual foreground behavior still needs Windows trial.
+[Automation scope](hourly-filebot-automation.md) separates these components from the still-unbuilt
+Windows polling client/enrollment, AllMail runner and end-to-end Filebot/Telegram report wiring.
+An optional owner-only /filebot_run control queues work without inference and deduplicates by
+persisted Telegram update identity; it is not enabled in live chat settings.
+Schedule remains disabled; no new live timer, permissions, worker job or tool action installed.
+
 ## Filebot verified-source resolver candidate — 2026-12-19
 
 Follow-up to merged PR66, on `feat/filebot-verified-sources`, refs issue65/W010. A read-only

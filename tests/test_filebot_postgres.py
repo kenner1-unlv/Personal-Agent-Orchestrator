@@ -28,7 +28,7 @@ def test_operator_expiration_fences_worker_preserves_sources_without_replay(stor
         store.expire_collection(run)
     with psycopg.connect(store.dsn) as c:
         query = (
-            "created_at=now()-interval '5 hours'"
+            "collection_started_at=now()-interval '5 hours'"
             if deadline
             else "lease_until=now()-interval '1 second'"
         )
@@ -192,7 +192,8 @@ def test_expired_fence_and_total_deadline_block_writes(store):
         store.source_outcome(run, fence + 1, "outlook", "no_new_documents")
     with psycopg.connect(store.dsn) as c:
         c.execute(
-            "UPDATE pao_filebot.runs SET created_at=now()-interval '5 hours' WHERE id=%s", (run,)
+            "UPDATE pao_filebot.runs SET collection_started_at=now()-interval '5 hours' WHERE id=%s",
+            (run,),
         )
     with pytest.raises(WorkflowError, match="total_deadline"):
         store.heartbeat(run, fence)

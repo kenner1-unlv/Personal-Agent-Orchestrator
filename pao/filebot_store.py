@@ -40,6 +40,11 @@ CREATE TABLE pao_filebot.handoffs(
 );
 """
 CHECKSUM = fingerprint(SQL)
+MIGRATION2 = """
+ALTER TABLE pao_filebot.runs ADD COLUMN collection_started_at timestamptz;
+UPDATE pao_filebot.runs SET collection_started_at=created_at WHERE state='collecting';
+"""
+CHECKSUM2 = fingerprint(MIGRATION2)
 TABLE_COLUMNS = {
     "migrations": [("version", "int4", "NO"), ("checksum", "text", "NO")],
     "runs": [
@@ -55,6 +60,7 @@ TABLE_COLUMNS = {
         ("source_results", "jsonb", "NO"),
         ("summary", "jsonb", "YES"),
         ("events", "jsonb", "NO"),
+        ("collection_started_at", "timestamptz", "YES"),
     ],
     "sources": [
         ("run_id", "uuid", "NO"),
@@ -76,7 +82,7 @@ TABLE_COLUMNS = {
 }
 
 
-def verify_schema(c):
+def verify_schema(c, *, version=2):
     tables = {
         r[0]
         for r in c.execute(
@@ -87,9 +93,11 @@ def verify_schema(c):
         raise WorkflowError("filebot_schema_invalid")
     if c.execute(
         "SELECT version,checksum FROM pao_filebot.migrations ORDER BY version"
-    ).fetchall() != [(1, CHECKSUM)]:
+    ).fetchall() != ([(1, CHECKSUM)] if version == 1 else [(1, CHECKSUM), (2, CHECKSUM2)]):
         raise WorkflowError("filebot_schema_invalid")
     for table, expected in TABLE_COLUMNS.items():
+        if version == 1 and table == "runs":
+            expected = expected[:-1]
         if (
             c.execute(
                 "SELECT column_name,udt_name,is_nullable FROM information_schema.columns WHERE table_schema='pao_filebot' AND table_name=%s ORDER BY ordinal_position",
@@ -169,6 +177,12 @@ class FilebotStore:
             if c.execute("SELECT to_regnamespace('pao_filebot')").fetchone()[0] is None:
                 c.execute(SQL)
                 c.execute("INSERT INTO pao_filebot.migrations VALUES(1,%s)", (CHECKSUM,))
+            if c.execute(
+                "SELECT version,checksum FROM pao_filebot.migrations ORDER BY version"
+            ).fetchall() == [(1, CHECKSUM)]:
+                verify_schema(c, version=1)
+                c.execute(MIGRATION2)
+                c.execute("INSERT INTO pao_filebot.migrations VALUES(2,%s)", (CHECKSUM2,))
             verify_schema(c)
 
     def enqueue(self, policy, key, *, scheduled=False):
@@ -201,7 +215,7 @@ class FilebotStore:
     def claim(self, run_id, policy_sha):
         with self.connection() as c:
             row = c.execute(
-                "UPDATE pao_filebot.runs SET state='collecting',lease_fence=lease_fence+1,lease_until=now()+interval '120 seconds',updated_at=now(),events=events||'[\"claimed\"]'::jsonb WHERE id=%s AND policy_sha=%s AND state='queued' RETURNING lease_fence",
+                "UPDATE pao_filebot.runs SET state='collecting',collection_started_at=now(),lease_fence=lease_fence+1,lease_until=now()+interval '120 seconds',updated_at=now(),events=events||'[\"claimed\"]'::jsonb WHERE id=%s AND policy_sha=%s AND state='queued' RETURNING lease_fence",
                 (run_id, policy_sha),
             ).fetchone()
             if not row:
@@ -215,7 +229,7 @@ class FilebotStore:
                 "UPDATE pao_filebot.runs SET state='incomplete',lease_fence=lease_fence+1,"
                 "lease_until=NULL,updated_at=now(),events=events||'[\"operator_expired\"]'::jsonb "
                 "WHERE id=%s AND state='collecting' AND (lease_until<=now() OR "
-                "created_at+make_interval(secs=>(policy->>'total_timeout_seconds')::int)<=now()) "
+                "collection_started_at+make_interval(secs=>(policy->>'total_timeout_seconds')::int)<=now()) "
                 "RETURNING id",
                 (run_id,),
             ).fetchone()
@@ -224,7 +238,7 @@ class FilebotStore:
 
     def _lease(self, c, run_id, fence):
         row = c.execute(
-            "SELECT policy,state,lease_fence,lease_until>now(),created_at+make_interval(secs=>(policy->>'total_timeout_seconds')::int)>now() FROM pao_filebot.runs WHERE id=%s FOR UPDATE",
+            "SELECT policy,state,lease_fence,lease_until>now(),collection_started_at+make_interval(secs=>(policy->>'total_timeout_seconds')::int)>now() FROM pao_filebot.runs WHERE id=%s FOR UPDATE",
             (run_id,),
         ).fetchone()
         if not row or row[1] != "collecting" or row[2] != fence or row[3] is not True:

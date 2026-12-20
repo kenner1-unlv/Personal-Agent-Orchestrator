@@ -31,6 +31,22 @@ dates/references. External replies and inventory uploads require owner review. A
 that it uploaded/finished is not authoritative evidence. No second ledger/outbox in this checkout.
 
 ## Requirements
+
+### Owner clarification: deterministic hourly automation
+
+Hourly change checks, Monday-Friday05:00 through before18:00 America/Los_Angeles, DST-aware.
+No Bolt inference dependency. Orin stores one durable pending intent when PC is unavailable;
+missed slots coalesce. Waiting consumes no execution lease/deadline. A trusted worker availability
+check precedes workflow admission; execution timeout starts on actual claim. Owner-only Run now
+may bypass the time window, but never scope, active-run or uncertain-execution gates. If the PC
+is available, normal hourly polling implies up to roughly one hour plus processing time; offline
+and out-of-window periods extend waiting. No overlap or blind uncertain replays.
+
+Windows console children should run hidden without stealing focus. Outlook still requires the
+authenticated user session; login/interactive blocking is reported, not bypassed. Routine existing
+Filebot sorting/attachment naming/ledger reuse is the intended PC leg, with discrepancies and
+deadlines returned to Orin for deterministic owner Telegram reporting. Inventory uploads, external
+replies and ambiguous business decisions retain owner review. RAG ingestion is independent.
 - FR1 Orin/PostgreSQL is authoritative; no Redis/Kubernetes or competing Windows scheduler.
 - FR2 Every run/job/result/source binds exact private policy, idempotency key, version and fence.
 - FR3 One active run/worker/profile; bound times/files/bytes/retries, preserve receipts across restart.

@@ -30,6 +30,10 @@ restrictive Filebot execution permissions, AllMail sync readiness, six official 
 and a supervised end-to-end run remain deployment gates. No external replies or inventory uploads
 without owner review. Private data, credentials, browser profiles and runtime storage stay outside Git.
 
+[Hourly automation candidate](docs/hourly-filebot-automation.md) adds Orin-owned offline waiting,
+weekday Pacific-time slots, a fixed worker-admission protocol and optional owner-only /filebot_run.
+These are not an activated timer or completed Outlook-to-Filebot-to-Telegram workflow.
+
 ### Website authentication
 
 Provision credentials directly in the Orin's private runtime through an SSH terminal, never chat,
