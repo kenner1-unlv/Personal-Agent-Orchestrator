@@ -1,5 +1,112 @@
 # Implementation status — 2026-12-09
 
+## Source-verified email metadata candidate — 2026-12-17
+
+[Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /
+[feature012](../specs/012-email-metadata/tasks.md): separate branch `feat/email-metadata`, stacked
+on unmerged59. Candidate code adds bounded original-marker normalization, immutable current-snapshot
+metadata builds, sender/subject candidate fusion, and source-verified budgeted metadata/citations.
+Missing SMTP/sent timestamps remain unknown; received time is never called sent time. Existing body
+passage/vector IDs remain unchanged. Synthetic full disposable PG/vector suite1158 passed/1 platform
+skip. Windows873 passed/286 database-platform skips.
+Ruff/format pass; hosted checks/review remain pending.
+Codex identified fractional timestamp compatibility: parser now accepts existing1..9-digit export
+precision and preserves original fractional digits while converting the integral second to UTC.
+The subsequent delivery-budget finding is fixed with per-parent metadata deduplication, full
+source hashes/timestamps, and explicitly truncated display previews inside a reserved UTF-16 budget;
+full evidence fields remain unmodified in the model packet. Native metadata adoption remains gated.
+The subsequent address-token finding is fixed by preserving complete mailbox tokens in metadata
+queries only; existing body tokenization is unchanged. Actual PG address-only/uppercase/tagged
+sender regressions pass. Source snapshots/metadata columns are not inferred from names or bodies.
+Reviewed2eef8a0 passed current-head CI/Codex with all three review threads resolved. Native DB backup
+passed a disposable restore; a finite original-marker backfill reached complete verified current
+coverage, and the runtime role's SELECT-only access/connection limit were independently checked.
+Reviewed final executabledbe375b passed all current-head CI and clean Codex review, including the
+pilot-driven empty-missing-result classification fix and five regressions. Final native probes
+returned three cited attributed answers within delivery bounds; no private answers were inspected
+or published. The chat-only switch to the reviewed metadata image/policy is complete; active
+container independently revalidated complete current readiness. Database/mounts/pairing unchanged;
+grace360s exceeds computed320s. [Live validation](email-metadata-live-validation.md) distinguishes
+direct-provider and actual synthetic-model evidence from pending owner Telegram receipt/usefulness.
+Attachment extraction, cost
+calculation, full SMTP/.msg recovery and exhaustive/latest temporal queries remain separate.
+
+### Updated preceding hybrid rollout evidence
+
+Reviewed executable8fda20e passed all current-head CI/Codex; the private generation completed full
+coverage and independent final validation. The hybrid chat image is now active; two of three broad
+native natural-language pipeline probes produced cited answers, while pricing hit structured-answer
+validation and returned safe unavailable. Owner notes prices generally require still-unextracted PDF
+attachments; this is not a pricing-accuracy benchmark. Private answers were not exposed to the coding
+agent. These were direct calls through the activated provider configuration, NOT owner-originated
+Telegram messages; owner Telegram usefulness/receipt remains pending. The initial read-only role
+needed pgvector schema USAGE (no public-table SELECT/CREATE/write) in addition to hybrid SELECT.
+PR59/issue58 remain open. Earlier lexical-only/no-live-change statements below describe prior stages.
+
+## Hybrid semantic retrieval implementation candidate — 2026-12-17
+
+Owner subsequently authorized a supervised pre-merge rollout. PR59/issue58 remain open.
+Actual pinned EmbeddingGemma on Orin achieved held-out fact Recall@8 and final-packet recall
+12/12 versus lexical4/12, with calibration frozen before held-out queries. Four synthetic
+end-to-end Bolt answers passed after a trusted-prompt paraphrase correction; warm answers were
+about3s, first cold answer15s. These are synthetic results, not private-answer acceptance.
+Private backups of all application databases were verified by disposable restore. The same
+PostgreSQL17.12 cluster now uses the reviewed vector-capable image; originals remain unchanged.
+The bot remains on its prior lexical image while private vector backfill is incomplete.
+Measured backfill overhead prompted bounded bulk transactions and an operator-only pinned
+metadata cache; each selected original still requires independent filesystem/content proof.
+These optimizations need fresh current-head CI/Codex before installation. No pooling, new
+permissions, cloud, tool execution or unattended semantic promotion is enabled.
+
+Earlier code-only evidence follows; its no-live-change statements describe that earlier stage.
+
+[Issue58 / T034](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58) records the
+owner-requested improvement from identifier/word-matching toward natural document questions.
+[Concrete plan](hybrid-retrieval-plan.md) and [feature011](../specs/011-hybrid-retrieval/tasks.md): candidate EmbeddingGemma on existing Ollama,
+versioned vectors in pgvector/PostgreSQL17, retained lexical search and deterministic rank fusion
+into the existing bounded/cited Bolt path. Proposed gates include no-identifier/paraphrase recall,
+correct-answer evaluation, complete current-source coverage, memory/latency/residency and reviewed
+DB migration/restore/rollback. Owner authorized code on PR59: pinned local embedding/math,
+versioned exact pgvector store/image, resumable finite backfill/CLI, calibrated opt-in reader and
+synthetic fact-span plus final-packet evaluation are implemented as a candidate. Local Linux tests
+with actual disposable PG17+pgvector:1055 passed/1 platform skip; Windows802 passed/254 database/
+platform skips. Ruff/format pass. Review found and fixed slow-stream HTTP cancellation and shared
+finalization/metadata/cache deadline propagation; six awaiting-header/drip cases verify cleanup.
+Fresh current-head CI/Codex remains the external merge gate. Mocked vectors are not real semantic/
+model quality. No LIVE model/database/runtime
+change. [Scoring formulas](hybrid-scoring.md) and [operator contract](hybrid-operations.md) are explicit.
+Metadata identity/chronology and living documents remain separate; existing owner acceptance is
+not marked complete by this plan.
+
+Executable cda836c subsequently passed all hosted jobs including x86/ARM vector tests and clean
+completed Codex review; first-review deadline findings are fixed/resolved. This evidence-only
+follow-up changes no executable or live state and needs its own current-head checks before merge.
+
+## Normal Telegram document retrieval candidate — 2026-12-16
+
+[Issue56](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/56) /
+[feature010](../specs/010-telegram-rag/tasks.md) connects the existing owner chat to bounded,
+original-verified current SELECT-only retrieval and one local Bolt call. Deterministic empty-evidence,
+invalid-citation/currentness/revocation handling prevents uncited fallback. Old chat assertions are
+not evidence; no tools/cloud/attachments/latest-sender or exhaustive coverage are implied.
+Local disposable PostgreSQL17 suite808 passed/1 Windows-only skip; Windows594 passed/215
+database/platform skips. Ruff/format and Gitleaks pass. Same-read policy/settings/credential and
+runtime-owner races were fixed with regressions. Send-time scope/currentness checks reject queued
+revoked/stale replies and restart-without-proof as known unsent, leaving owner controls available.
+Current-head review, separate installation and actual owner/model acceptance remain gates.
+The initial candidate kept the prior chat-only image until those gates passed. See
+[operator contract](telegram-rag.md). No corpus re-ingestion or source mutation occurs.
+
+Executable519cd7e subsequently passed hosted CI/clean completed current-head Codex and separate
+hash-verified Orin installation. Actual ARM90 synthetic tests passed; actual local Bolt passed both
+synthetic supported/hostile-source facts, with missing evidence bypassing inference (2 calls total,
+no retries). Default-off runtime refusal, SELECT-only grants, current source/original access,
+readonly directory/credential/archive mounts, controlled restart/single-poller/startup policy and
+atomic policy-replacement visibility passed. Normal Telegram questions now use retrieval/Bolt;
+tools/cloud remain disabled and old image/settings preserved for guarded rollback. Synthetic PG
+was removed. Owner private-question receipt/quality remains pending, not inferred from tests.
+This documentation-only head needs fresh review; installed executable stays519cd7e.
+
 ## Expanded Bolt context deployed — 2026-12-15
 
 Owner-authorized rollout of reviewed PR39 source a190692 is running on the Orin. Actual ARM64

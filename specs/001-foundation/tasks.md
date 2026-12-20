@@ -46,6 +46,24 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T035 Source-verified email sender/subject/time metadata in natural-language retrieval.
+  - [Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /
+    [feature012](../012-email-metadata/tasks.md). Default-off derived metadata candidate and
+    original-verified evidence/citations; code/tests in progress on separate stacked branch.
+    Sent/received/event times remain distinct; missing SMTP identity is not guessed. No attachments,
+    cost calculation, latest-mailbox guarantee or new live metadata access is implied.
+- [ ] T034 Natural-language hybrid retrieval using local embeddings plus PostgreSQL full-text search.
+  - [Issue58](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/58) /
+    [concrete component and validation plan](../../docs/hybrid-retrieval-plan.md). Candidate
+    EmbeddingGemma via Ollama, pgvector in PostgreSQL17, versioned incremental backfill and rank
+    fusion; evaluate natural questions without exact identifiers. [Feature011](../011-hybrid-retrieval/tasks.md)
+    implements candidate code/math on PR59; real quality/hardware/promotion gates remain, no runtime change;
+    sender/date recovery, latest-email ordering, attachments and living documents remain separate.
+- [ ] T033 Connect normal Telegram/Bolt chat to bounded current source-cited read-only RAG.
+  - [Issue56](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/56),
+    [feature010 tasks](../010-telegram-rag/tasks.md). Implementation/tests in progress; current-head
+    review, separate target/model validation and owner question/receipt remain gates. No new tools,
+    cloud, attachment extraction, latest-sender proof or original/index mutation.
 - [ ] T031 Incremental accepted-data canonical/dedup processing and checkpoint-current RAG views.
   - [Issue52](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/52),
     [feature008 tasks](../008-incremental-rag-processing/tasks.md). Raw legitimate delta accepted/

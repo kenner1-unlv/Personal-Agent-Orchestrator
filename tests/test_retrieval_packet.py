@@ -72,7 +72,8 @@ def test_query_and_untrusted_unicode_instruction_text_remain_data():
 def test_empty_or_too_large_evidence_is_explicit_not_silently_clipped():
     empty = build_packet("Where is the evidence?", [], profile())
     assert empty.evidence_missing and empty.citations == ()
-    narrow = ContextProfile(context_tokens=4096, max_input_bytes=1024)
+    # Fit the complete trusted instruction frame, but not this whole evidence passage.
+    narrow = ContextProfile(context_tokens=4096, max_input_bytes=2048)
     packet = build_packet("Price?", hits(1), narrow)
     assert packet.evidence_missing and packet.dropped_hits == 1
     assert packet.omitted_passage_ids == (hits(1)[0]["passage_id"],)
@@ -133,7 +134,7 @@ def test_cited_structured_answers_are_only_structurally_accepted(status):
         '{"status":"missing","answer":"Unknown","citations":[],"extra":true}',
         '{"status":"missing","status":"answered","answer":"Unknown","citations":[]}',
         '{"status":[],"answer":"Unknown","citations":[]}',
-        '{"status":"missing","answer":"","citations":[]}',
+        '{"status":"answered","answer":"","citations":["C1"]}',
         "x" * 3501,
     ],
 )

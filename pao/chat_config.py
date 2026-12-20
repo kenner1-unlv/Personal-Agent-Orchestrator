@@ -1,5 +1,6 @@
 """Read owner-controlled private files; never serialize credentials into diagnostics."""
 
+import hashlib
 import json
 import os
 import stat
@@ -51,13 +52,25 @@ def private_text(path: Path) -> str:
 
 class ChatConfig:
     def __init__(self, path: Path):
-        data = tomllib.loads(private_text(path))
+        settings_text = private_text(path)
+        data = tomllib.loads(settings_text)
+        self.settings_sha256 = hashlib.sha256(settings_text.encode()).hexdigest()
         required = {"token_file", "database_url_file", "owner_file", "base_url", "model"}
-        if not required <= set(data) or set(data) - required - {"inference"}:
+        if not required <= set(data) or set(data) - required - {
+            "inference",
+            "retrieval_settings_file",
+        }:
             raise ValueError("invalid_chat_settings")
         if any(not isinstance(data[key], str) or not data[key] for key in required):
             raise ValueError("invalid_chat_settings")
         self.context = ContextSettings.model_validate(data.get("inference", {}))
+        self.settings_file = path
+        self.retrieval_settings_file = None
+        if "retrieval_settings_file" in data:
+            value = data["retrieval_settings_file"]
+            if not isinstance(value, str) or not value:
+                raise ValueError("invalid_retrieval_settings")
+            self.retrieval_settings_file = Path(value).expanduser()
         self.token = SecretStr(private_text(Path(data["token_file"])))
         token = self.token.get_secret_value()
         # Restrict token syntax so it cannot change the fixed API URL path or host.
