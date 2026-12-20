@@ -19,6 +19,7 @@ from pao.knowledge import Source
 class VerifiedObject:
     reference: ArchivedSource
     path: Path  # Private application-only value, never serialized into a model packet.
+    filename: str = ""  # Trusted application-only role selection, not a model-selected path.
 
 
 def resolve_message(store, notice_id, message_id, *, collected_at):
@@ -170,6 +171,7 @@ def _resolve_message(store, notice_id, message_id, *, collected_at):
                         receipt_verified=True,
                     ),
                     path,
+                    item.name,
                 )
             )
             names[item.name] = (item, path)

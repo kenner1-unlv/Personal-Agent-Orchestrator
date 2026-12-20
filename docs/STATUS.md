@@ -1,5 +1,27 @@
 # Implementation status — 2026-12-09
 
+## Packet-only Filebot review candidate — 2026-12-20
+
+After owner-confirmed ingestion notification (#74/#75), [issue76](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/76)
+adds an explicit CLI transport for fresh read-only jobs. [Contract](filebot-readonly-review.md)
+binds verified bounded original text/metadata, the existing ledger's read-only projection and
+native process/result evidence. Historical ledger observations are not current remote proof.
+Draft summaries reuse the existing owner Telegram queue; no filing, credentials in model context,
+new outbox, website/Trello access or hourly activation. Legacy AHP remains explicit and unchanged.
+Native configuration probes were metadata-only; no Filebot model job or business-source disclosure
+has run yet. Current-head CI/Codex/main merge and native synthetic capability testing are gates.
+
+Local checks: Windows993 passed/339 unconfigured-database/platform skips before one final native-
+fixture safety case; existing AHP Node21 passed/1 platform skip. Earlier full Linux disposable
+PostgreSQL/vector/recovery1325 passed/2 skips preceded final metadata/capability hardening; focused
+worker/material/DB regressions cover those changes. Ruff/format and Gitleaks directory/hook pass.
+
+PR77 review follow-up: packet/body/scope/budget validation now completes before any active run
+is enqueued/claimed. Five PostgreSQL regressions cover empty, invalid, credential-marked, revoked
+and stale material, then prove a valid later review still queues. Draft notifications explicitly
+include structured proposed deadlines in Pacific time. Latest focused worker/PG21 passed;
+Windows994 passed/344 explicit database/platform skips. Fresh exact-head CI/Codex required.
+
 ## Ingestion-to-Telegram candidate — 2026-12-20
 
 Owner requested the first live loop test report, including a plain no-change notification.

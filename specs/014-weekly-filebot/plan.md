@@ -37,6 +37,12 @@ pause, duplicate and uncertain restart behavior before one reviewed supervised l
 
 ## Owner update: fresh agent and persistent authentication
 
+Read-only processing now has an explicitly selected codex_exec transport, not an automatic AHP
+fallback. See [packet/ledger/process/relay boundaries](../../docs/filebot-readonly-review.md).
+The existing creation journal also fences staged CLI packets before process startup; model
+acceptance still requires observed native lifecycle/result evidence. No business/write permissions
+are inferred from the role, ledger history, source text or returned drafts.
+
 The fixed-session bridge is retained for compatibility, but the new policy may instead enroll a
 versioned AgentProfile. Orin derives a stable session URI and journals creation before the supported
 AHP createSession request. Uncertain create/turn operations reconcile that same URI, never respawn.

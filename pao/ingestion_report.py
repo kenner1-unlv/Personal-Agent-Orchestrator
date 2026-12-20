@@ -97,6 +97,13 @@ def enqueue(chat, notice_id, text):
     Reports contain fixed aggregate observations only and never enter model chat history.
     """
     key = "pao-ingestion-report:" + notice_id
+    return enqueue_control(chat, key, text)
+
+
+def enqueue_control(chat, key, text):
+    """Trusted deterministic report renderers only; never a model-exposed send tool."""
+    if not re.fullmatch(r"pao-(?:ingestion-report|filebot-summary):[a-f0-9]{64}", key):
+        raise IntakeError("report_key_invalid")
     if not isinstance(text, str) or not 1 <= len(text) <= 1000:
         raise IntakeError("report_text_invalid")
     number = -1 - int(hashlib.sha256(key.encode()).hexdigest()[:15], 16)

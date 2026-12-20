@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, model_validator
 
-from pao.agent_contracts import AgentProfile
+from pao.agent_contracts import AgentProfile, TriageDocument
 from pao.export_gate import Digest, ExportContract, Identifier
 
 REPORTS = {
@@ -164,6 +164,9 @@ SourceOutcome = Literal[
 
 
 class FilebotHandoff(ExportContract):
+    documents: tuple[TriageDocument, ...] = Field(
+        default=(), max_length=4, exclude_if=lambda v: not v
+    )
     run_id: UUID
     policy_sha256: Digest
     session_uri: str
@@ -179,13 +182,32 @@ class FilebotHandoff(ExportContract):
     def references(self):
         import re
 
+        prefix = (
+            "pao-codex-exec:/"
+            if self.agent_profile and self.agent_profile.transport == "codex_exec"
+            else "ahp-session:/"
+        )
         if not re.fullmatch(
-            r"ahp-session:/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", self.session_uri
+            re.escape(prefix) + r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", self.session_uri
         ):
             raise ValueError("filebot_session_invalid")
         refs = [s.reference_id for s in self.sources]
         if len(refs) != len(set(refs)):
             raise ValueError("filebot_source_duplicate")
+        if len({d.source_ref for d in self.documents}) != len(self.documents) or any(
+            not any(
+                s.reference_id == d.source_ref and s.content_sha256 == d.source_sha256
+                for s in self.sources
+            )
+            for d in self.documents
+        ):
+            raise ValueError("filebot_material_reference_mismatch")
+        if (
+            self.agent_profile
+            and self.agent_profile.transport == "codex_exec"
+            and not self.documents
+        ):
+            raise ValueError("filebot_material_required")
         if len(self.source_outcomes) > 7 or any(
             self.source_outcomes.get(s.source_id) != "archive_verified" for s in self.sources
         ):

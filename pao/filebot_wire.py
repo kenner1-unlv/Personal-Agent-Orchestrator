@@ -16,13 +16,27 @@ WIRE_LIMIT = 8 * 1024 * 1024
 def load_server(path):
     data = json.loads(private_text(path))
     if (
-        set(data) != {"database_url_file", "policy_file", "dispatch_enabled"}
+        not {"database_url_file", "policy_file", "dispatch_enabled"} <= set(data)
+        or set(data)
+        - {"database_url_file", "policy_file", "dispatch_enabled", "intake_settings_file"}
         or type(data["dispatch_enabled"]) is not bool
     ):
         raise WorkflowError("filebot_settings_invalid")
     policy = WeeklyPolicy.model_validate_json(private_text(Path(data["policy_file"])))
     store = FilebotStore(private_text(Path(data["database_url_file"])))
+    store.intake_settings_file = data.get("intake_settings_file")
     return store, policy, data["dispatch_enabled"]
+
+
+def verify_material(store, handoff):
+    if handoff.documents:
+        from pao.filebot_material import verify_documents
+        from pao.intake_wire import load_intake
+
+        path = getattr(store, "intake_settings_file", None)
+        if path is None:
+            raise WorkflowError("filebot_source_interface_unconfigured")
+        verify_documents(load_intake(Path(path)), handoff)
 
 
 def dispatch(store, policy, data, *, dispatch_enabled=False):
@@ -40,6 +54,8 @@ def dispatch(store, policy, data, *, dispatch_enabled=False):
         from pao.agent_sessions import state
 
         pending = store.next_handoff(policy)
+        if pending:
+            verify_material(store, pending[0])
         return {
             "handoff": pending[0].model_dump(mode="json") if pending else None,
             "handoff_sha256": pending[0].digest if pending else None,
@@ -53,6 +69,9 @@ def dispatch(store, policy, data, *, dispatch_enabled=False):
     if action not in {"begin", "ack", "summary", "agent_begin", "agent_ready"}:
         raise WorkflowError("filebot_protocol_invalid")
     extra = {"summary"} if action == "summary" else set()
+    exec_mode = policy.agent_profile and policy.agent_profile.transport == "codex_exec"
+    if action == "ack" and exec_mode:
+        extra.add("ledger_snapshot_sha256")
     if set(data) != scope | extra:
         raise WorkflowError("filebot_protocol_invalid")
     handoff, _ = store.pending_handoff(UUID(data["run_id"]))
@@ -70,6 +89,7 @@ def dispatch(store, policy, data, *, dispatch_enabled=False):
         raise WorkflowError("filebot_scope_mismatch")
     if not dispatch_enabled:
         raise WorkflowError("filebot_dispatch_disabled")
+    verify_material(store, handoff)
     if action in {"agent_begin", "agent_ready"}:
         from pao.agent_sessions import transition
 
@@ -86,7 +106,11 @@ def dispatch(store, policy, data, *, dispatch_enabled=False):
         return {"code": "dispatch_permitted", "client_id": client_id, "client_seq": 1}
     if action == "ack":
         store.acknowledge_handoff(
-            handoff.run_id, handoff.digest, handoff.turn_id, "host_turn_accepted"
+            handoff.run_id,
+            handoff.digest,
+            handoff.turn_id,
+            "host_turn_accepted",
+            **({"ledger_snapshot_sha256": data["ledger_snapshot_sha256"]} if exec_mode else {}),
         )
         return {"code": "handoff_acknowledged"}
     summary = FilebotSummary.model_validate_json(json.dumps(data["summary"]))
