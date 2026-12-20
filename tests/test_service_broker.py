@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+import pytest
+
 from pao.service_broker import ServiceBroker
 from tests.test_agent_contracts import action, grant
 
@@ -30,6 +32,7 @@ class Adapter:
 
     def execute(self, action, credential):
         assert credential == "synthetic-secret-not-returned"
+        assert action.origin == action.origin.rstrip("/")
         self.calls += 1
         if self.fail:
             raise OSError("synthetic uncertain send")
@@ -85,3 +88,39 @@ def test_uncertain_action_not_replayed_and_revocation_is_reloaded():
     grants.clear()
     assert broker.execute(a)["code"] == "permissions_required"
     assert broker.execute(a.model_copy(update={"run_id": uuid4()}))["code"] == "job_scope_mismatch"
+
+
+@pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.parametrize("initial_slash", [False, True])
+def test_equivalent_origins_share_write_fence_across_jobs(fail, initial_slash):
+    ledger, adapter = Ledger(), Adapter()
+    adapter.fail = fail
+    a = action()
+    plain = a.origin
+    a = a.model_copy(update={"origin": plain + ("/" if initial_slash else "")})
+    grants = [grant()]
+
+    def broker(request):
+        return ServiceBroker(
+            request.run_id,
+            request.policy_sha256,
+            lambda: grants,
+            {"trello": adapter},
+            lambda _: "synthetic-secret-not-returned",
+            ledger,
+        )
+
+    assert broker(a).execute(a)["code"] == (
+        "reconciliation_required" if fail else "completed_verified"
+    )
+    retry = a.model_copy(
+        update={
+            "run_id": uuid4(),
+            "origin": plain + ("" if initial_slash else "/"),
+        }
+    )
+    assert broker(retry).execute(retry)["code"] == (
+        "reconciliation_required" if fail else "duplicate_verified"
+    )
+    assert adapter.calls == 1
+    assert len(ledger.records) == 1

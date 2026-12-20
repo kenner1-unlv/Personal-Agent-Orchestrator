@@ -17,6 +17,9 @@ class ServiceBroker:
 
     def execute(self, action):
         action = ServiceAction.model_validate_json(action.model_dump_json())
+        # Authorization treats trailing slashes as the same origin. Use that SAME identity
+        # for ledger keys and adapter calls, including after an uncertain remote effect.
+        action = action.model_copy(update={"origin": action.origin.rstrip("/")})
         if action.run_id != self.run_id or action.policy_sha256 != self.policy_sha256:
             return {"code": "job_scope_mismatch"}
         grant = authorize_service(action, self.grant_loader(), datetime.now(UTC))

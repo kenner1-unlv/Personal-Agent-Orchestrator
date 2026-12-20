@@ -22,6 +22,11 @@ targeted PostgreSQL17 session/bridge suite17 passed; Linux full PostgreSQL17/vec
 Node21 passed/1 Windows POSIX-permission skip; Ruff/format and Gitleaks hook/directory scans pass.
 Hosted current-head CI/Codex review and reviewed installation remain required.
 
+PR73 review follow-up: normalize equivalent trailing-slash origins before permission checking,
+effect-key derivation and adapter execution. Four synthetic regressions cover both spellings,
+verified writes and lost-response uncertainty across jobs. Windows969 passed/327 skips; Ruff
+passes. Fresh current-head hosted checks/review are required; no activation.
+
 ## Native completion-summary compatibility finding — 2026-12-19
 
 The reviewed diagnostic update was merged/installed and a separate supervised job again passed
