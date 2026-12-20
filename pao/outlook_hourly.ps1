@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $outlook = $null; $session = $null; $root = $null
+$stage = 'initializing'
 function Release-Com($value) {
     if ($null -ne $value -and [Runtime.InteropServices.Marshal]::IsComObject($value)) {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($value)
@@ -40,6 +41,7 @@ public static class PaoHourlyDesktop {
         }
         if ($null -eq $outlook) { throw 'outlook_start_unavailable' }
     }
+    $stage = 'profile'
     $session = $outlook.GetNamespace('MAPI')
     if ($session.CurrentProfileName -cne $env:PAO_HOURLY_PROFILE -or $session.Offline) { throw 'profile_or_connection_mismatch' }
     $matches = 0
@@ -94,6 +96,7 @@ public static class PaoHourlyDesktop {
         $script:expectedIds = @($rows.Keys | Sort-Object)
         return Hash-Text (($rows.Values | Sort-Object) -join "`n")
     }
+    $stage = 'readiness'
     $syncStarted = $clock.Elapsed.TotalSeconds
     while ($clock.Elapsed.TotalSeconds - $syncStarted -lt [int]$env:PAO_HOURLY_SYNC) {
         if ($session.Offline -or $session.CurrentProfileName -cne $env:PAO_HOURLY_PROFILE) { throw 'connection_changed' }
@@ -116,6 +119,7 @@ public static class PaoHourlyDesktop {
     [IO.File]::WriteAllText(($readyPath+'.tmp'),$ready,(New-Object Text.UTF8Encoding($false)))
     [IO.File]::Move(($readyPath+'.tmp'),$readyPath)
     # The worker sealed approved bytes before readiness. Deny writes/deletes while invoking.
+    $stage = 'export'
     $exportHandle = [IO.File]::Open($env:PAO_HOURLY_SCRIPT,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
     $exportHash = [Security.Cryptography.SHA256]::Create()
     try {
@@ -125,13 +129,38 @@ public static class PaoHourlyDesktop {
     } finally { $exportHash.Dispose(); $exportHandle.Dispose() }
     $summary = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^Finished\.\s*Failures:\s*0\.?\s*$' })
     if ($summary.Count -ne 1) { throw 'export_completion_unverified' }
+    $stage = 'post_export'
     $script:snapshotDeadline = $clock.Elapsed.TotalSeconds + 120
     if ((Snapshot) -cne $before) { throw 'mail_changed_during_export' }
     $proof = @{run_id=$env:PAO_HOURLY_RUN;lease_fence=[int]$env:PAO_HOURLY_FENCE;export_success=$true;profile_verified=$true;download_coverage=$true;observed_seconds=[int][Math]::Floor($clock.Elapsed.TotalSeconds-$syncStarted);local_snapshot_sha256=$before;coverage='downloaded_local_allmail_snapshot';message_ids=@($script:expectedIds)} | ConvertTo-Json -Compress
     # Local readiness proof, NOT server mailbox freshness, archive acceptance or filing completion.
+    $stage = 'proof_write'
     $bytes = [Text.Encoding]::UTF8.GetBytes($proof)
     $stream = [IO.File]::Open($env:PAO_HOURLY_PROOF,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
     try { $stream.Write($bytes,0,$bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
     exit 0
-} catch { exit 2 }
+} catch {
+    # Fixed enums only: never serialize COM errors, exporter output, paths or mail metadata.
+    $allowed = @('user_session_required','outlook_signature_invalid','profile_invalid',
+        'outlook_start_unavailable','profile_or_connection_mismatch','store_not_unique',
+        'connection_changed','folder_quota','item_quota','readiness_timeout',
+        'download_incomplete','mail_changed_during_snapshot','local_sync_not_stable',
+        'sealed_exporter_changed','export_completion_unverified','mail_changed_during_export')
+    $code = 'outlook_operation_failed'
+    if ($_.Exception.Message -cin $allowed) { $code = $_.Exception.Message }
+    $errorClass = $_.Exception.GetType().Name
+    if ($errorClass -cnotin @('COMException','IOException','UnauthorizedAccessException',
+        'InvalidOperationException','ParameterBindingException','MethodInvocationException','RuntimeException')) { $errorClass = 'Other' }
+    $origin = 'unknown'; $errorLine = 0
+    if ($_.InvocationInfo.ScriptName -ceq $env:PAO_HOURLY_SCRIPT) { $origin = 'exporter' }
+    elseif ($_.InvocationInfo.ScriptName -ceq $PSCommandPath) { $origin = 'adapter' }
+    if ($origin -ne 'unknown' -and $_.InvocationInfo.ScriptLineNumber -ge 0 -and $_.InvocationInfo.ScriptLineNumber -le 100000) { $errorLine = [int]$_.InvocationInfo.ScriptLineNumber }
+    try {
+        $failure = @{run_id=$env:PAO_HOURLY_RUN;lease_fence=[int]$env:PAO_HOURLY_FENCE;stage=$stage;code=$code;error_class=$errorClass;origin=$origin;line=$errorLine} | ConvertTo-Json -Compress
+        $failurePath = $env:PAO_HOURLY_PROOF + '.failure'
+        [IO.File]::WriteAllText(($failurePath+'.tmp'),$failure,(New-Object Text.UTF8Encoding($false)))
+        [IO.File]::Move(($failurePath+'.tmp'),$failurePath)
+    } catch {}
+    exit 2
+}
 finally { Release-Com $root; Release-Com $session; Release-Com $outlook }

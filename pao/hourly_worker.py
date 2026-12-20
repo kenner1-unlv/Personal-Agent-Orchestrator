@@ -87,6 +87,55 @@ class LocalExportProof(ExportContract):
     message_ids: tuple[Digest, ...] = Field(min_length=1, max_length=50000)
 
 
+class ExportFailure(ExportContract):
+    run_id: UUID
+    lease_fence: int = Field(ge=1)
+    stage: Literal["initializing", "profile", "readiness", "export", "post_export", "proof_write"]
+    error_class: Literal[
+        "COMException",
+        "IOException",
+        "UnauthorizedAccessException",
+        "InvalidOperationException",
+        "ParameterBindingException",
+        "MethodInvocationException",
+        "RuntimeException",
+        "Other",
+    ] = "Other"
+    origin: Literal["adapter", "exporter", "unknown"] = "unknown"
+    line: int = Field(default=0, ge=0, le=100000)
+    code: Literal[
+        "user_session_required",
+        "outlook_signature_invalid",
+        "profile_invalid",
+        "outlook_start_unavailable",
+        "profile_or_connection_mismatch",
+        "store_not_unique",
+        "connection_changed",
+        "folder_quota",
+        "item_quota",
+        "readiness_timeout",
+        "download_incomplete",
+        "mail_changed_during_snapshot",
+        "local_sync_not_stable",
+        "sealed_exporter_changed",
+        "export_completion_unverified",
+        "mail_changed_during_export",
+        "outlook_operation_failed",
+    ]
+
+
+def read_export_failure(proof, job):
+    path = Path(str(proof) + ".failure")
+    if not path.exists():
+        return None
+    if no_link(path).st_size > 4096:
+        raise WorkflowError("hourly_failure_report_invalid")
+    failure = ExportFailure.model_validate_json(json.dumps(_read_private(path)))
+    if failure.run_id != job.run_id or failure.lease_fence != job.lease_fence:
+        raise WorkflowError("hourly_failure_report_scope_mismatch")
+    return failure
+
+
 class HourlyClient:
     def __init__(self, settings):
         self.settings = settings
@@ -249,6 +298,9 @@ def execute_export(settings, client, job, proof):
                     heartbeat = time.monotonic() + 20
                 time.sleep(0.25)
             if process.returncode:
+                failure = read_export_failure(proof, job)
+                if failure is not None:
+                    raise WorkflowError("hourly_" + failure.code)
                 raise WorkflowError("hourly_export_failed")
         finally:
             if process.poll() is None:
