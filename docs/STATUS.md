@@ -1,5 +1,19 @@
 # Implementation status — 2026-12-09
 
+## Fixed Windows hourly export-stage candidate — 2026-12-19
+
+PR68 merged into its existing feature base after all CI/current-head Codex passed. Its reviewed
+release d198298 is installed separately on ARM64 Orin; all archived release files and native
+imports/operator CLI were verified. No runtime settings, timer, worker key or chat configuration
+was activated; existing services stayed running.
+
+The next branch adds a disabled one-shot Windows client and pinned AllMail adapter with private
+scope/hash binding, atomic claim/export journal, profile/store checks,60s online observation,
+bounded local snapshot readiness and independent completed-file verification. Fifteen synthetic
+tests and Windows PowerShell parse checks pass. No actual Outlook/export/filing/Telegram action
+has been performed by this candidate. Archive transfer, Filebot grant and result-return integration
+remain open; neither local export proof nor a delegated assertion counts as workflow completion.
+
 ## Hourly offline-safe Filebot queue candidate — 2026-12-19
 
 Owner prioritized deterministic Orin automation over Bolt inference. New intent-store/owner-CLI

@@ -38,6 +38,8 @@ def dispatch(queue, workflows, policy, data, *, worker_dispatch_enabled=False):
         or not policy.collection_enabled
     ):
         raise WorkflowError("automation_identity_mismatch")
+    if policy.websites:
+        raise WorkflowError("automation_hourly_source_scope_invalid")
     if worker_dispatch_enabled is not True:
         return {"code": "automation_worker_disabled", "job": None}
 
@@ -80,6 +82,9 @@ def dispatch(queue, workflows, policy, data, *, worker_dispatch_enabled=False):
                 "lease_fence": row[2],
                 "kind": "outlook_filebot_hourly",
                 "policy_sha256": policy.digest,
+                "min_sync_seconds": policy.min_sync_seconds,
+                "sync_timeout_seconds": policy.sync_timeout_seconds,
+                "export_timeout_seconds": policy.export_timeout_seconds,
             },
         }
     if action not in {"claim", "heartbeat"} or set(data) != identity | {"run_id", "lease_fence"}:

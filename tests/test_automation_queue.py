@@ -31,6 +31,26 @@ def test_naive_clock_rejected():
         hourly_slot(datetime(2026, 12, 21, 5))
 
 
+def test_hourly_queue_cannot_silently_include_website_exports():
+    from pao.automation_wire import dispatch
+    from tests.test_filebot_contracts import website
+
+    p = policy(websites=[website()])
+    q = AutomationQueue("unused")
+    with pytest.raises(WorkflowError, match="source_scope_invalid"):
+        q.request(p, manual=True)
+    with pytest.raises(WorkflowError, match="source_scope_invalid"):
+        q.dispatch(p, object(), worker_available=True)
+    with pytest.raises(WorkflowError, match="source_scope_invalid"):
+        dispatch(
+            q,
+            object(),
+            p,
+            {"action": "poll", "worker_binding": p.worker_binding, "policy_sha256": p.digest},
+            worker_dispatch_enabled=True,
+        )
+
+
 @pytest.mark.integration
 def test_offline_wait_and_restart_coalesce_without_execution_deadline(store):
     q = AutomationQueue(store.dsn)
