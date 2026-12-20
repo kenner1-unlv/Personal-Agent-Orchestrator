@@ -2,9 +2,11 @@
 
 import argparse
 import json
+import re
 import tomllib
 from pathlib import Path
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pao.chat_config import private_text
 from pao.chat_identity import Owner
@@ -20,24 +22,42 @@ def prepare(workflows, policy, intake, notice_id, message_ids):
     """One explicitly selected, small verified packet. Never silently truncate the workset."""
     if (
         not policy.agent_profile
+        or not policy.collection_enabled
         or policy.agent_profile.transport != "codex_exec"
         or policy.websites
         or not 1 <= len(message_ids) <= 2
         or len(set(message_ids)) != len(message_ids)
+        or not isinstance(notice_id, str)
+        or not re.fullmatch(r"[a-f0-9]{64}", notice_id)
+        or any(not isinstance(m, str) or not re.fullmatch(r"[a-f0-9]{64}", m) for m in message_ids)
     ):
         raise WorkflowError("filebot_review_scope_invalid")
+    with workflows.connection() as c:
+        collected_at = c.execute("SELECT clock_timestamp()").fetchone()[0]
+    documents = []
+    bundles = []
+    for message_id in message_ids:
+        document, sources = body_document(intake, notice_id, message_id, collected_at=collected_at)
+        documents.append(document)
+        bundles.append(sources)
+    sources = tuple(source for bundle in bundles for source in bundle)
+    if (
+        len(sources) > policy.max_files
+        or sum(s.byte_size for s in sources) > policy.max_bytes
+        or len({s.reference_id for s in sources}) != len(sources)
+        or len(json.dumps([d.model_dump(mode="json") for d in documents]).encode())
+        + len(json.dumps([s.model_dump(mode="json") for s in sources]).encode())
+        > 50000
+    ):
+        raise WorkflowError("filebot_material_budget_exceeded")
+    # All known data/policy validation is read-only and precedes creating an active slot.
     key = "review-" + fingerprint([notice_id, sorted(message_ids), policy.digest])[:48]
     run_id = workflows.enqueue(policy, key)
     existing = workflows.status(run_id)
     if existing["state"] != "queued":
         return {"code": "filebot_review_already_recorded", "run_id": str(run_id)}
     fence = workflows.claim(run_id, policy.digest)
-    with workflows.connection() as c:
-        collected_at = c.execute("SELECT clock_timestamp()").fetchone()[0]
-    documents = []
-    for message_id in message_ids:
-        document, sources = body_document(intake, notice_id, message_id, collected_at=collected_at)
-        documents.append(document)
+    for sources in bundles:
         for source in sources:
             # Membership in this independently verified bundle; wire reopens originals again
             # before disclosure/dispatch. Avoid quadratic rehashing of attachment groups.
@@ -86,6 +106,11 @@ def notify(workflows, chat, run_id):
             preview = preview[:180] + " [display truncated]"
         date = item.source_date.date().isoformat() if item.source_date else "unknown"
         lines.append(f"{item.kind.replace('_', ' ').capitalize()}: {preview} (source date: {date})")
+        if item.deadline is not None:
+            due = item.deadline.astimezone(ZoneInfo("America/Los_Angeles")).strftime(
+                "%Y-%m-%d %H:%M %Z"
+            )
+            lines.append("Proposed deadline: " + due)
     if len(result.items) > 3:
         lines.append(f"{len(result.items) - 3} more items retained for review.")
     key = "pao-filebot-summary:" + fingerprint(str(run_id))

@@ -43,6 +43,9 @@ grants, changed originals, empty/invalid bodies and common credential-assignment
 the job. This marker check is conservative, not comprehensive DLP or authority to disclose
 arbitrary files. Source sender/subject/received dates come only from verified completion bytes.
 Attachments remain independently tied originals; their contents are not inferred or parsed here.
+Known material/scope/budget validation finishes before reserving a collection slot, so a rejected
+email does not block a later valid review. Notifications preserve structured proposed deadlines
+in America/Los_Angeles time; source dates and unapproved deadlines remain distinct.
 
 The [ledger adapter](../pao/filebot_ledger.py) reads the established bySha256/remote-observation
 ledger, projects only matching boolean observations and preserves its bytes. It does not copy

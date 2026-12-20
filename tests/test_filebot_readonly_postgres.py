@@ -99,7 +99,7 @@ def test_verified_packet_fresh_worker_to_existing_owner_report_queue(
                 "text": "Synthetic attachment contents need a separate review.",
                 "source_refs": [h.documents[0].source_ref],
                 "source_date": None,
-                "deadline": None,
+                "deadline": "2027-01-09T17:00:00Z",
             }
         ],
         "duplicates_skipped": 0,
@@ -133,6 +133,7 @@ def test_verified_packet_fresh_worker_to_existing_owner_report_queue(
         rows = c.execute("SELECT reply,kind FROM pao_chat.inbox").fetchall()
     assert len(rows) == 1 and rows[0]["kind"] == "control"
     assert "draft review" in rows[0]["reply"] and "no filing performed" in rows[0]["reply"]
+    assert "Proposed deadline: 2027-01-09 09:00 PST" in rows[0]["reply"]
     with pytest.raises(WorkflowError, match="ack_conflict"):
         workflows.acknowledge_handoff(
             h.run_id, h.digest, h.turn_id, "host_turn_accepted", ledger_snapshot_sha256="f" * 64
@@ -196,3 +197,37 @@ def test_utf8_prefix_boundary_is_declared_truncated_not_corrupted(intake):
         intake.store, notice.notice_id(), message, collected_at=datetime.now(UTC)
     )
     assert document.truncated and document.text == "x" * 11999
+
+
+@pytest.mark.parametrize("case", ["empty", "encoding", "credential", "revoked", "stale"])
+def test_rejected_material_never_reserves_a_collection_slot(tmp_path, workflows, intake, case):
+    _, sample, _ = fixture(tmp_path)
+    p = policy(session_uri=None, agent_profile=sample.agent_profile)
+    message = "b" * 64
+    legacy_fixture(intake.source, message)
+    raw = {"empty": b"", "encoding": b"\xff", "credential": b"password: example"}.get(case)
+    if raw is not None:
+        (intake.source / message / "body.txt").write_bytes(raw)
+    notice = intake.scan()
+    intake.upload(notice)
+    intake.store.finish(notice.notice_id())
+    if case == "revoked":
+        intake.grant = intake.grant.model_copy(update={"enabled": False})
+    if case == "stale":
+        legacy_fixture(intake.source, "c" * 64)
+        latest = intake.scan()
+        intake.upload(latest)
+        intake.store.finish(latest.notice_id())
+    with pytest.raises((WorkflowError, IntakeError)):
+        prepare(workflows, p, intake.store, notice.notice_id(), [message])
+    with workflows.connection() as c:
+        assert c.execute("SELECT count(*) FROM pao_filebot.runs").fetchone()[0] == 0
+    intake.grant = intake.grant.model_copy(update={"enabled": True})
+    legacy_fixture(intake.source, "d" * 64)
+    good = intake.scan()
+    intake.upload(good)
+    intake.store.finish(good.notice_id())
+    assert (
+        prepare(workflows, p, intake.store, good.notice_id(), ["d" * 64])["code"]
+        == "filebot_review_pending"
+    )

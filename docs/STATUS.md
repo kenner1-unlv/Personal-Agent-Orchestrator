@@ -16,6 +16,12 @@ fixture safety case; existing AHP Node21 passed/1 platform skip. Earlier full Li
 PostgreSQL/vector/recovery1325 passed/2 skips preceded final metadata/capability hardening; focused
 worker/material/DB regressions cover those changes. Ruff/format and Gitleaks directory/hook pass.
 
+PR77 review follow-up: packet/body/scope/budget validation now completes before any active run
+is enqueued/claimed. Five PostgreSQL regressions cover empty, invalid, credential-marked, revoked
+and stale material, then prove a valid later review still queues. Draft notifications explicitly
+include structured proposed deadlines in Pacific time. Latest focused worker/PG21 passed;
+Windows994 passed/344 explicit database/platform skips. Fresh exact-head CI/Codex required.
+
 ## Ingestion-to-Telegram candidate — 2026-12-20
 
 Owner requested the first live loop test report, including a plain no-change notification.
