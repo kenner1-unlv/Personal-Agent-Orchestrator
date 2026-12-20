@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
@@ -20,6 +21,7 @@ def intake_fixture(tmp_path):
 from pao.chat import Conversation
 from pao.ingestion_report import enqueue, render, verified_report
 from pao.intake_models import IntakeError
+from pao.intake_worker import intake_once
 
 
 def receipt(**change):
@@ -54,7 +56,9 @@ def test_nothing_new_is_explicitly_folder_only_not_filing_or_sync_success():
     ],
 )
 def test_partial_results_never_claim_all_caught_up(patch):
-    assert "needs attention" in render(receipt(**patch))
+    assert "attention" in render(receipt(**patch)) and "all caught up" not in render(
+        receipt(**patch)
+    )
 
 
 @pytest.mark.parametrize(
@@ -81,7 +85,15 @@ class Intake:
 
     @contextmanager
     def connection(self):
-        yield None
+        class Connection:
+            def execute(self, sql, params):
+                self.row = (True,) if "SELECT ready" in sql else (0, 0, 0)
+                return self
+
+            def fetchone(self):
+                return self.row
+
+        yield Connection()
 
     def grant(self):
         return object()
@@ -94,7 +106,9 @@ class Intake:
             raise IntakeError("intake_not_authorized")
 
     def _folder(self, c, grant):
-        return self.snapshot, None, None
+        from types import SimpleNamespace
+
+        return self.snapshot, SimpleNamespace(files=()), None
 
 
 def test_canonical_receipt_must_be_terminal_current_and_authorized():
@@ -187,3 +201,26 @@ def test_concurrent_report_requests_reserve_one_existing_queue_row(chat_store):
     assert sorted(results) == ["report_already_recorded", "report_queued"]
     with chat_store.connect() as c:
         assert c.execute("SELECT count(*) AS n FROM pao_chat.inbox").fetchone()["n"] == 1
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("flag", ["body_decode_failed", "body_read_truncated"])
+def test_prior_checkpoint_warning_survives_no_change_then_fresh_checkpoint(intake_fixture, flag):
+    h = intake_fixture
+    # Seed canonical per-message warning, as recorded by the actual body indexer.
+    with h.store.connection() as c:
+        c.execute(
+            "UPDATE pao_knowledge.documents SET metadata=metadata||%s::jsonb WHERE inventory_sha256=%s",
+            (json.dumps({flag: True}), h.baseline_sha),
+        )
+    result = intake_once(h.settings, h)
+    assert result["code"] == "no_observed_changes" and "body_decode_failures" not in result
+    assert "warnings need attention" in verified_report(h.store, result["notice_id"])
+    # A clean changed message advances the checkpoint but reuses the older warned document.
+    from tests.test_export_worker import legacy_fixture
+
+    legacy_fixture(h.source, "b" * 64)
+    new_notice = h.scan()
+    h.upload(new_notice)
+    h.store.finish(new_notice.notice_id())
+    assert "attention" in verified_report(h.store, new_notice.notice_id())

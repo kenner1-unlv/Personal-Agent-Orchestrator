@@ -38,6 +38,8 @@ def render(receipt):
         "incomplete_exports",
         "observed_source_gaps",
     }:
+        if code == "no_observed_changes" and counts["accepted_changed_files"] == 0:
+            return "No new or changed exported files. Existing ingestion/indexing warnings need attention; filing has not run."
         return "Ingestion check needs attention: incomplete, missing or unreadable files were found. Nothing was moved or deleted by this check; filing has not run."
     if code == "no_observed_changes":
         if counts["accepted_changed_files"] != 0 or receipt.get("checkpoint_advanced") is not False:
@@ -62,10 +64,30 @@ def verified_report(intake, notice_id):
             raise IntakeError("report_receipt_unavailable")
         notice, _, _, _, receipt = row
         intake._authorize(c, notice)
-        snapshot, _, _ = intake._folder(c, grant)
+        snapshot, inventory, _ = intake._folder(c, grant)
         if receipt.get("notice_id") != notice_id or receipt.get("snapshot_sha256") != snapshot:
             raise IntakeError("report_receipt_stale")
-        return render(receipt)
+        ready = c.execute(
+            "SELECT ready FROM pao_knowledge.inventories WHERE inventory_sha256=%s FOR SHARE",
+            (snapshot,),
+        ).fetchone()
+        if ready != (True,):
+            raise IntakeError("report_checkpoint_unindexed")
+        count, failed, truncated = c.execute(
+            "SELECT count(*),count(*) FILTER(WHERE metadata->'body_decode_failed'='true'::jsonb),"
+            "count(*) FILTER(WHERE metadata->'body_read_truncated'='true'::jsonb) "
+            "FROM pao_knowledge.documents WHERE inventory_sha256=%s",
+            (snapshot,),
+        ).fetchone()
+        if count != len({f.message_id for f in inventory.files}):
+            raise IntakeError("report_checkpoint_incomplete")
+        # Unchanged messages retain these canonical diagnostics across new receipts/checkpoints.
+        # Receipt fields alone count only this intake's changed messages and can omit old failures.
+        render(receipt)  # Validate any explicit counters before merging checkpoint diagnostics.
+        report = dict(receipt)
+        report["body_decode_failures"] = max(failed, receipt.get("body_decode_failures", 0))
+        report["body_read_truncated"] = max(truncated, receipt.get("body_read_truncated", 0))
+        return render(report)
 
 
 def enqueue(chat, notice_id, text):

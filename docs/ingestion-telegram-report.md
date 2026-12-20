@@ -8,7 +8,9 @@ After a terminal receipt, the owner-only `pao.ingestion_report` CLI reopens that
 Orin PostgreSQL, revalidates current grant/scope and checkpoint, then renders fixed aggregate text.
 No source names, body text, sender IDs, private URLs or model-generated claims enter the report.
 Pending, stale or revoked receipts fail closed. Missing/incomplete/unreadable content never says
-all caught up. Successful intake is not filing, mailbox freshness, PDF understanding or current RAG
+all caught up. Canonical per-message decode/read-truncation warnings are checked across the entire
+current checkpoint, including reused unchanged messages; missing counters in a no-change receipt
+do not erase older warnings. Successful intake is not filing, mailbox freshness, PDF understanding or current RAG
 promotion; the message explicitly states that distinction. Originals are not moved or deleted.
 
 Reports reuse the existing paired-owner `pao_chat.inbox` control-notification queue. A deterministic

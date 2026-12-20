@@ -15,6 +15,12 @@ check using the already-reviewed installed intake returned no_observed_changes w
 missing or incomplete files. No new export directory, Outlook launch, optional RAG step or report
 send was performed by that check. CI/Codex/main merge must precede installing this reporter.
 
+PR75 review found that no-change receipts omit prior decode/read-truncation warnings. The reporter
+now checks canonical current-checkpoint message diagnostics, including retained/reused documents,
+before issuing all caught up. Two actual PostgreSQL regressions cover both warning types on an
+unchanged check and after clean new mail advances the checkpoint. Targeted reporter suite21 passes;
+no live report sent pending fresh current-head review.
+
 ## Mainline reconciliation — 2026-12-20
 
 Owner requires GitHub/main ahead of deployment: push, current-head CI/Codex review, merge into
