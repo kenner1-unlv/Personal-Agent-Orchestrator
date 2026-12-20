@@ -64,10 +64,19 @@ class EvidenceProvider:
 
     @property
     def shutdown_timeout_seconds(self):
-        return self.base.shutdown_timeout_seconds + 45
+        return (
+            self.base.shutdown_timeout_seconds
+            + 45
+            + getattr(self.reader, "extra_shutdown_seconds", 0)
+        )
 
     def close(self):
-        self.base.close()
+        try:
+            close = getattr(self.reader, "close", None)
+            if close is not None:
+                close()
+        finally:
+            self.base.close()
 
     def _check(self, snapshot):
         self.policy_check()

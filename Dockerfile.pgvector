@@ -1,0 +1,18 @@
+# Optional disposable test/operator image; not an additional always-on service.
+FROM public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl build-essential postgresql-server-dev-17 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /tmp/vector
+RUN curl --fail --location --proto '=https' --tlsv1.2 \
+    https://codeload.github.com/pgvector/pgvector/tar.gz/5ffa949c3f286ec8fe3b37ec4c17dd24d2522afc \
+    --output source.tar.gz \
+    && echo 'da29e434fa3eca443878bd6f7995b1ed9479130185a83d5e8dd7214e940dc247  source.tar.gz' | sha256sum --check --strict \
+    && tar -xzf source.tar.gz --strip-components=1 \
+    && make OPTFLAGS='' PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config \
+    && make install PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config DESTDIR=/stage
+
+FROM public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+COPY --from=build /stage/usr/lib/postgresql/17/lib/vector.so /usr/lib/postgresql/17/lib/vector.so
+COPY --from=build /stage/usr/share/postgresql/17/extension/vector* /usr/share/postgresql/17/extension/
+COPY --from=build /tmp/vector/LICENSE /usr/share/doc/pgvector/LICENSE

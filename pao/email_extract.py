@@ -6,8 +6,10 @@ Only safe_summary() is suitable for operational diagnostics. All database work i
 
 import hashlib
 import json
+import math
 import re
 import stat
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import getaddresses
@@ -122,10 +124,43 @@ def _scope(value):
         raise EmailExtractError("email_scope_invalid") from None
 
 
-def _capture(dsn, scope_id, *, max_records):
+class _CaptureBudget:
+    """Optional shared caller deadline, including schema/catalog queries in capture."""
+
+    def __init__(self, connection, deadline, *, max_seconds=15):
+        self.connection, self.deadline, self.max_seconds = connection, deadline, max_seconds
+
+    def check(self):
+        try:
+            remaining = self.deadline - time.monotonic()
+            if (
+                type(self.deadline) not in (int, float)
+                or not math.isfinite(remaining)
+                or remaining <= 0
+            ):
+                raise ValueError("deadline")
+            return remaining
+        except (ValueError, TypeError, OverflowError):
+            raise EmailExtractError("email_capture_deadline") from None
+
+    def execute(self, statement, parameters=None):
+        remaining = self.check()
+        self.connection.execute(
+            "SELECT set_config('statement_timeout',%s,true)",
+            (str(max(1, int(min(self.max_seconds, remaining) * 1000))),),
+        )
+        self.check()
+        result = self.connection.execute(statement, parameters)
+        self.check()
+        return result
+
+
+def _capture(dsn, scope_id, *, max_records, deadline=None):
     """One consistent source/view read; SELECT-only roles need no row-lock/UPDATE grants."""
     with connect(dsn) as c:
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        if deadline is not None:
+            c = _CaptureBudget(c, deadline)
         c.execute("SET LOCAL statement_timeout='15s'")
         c.execute("SET LOCAL lock_timeout='5s'")
         verify_intake_schema(c)
@@ -183,6 +218,8 @@ def _capture(dsn, scope_id, *, max_records):
             size,
             component_source,
         ) in rows:
+            if deadline is not None:
+                c.check()
             actual = next(
                 source.model_dump(mode="json")
                 for source in messages[message].sources
@@ -202,12 +239,14 @@ def _capture(dsn, scope_id, *, max_records):
     return manifest, records
 
 
-def assert_current_snapshot(dsn, scope_id, snapshot_sha256):
+def assert_current_snapshot(dsn, scope_id, snapshot_sha256, *, deadline=None):
     scope_id = _scope(scope_id)
     if not isinstance(snapshot_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot_sha256):
         raise EmailExtractError("email_snapshot_invalid")
     with connect(dsn) as c:
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        if deadline is not None:
+            c = _CaptureBudget(c, deadline, max_seconds=10)
         c.execute("SET LOCAL statement_timeout='10s'")
         row = c.execute(
             "SELECT f.snapshot_sha256,v.snapshot_sha256,v.scope_id,v.state FROM pao_intake.folders f "

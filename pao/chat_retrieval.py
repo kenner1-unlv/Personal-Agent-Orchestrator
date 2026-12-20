@@ -4,16 +4,19 @@ Returned hit text is PRIVATE owner/model evidence, never operational log data.
 Every selected passage is independently checked against its accepted immutable body.
 """
 
+import hashlib
 import json
 import re
+import time
 from pathlib import Path
+from types import MappingProxyType
 
 from pao.cleanup_trial import TrialLimits, _Budget, _read_source
-from pao.email_extract import _capture, _scope, assert_current_snapshot
+from pao.email_extract import _capture, _CaptureBudget, _scope, assert_current_snapshot
 from pao.export_store import private_root
 from pao.knowledge import Source
 from pao.passage_store import STOPWORDS, VERSION
-from pao.rag_views import view_identity
+from pao.rag_views import source_fingerprint, view_identity
 from pao.retrieval import _hit
 from pao.schema import connect
 
@@ -22,13 +25,24 @@ class ChatRetrievalError(ValueError):
     """Fixed public-safe code; no question, evidence, path or credential values."""
 
 
-def _expression(query, limit):
+class _OriginalBudget(_Budget):
+    def __init__(self, limits, deadline):
+        super().__init__(limits)
+        self.deadline = deadline
+
+    def check(self):
+        super().check()
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise ChatRetrievalError("chat_retrieval_deadline")
+
+
+def _expression(query, limit, *, maximum=8):
     if (
         not isinstance(query, str)
         or not query.strip()
         or "\x00" in query
         or type(limit) is not int
-        or not 1 <= limit <= 8
+        or not 1 <= limit <= maximum
     ):
         raise ChatRetrievalError("chat_retrieval_query_invalid")
     try:
@@ -49,14 +63,111 @@ def _expression(query, limit):
 
 
 class RagReader:
-    def __init__(self, dsn, scope_id, archive_root):
+    def __init__(self, dsn, scope_id, archive_root, *, cache_snapshot=False):
+        if type(cache_snapshot) is not bool:
+            raise ChatRetrievalError("chat_retrieval_cache_invalid")
         self._dsn = dsn
         self.scope_id = _scope(scope_id)
         self.archive_root = Path(archive_root)
+        # Operator-only amortization of immutable accepted metadata. Normal chat
+        # deliberately retains fresh full capture on every read. Never cache bodies.
+        self._cache_snapshot = cache_snapshot
+        self._cache_binding = (dsn, self.scope_id, self.archive_root)
+        self._snapshot_cache = None
 
-    def assert_current(self, snapshot):
+    def _capture_metadata(self, deadline):
+        options = {"deadline": deadline} if deadline is not None else {}
+        if self._cache_snapshot:
+            self._check_cache_binding()
+            if self._snapshot_cache is not None:
+                # A new accepted snapshot requires a NEW operator reader; never
+                # silently rebind an already admitted build to changed membership.
+                self.assert_current(self._snapshot_cache[0], **options)
+                return self._snapshot_cache
+        manifest, records = _capture(self._dsn, self.scope_id, max_records=50000, **options)
+        bodies = MappingProxyType(
+            {
+                m.message_id: next(s for s in m.sources if s.filename == "body.txt")
+                for m in manifest.messages
+            }
+        )
+        expected = (
+            MappingProxyType(
+                {
+                    m.message_id: (source_fingerprint(m.sources), records[m.message_id])
+                    for m in manifest.messages
+                }
+            )
+            if self._cache_snapshot
+            else None
+        )
+        # Membership/components are certified in the SAME read-only selection
+        # transaction before a first cache is admitted below.
+        expected_sha = (
+            hashlib.sha256(
+                json.dumps(
+                    sorted((message, values[0]) for message, values in expected.items()),
+                    ensure_ascii=True,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode()
+            ).hexdigest()
+            if expected is not None
+            else None
+        )
+        return (manifest.inventory_sha256, bodies, expected, None, expected_sha)
+
+    def _check_cache_binding(self):
+        if self._cache_snapshot and self._cache_binding != (
+            self._dsn,
+            self.scope_id,
+            self.archive_root,
+        ):
+            raise ChatRetrievalError("chat_retrieval_cache_binding_changed")
+
+    def _check_cached_members(self, connection, identity, metadata):
+        snapshot, bodies, expected, cached_members, expected_sha = metadata
+        header = connection.execute(
+            "SELECT v.expected_count,v.expected_sha256,v.state,v.scope_id,v.snapshot_sha256 "
+            "FROM pao_rag.views v WHERE v.view_id=%s",
+            (identity,),
+        ).fetchone()
+        if header != (len(expected), expected_sha, "ready", self.scope_id, snapshot):
+            raise ChatRetrievalError("chat_retrieval_index_incomplete")
+        rows = connection.execute(
+            "SELECT member.message_id,member.source_fp,member.record_sha,member.component_candidate_id,"
+            "(r.message_id=member.message_id AND r.source_fp=member.source_fp AND c.state='ready' "
+            "AND pm.source=r.body_source AND pm.body_sha256=r.body_source->>'sha256' "
+            "AND pm.body_bytes=(r.body_source->>'size')::bigint),r.body_source "
+            "FROM pao_rag.members member LEFT JOIN pao_rag.records r ON r.record_sha=member.record_sha "
+            "LEFT JOIN pao_passages.candidates c ON c.candidate_id=member.component_candidate_id "
+            "LEFT JOIN pao_passages.messages pm ON pm.candidate_id=member.component_candidate_id "
+            "AND pm.message_id=member.message_id WHERE member.view_id=%s ORDER BY member.message_id",
+            (identity,),
+        ).fetchall()
+        if len(rows) != len(expected) or any(
+            row[4] is not True
+            or row[0] not in bodies
+            or row[5] != bodies[row[0]].model_dump(mode="json")
+            for row in rows
+        ):
+            raise ChatRetrievalError("chat_retrieval_index_incomplete")
+        members = {row[0]: (row[1], row[2], row[3]) for row in rows}
+        if (
+            len(members) != len(rows)
+            or {message: values[:2] for message, values in members.items()} != dict(expected)
+            or (cached_members is not None and members != dict(cached_members))
+        ):
+            raise ChatRetrievalError("chat_retrieval_index_incomplete")
+        return (snapshot, bodies, expected, MappingProxyType(members), expected_sha)
+
+    def assert_current(self, snapshot, *, deadline=None):
         try:
-            assert_current_snapshot(self._dsn, self.scope_id, snapshot)
+            if deadline is None:
+                assert_current_snapshot(self._dsn, self.scope_id, snapshot)
+            else:
+                assert_current_snapshot(self._dsn, self.scope_id, snapshot, deadline=deadline)
         except Exception:  # noqa: BLE001 -- never expose private database errors
             raise ChatRetrievalError("chat_retrieval_snapshot_unavailable") from None
 
@@ -70,23 +181,98 @@ class RagReader:
             raise ChatRetrievalError("chat_retrieval_unavailable") from None
 
     def _search(self, expression, limit):
-        budget = _Budget(
-            TrialLimits(
-                max_messages=8, max_files=8, deadline_seconds=15, max_input_bytes=32 * 1024 * 1024
+        return self._select(expression, limit, verify_originals=True)
+
+    def candidate_search(self, query, limit=20, *, deadline=None):
+        """Provisional scoped keyword ranks only; originals MUST be verified later.
+
+        No archive path access or model call occurs here. Text/identity/source are
+        checked against the captured accepted catalog, but not original file bytes.
+        """
+        expression = _expression(query, limit, maximum=20)
+        try:
+            return self._select(expression, limit, verify_originals=False, deadline=deadline)
+        except ChatRetrievalError:
+            raise
+        except Exception:  # noqa: BLE001 -- no private PG/source diagnostics
+            raise ChatRetrievalError("chat_retrieval_unavailable") from None
+
+    def verify_hits(self, hits, snapshot, *, max_hits=16, deadline=None):
+        """Verify only CURRENT indexed selections, then independently hash originals.
+
+        Self-consistent caller-provided passage IDs are not authority. Every exact
+        core must also exist in this scope's ready view at the accepted snapshot.
+        Ranking metadata is intentionally excluded from the normalized result.
+        """
+        if (
+            type(max_hits) is not int
+            or not 1 <= max_hits <= 16
+            or not isinstance(hits, (tuple, list))
+            or len(hits) > max_hits
+            or not isinstance(snapshot, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", snapshot)
+        ):
+            raise ChatRetrievalError("chat_retrieval_verification_invalid")
+        try:
+            requested = [_hit(item) for item in hits]
+            if len({item["passage_id"] for item in requested}) != len(requested):
+                raise ChatRetrievalError("chat_retrieval_verification_invalid")
+            _, selected = self._select(
+                "",
+                max_hits,
+                verify_originals=True,
+                requested=requested,
+                expected_snapshot=snapshot,
+                max_files=16,
+                deadline=deadline,
             )
+            return [_hit(item) for item in selected]
+        except ChatRetrievalError:
+            raise
+        except Exception:  # noqa: BLE001 -- no private files/PG/errors in caller output
+            raise ChatRetrievalError("chat_retrieval_unavailable") from None
+
+    def _select(
+        self,
+        expression,
+        limit,
+        *,
+        verify_originals,
+        requested=None,
+        expected_snapshot=None,
+        max_files=8,
+        deadline=None,
+    ):
+        self._check_cache_binding()
+        budget = _OriginalBudget(
+            TrialLimits(
+                max_messages=max_files,
+                max_files=max_files,
+                deadline_seconds=15,
+                max_input_bytes=32 * 1024 * 1024,
+            ),
+            deadline,
         )
-        archive = private_root(self.archive_root)
-        manifest, _records = _capture(self._dsn, self.scope_id, max_records=50000)
+        if deadline is not None:
+            deadline = min(deadline, budget.started + budget.limits.deadline_seconds)
+            budget.deadline = deadline
         budget.check()
-        snapshot = manifest.inventory_sha256
+        # Preserve ordinary search's archive-root validation even for no results.
+        # Provisional ranks and index-membership checks need no filesystem access.
+        archive = (
+            private_root(self.archive_root) if verify_originals and requested is None else None
+        )
+        metadata = self._capture_metadata(deadline)
+        budget.check()
+        snapshot, bodies = metadata[:2]
+        if expected_snapshot is not None and expected_snapshot != snapshot:
+            raise ChatRetrievalError("chat_retrieval_snapshot_unavailable")
         identity = view_identity(self.scope_id, snapshot)
-        bodies = {
-            m.message_id: next(s for s in m.sources if s.filename == "body.txt")
-            for m in manifest.messages
-        }
-        self.assert_current(snapshot)
+        self.assert_current(snapshot, **({"deadline": deadline} if deadline is not None else {}))
         with connect(self._dsn) as c:
             c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            if deadline is not None:
+                c = _CaptureBudget(c, deadline, max_seconds=10)
             c.execute("SET LOCAL statement_timeout='10s'")
             c.execute("SET LOCAL lock_timeout='3s'")
             current = c.execute(
@@ -95,6 +281,8 @@ class RagReader:
             ).fetchone()
             if current != (snapshot, identity):
                 raise ChatRetrievalError("chat_retrieval_snapshot_unavailable")
+            if self._cache_snapshot:
+                metadata = self._check_cached_members(c, identity, metadata)
             # A deleted passage must not turn a corrupt ready component into an
             # ordinary no-result answer. These aggregates do not copy body/vector data.
             corrupt = c.execute(
@@ -107,21 +295,34 @@ class RagReader:
             ).fetchone()[0]
             if corrupt:
                 raise ChatRetrievalError("chat_retrieval_index_incomplete")
-            rows = (
-                c.execute(
-                    "WITH q AS(SELECT websearch_to_tsquery('simple'::regconfig,%s) query) "
-                    "SELECT member.component_candidate_id,p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version "
-                    "FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id "
-                    "JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id,q "
-                    "WHERE member.view_id=%s AND p.search @@ q.query "
-                    "ORDER BY ts_rank_cd(p.search,q.query) DESC,p.message_id,p.start_offset LIMIT %s",
-                    (expression, identity, limit),
-                ).fetchall()
-                if expression
-                else []
-            )
+            if requested is not None:
+                rows = (
+                    c.execute(
+                        "SELECT member.component_candidate_id,p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version "
+                        "FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id "
+                        "JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id "
+                        "WHERE member.view_id=%s AND p.passage_id=ANY(%s) LIMIT %s",
+                        (identity, [item["passage_id"] for item in requested], limit + 1),
+                    ).fetchall()
+                    if requested
+                    else []
+                )
+            else:
+                rows = (
+                    c.execute(
+                        "WITH q AS(SELECT websearch_to_tsquery('simple'::regconfig,%s) query) "
+                        "SELECT member.component_candidate_id,p.passage_id,p.message_id,p.start_offset,p.end_offset,p.body,m.body_sha256,m.source,p.version "
+                        "FROM pao_rag.members member JOIN pao_passages.passages p ON p.candidate_id=member.component_candidate_id AND p.message_id=member.message_id "
+                        "JOIN pao_passages.messages m ON m.candidate_id=p.candidate_id AND m.message_id=p.message_id,q "
+                        "WHERE member.view_id=%s AND p.search @@ q.query "
+                        "ORDER BY ts_rank_cd(p.search,q.query) DESC,p.message_id,p.start_offset LIMIT %s",
+                        (expression, identity, limit),
+                    ).fetchall()
+                    if expression
+                    else []
+                )
         budget.check()
-        hits, verified = [], {}
+        hits = []
         for candidate, stored, message, start, end, text, sha, source, version in rows:
             if version != VERSION:
                 raise ChatRetrievalError("chat_retrieval_hit_invalid")
@@ -139,13 +340,38 @@ class RagReader:
             pointer = Source.model_validate_json(json.dumps(item["source"]))
             if message not in bodies or pointer != bodies[message]:
                 raise ChatRetrievalError("chat_retrieval_source_mismatch")
-            if message not in verified:
-                raw = _read_source(archive, pointer, budget, keep=True, maximum=4 * 1024 * 1024)
-                verified[message] = raw.decode("utf-8")
-            original = verified[message]
-            if end > len(original) or original[start:end] != text:
-                raise ChatRetrievalError("chat_retrieval_passage_mismatch")
             hits.append(item | {"candidate_id": candidate, "view_id": identity, "version": version})
+        if requested is not None:
+            indexed = {item["passage_id"]: item for item in hits}
+            if (
+                len(indexed) != len(hits)
+                or len(hits) != len(requested)
+                or any(
+                    item["passage_id"] not in indexed or _hit(indexed[item["passage_id"]]) != item
+                    for item in requested
+                )
+            ):
+                raise ChatRetrievalError("chat_retrieval_not_indexed")
+            hits = [indexed[item["passage_id"]] for item in requested]
+        if verify_originals and hits:
+            archive, verified = (
+                archive if archive is not None else private_root(self.archive_root),
+                {},
+            )
+            for item in hits:
+                pointer = Source.model_validate_json(json.dumps(item["source"]))
+                key = pointer.model_dump_json()
+                if key not in verified:
+                    raw = _read_source(archive, pointer, budget, keep=True, maximum=4 * 1024 * 1024)
+                    verified[key] = raw.decode("utf-8")
+                original = verified[key]
+                if (
+                    item["end"] > len(original)
+                    or original[item["start"] : item["end"]] != item["text"]
+                ):
+                    raise ChatRetrievalError("chat_retrieval_passage_mismatch")
         budget.check()
-        self.assert_current(snapshot)
+        self.assert_current(snapshot, **({"deadline": deadline} if deadline is not None else {}))
+        if self._cache_snapshot and self._snapshot_cache is None:
+            self._snapshot_cache = metadata
         return snapshot, hits
