@@ -23,6 +23,7 @@ from pao.intake_models import (
     IntakeError,
     notice_from_settings,
 )
+from pao.processes import background_options
 
 
 class IntakeClient:
@@ -52,6 +53,7 @@ class IntakeClient:
             stderr=subprocess.DEVNULL,
             timeout=120,
             check=False,
+            **background_options(),
         )
         if result.returncode or len(result.stdout) > WIRE_LIMIT:
             raise IntakeError("intake_transport_failed")

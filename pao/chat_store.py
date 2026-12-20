@@ -30,11 +30,12 @@ LOCK = 71472015
 
 
 class ChatStore:
-    def __init__(self, dsn: str, owner: Owner, *, history_turns: int = 64):
+    def __init__(self, dsn: str, owner: Owner, *, history_turns: int = 64, filebot_commands=None):
         if type(history_turns) is not int or not 0 <= history_turns <= 128:
             raise ValueError("history_turn_limit")
         self._dsn, self.owner = dsn, owner
         self.history_turns = history_turns
+        self.filebot_commands = filebot_commands
 
     def connect(self):
         return psycopg.connect(
@@ -114,7 +115,15 @@ class ChatStore:
                 kind, state, reply = "chat", "queued", None
                 if command.startswith("/") and command.casefold() not in {"/source", "/sources"}:
                     kind, state = "control", "ready"
-                    if command == "/pause":
+                    if command == "/filebot_run":
+                        if self.filebot_commands is None:
+                            reply = "Filebot automation is not configured. No job started."
+                        else:
+                            try:
+                                reply = self.filebot_commands.request_check(update_id)
+                            except Exception:  # noqa: BLE001 -- never expose private runtime exceptions
+                                reply = "Filebot request could not be confirmed. Check its status before retrying."
+                    elif command == "/pause":
                         c.execute("UPDATE pao_chat.settings SET paused=true WHERE id=1")
                         c.execute(
                             "UPDATE pao_chat.inbox SET state='cancelled' WHERE kind IN ('chat','evidence') "

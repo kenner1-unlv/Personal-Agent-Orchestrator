@@ -21,6 +21,13 @@
     still require fresh checks/review before merge; this does not satisfy W010-W017.
 
 ## Remaining weekly gates (not established by bridge)
+- [ ] W018 Deterministic hourly queue, offline coalescing, owner Run now and quiet Windows children.
+  - Core intent store and owner CLI candidate; collection clock moved to actual claim through
+    explicit schema v2 migration. Unit/disposable PG tests cover window/DST, concurrency, restart,
+    no offline deadline consumption, duplicate Run now and lost admission response. Fixed enrolled
+    worker admission wire and optional owner-only /filebot_run control are implemented candidates.
+    Windows client/enrollment, enabling private command settings, Telegram report wiring and
+    supervised end-to-end remain open. No live timer or command was enabled.
 - [ ] W010 Final-ready incremental receipt/original resolver and exact source access for Filing.
   - Candidate resolver verifies current ready snapshot, independent incremental batch receipts,
     exact manifest/request/group/object membership, original hashes, complete marker/attachments
@@ -31,6 +38,10 @@
 - [ ] W012 Minimum60s plus bounded sync readiness; process outcome and complete markers.
 - [ ] W013 Official controls: four Park Street and two DISTILL x5 reports.
 - [ ] W014 Private Orin browser/auth storage; authentication_required/incomplete stop behavior.
-- [ ] W015 Restrictive Filing tool/approval boundary and existing-ledger dedup; no external writes.
+- [ ] W015 Bounded approved Filebot/Trello filing, existing-ledger dedup and deterministic permissions.
+  - Owner clarified routine existing Trello sorting/descriptive attachment filing is intended;
+    implement exact standing board/directory/action scope before enabling it. Existing AHP bridge
+    remains triage-only until that grant exists. External replies, inventory uploads and ambiguous
+    business changes still require owner review; do not replace the existing ledger/outbox.
 - [ ] W016 Reviewed install, supervised export/transfer/handoff/summary and restart acceptance.
 - [ ] W017 Owner weekday/time, DST/catch-up design and explicit reviewed weekly activation.

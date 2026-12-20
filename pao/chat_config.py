@@ -59,12 +59,19 @@ class ChatConfig:
         if not required <= set(data) or set(data) - required - {
             "inference",
             "retrieval_settings_file",
+            "automation_settings_file",
         }:
             raise ValueError("invalid_chat_settings")
         if any(not isinstance(data[key], str) or not data[key] for key in required):
             raise ValueError("invalid_chat_settings")
         self.context = ContextSettings.model_validate(data.get("inference", {}))
         self.settings_file = path
+        self.automation_settings_file = None
+        if "automation_settings_file" in data:
+            value = data["automation_settings_file"]
+            if not isinstance(value, str) or not value:
+                raise ValueError("invalid_automation_settings")
+            self.automation_settings_file = Path(value).expanduser()
         self.retrieval_settings_file = None
         if "retrieval_settings_file" in data:
             value = data["retrieval_settings_file"]

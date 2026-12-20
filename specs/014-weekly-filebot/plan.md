@@ -31,6 +31,10 @@ instructions and model claims do not independently enforce the owner's review bo
 
 ## Outstanding decisions
 
-Weekday/time remains owner-selected and unset. Exact official export routes/control labels need
+Owner selected hourly checks Mon-Fri05:00 through before18:00 America/Los_Angeles, plus manual
+Run now. Durable waiting intent and a fresh claim-time execution clock replace enqueue-time
+expiry; no Bolt dependency. Windows console workers run hidden without focus changes. The queue
+owner CLI accepts private runtime settings and is not a worker/model endpoint. Keep schedule
+disabled until real supervised acceptance. Exact official export routes/control labels need
 private runtime verification. AllMail sync proof and final-ready incremental receipt resolution
 are explicit later tasks, not inferred from Inbox snapshots or accepted prefix batches.
