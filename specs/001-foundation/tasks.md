@@ -46,6 +46,11 @@
     is enabled; no tool execution or cloud fallback was enabled. See [live validation](../../docs/live-chat-validation.md).
 
 ### Remaining later phases
+- [ ] T033 Connect normal Telegram/Bolt chat to bounded current source-cited read-only RAG.
+  - [Issue56](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/56),
+    [feature010 tasks](../010-telegram-rag/tasks.md). Implementation/tests in progress; current-head
+    review, separate target/model validation and owner question/receipt remain gates. No new tools,
+    cloud, attachment extraction, latest-sender proof or original/index mutation.
 - [ ] T031 Incremental accepted-data canonical/dedup processing and checkpoint-current RAG views.
   - [Issue52](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/52),
     [feature008 tasks](../008-incremental-rag-processing/tasks.md). Raw legitimate delta accepted/

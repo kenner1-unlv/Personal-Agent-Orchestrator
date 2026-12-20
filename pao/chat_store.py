@@ -117,7 +117,7 @@ class ChatStore:
                     if command == "/pause":
                         c.execute("UPDATE pao_chat.settings SET paused=true WHERE id=1")
                         c.execute(
-                            "UPDATE pao_chat.inbox SET state='cancelled' WHERE kind='chat' "
+                            "UPDATE pao_chat.inbox SET state='cancelled' WHERE kind IN ('chat','evidence') "
                             "AND state IN ('queued','processing','ready')"
                         )
                         reply = (
@@ -128,7 +128,7 @@ class ChatStore:
                         reply = "Resumed. Cancelled work will not replay automatically."
                     elif command == "/status":
                         uncertain_counts = c.execute(
-                            "SELECT count(*) AS n, count(*) FILTER (WHERE kind='chat') AS blocking "
+                            "SELECT count(*) AS n, count(*) FILTER (WHERE kind IN ('chat','evidence')) AS blocking "
                             "FROM pao_chat.inbox WHERE state='uncertain'"
                         ).fetchone()
                         uncertain = uncertain_counts["n"]
@@ -195,7 +195,7 @@ class ChatStore:
             return c.execute(
                 "UPDATE pao_chat.inbox SET state='processing', "
                 "model_attempts=model_attempts+1 WHERE update_id=(SELECT update_id "
-                "FROM pao_chat.inbox WHERE kind='chat' "
+                "FROM pao_chat.inbox WHERE kind IN ('chat','evidence') "
                 "AND state IN ('queued','processing','ready','sending','uncertain') "
                 "ORDER BY update_id FOR UPDATE LIMIT 1) AND state='queued' "
                 "RETURNING update_id,content,model_attempts"
@@ -206,7 +206,7 @@ class ChatStore:
         # the provider and never rewrites these persisted originals.
         with self.connect() as c:
             rows = c.execute(
-                "SELECT content,reply,state FROM pao_chat.inbox WHERE kind='chat' "
+                "SELECT content,reply,state FROM pao_chat.inbox WHERE kind IN ('chat','evidence') "
                 "AND update_id<=%s AND (state='sent' OR update_id=%s) "
                 "ORDER BY update_id DESC LIMIT %s",
                 (update_id, update_id, self.history_turns + 1),
@@ -218,11 +218,13 @@ class ChatStore:
                 messages.append({"role": "assistant", "content": row["reply"]})
         return messages
 
-    def finish(self, update_id: int, reply: str, *, attempt: int) -> bool:
+    def finish(self, update_id: int, reply: str, *, attempt: int, evidence: bool = False) -> bool:
         # Recovery can requeue/reclaim the same update while an old model call is still alive.
         # The monotonic attempt is the completion fence; stale workers cannot overwrite it.
         if type(attempt) is not int or attempt < 1:
             raise ValueError("invalid_attempt")
+        if type(evidence) is not bool:
+            raise ValueError("invalid_evidence_origin")
         if not 0 < len(reply) <= 3500:
             raise ValueError("invalid_reply")
         with self.connect() as c:
@@ -230,9 +232,9 @@ class ChatStore:
                 "SELECT paused FROM pao_chat.settings WHERE id=1 FOR UPDATE"
             ).fetchone()["paused"]
             changed = c.execute(
-                "UPDATE pao_chat.inbox SET reply=%s,state=%s WHERE update_id=%s "
+                "UPDATE pao_chat.inbox SET reply=%s,state=%s,kind=CASE WHEN %s THEN 'evidence' ELSE kind END WHERE update_id=%s "
                 "AND state='processing' AND model_attempts=%s",
-                (reply, "cancelled" if paused else "ready", update_id, attempt),
+                (reply, "cancelled" if paused else "ready", evidence, update_id, attempt),
             )
             return changed.rowcount == 1
 
@@ -246,9 +248,17 @@ class ChatStore:
                 "WHERE update_id=(SELECT update_id FROM pao_chat.inbox WHERE state='ready' "
                 "AND next_attempt<=now() AND (kind='control' OR NOT %s) "
                 "ORDER BY update_id FOR UPDATE SKIP LOCKED LIMIT 1) "
-                "RETURNING update_id,reply,send_attempts",
+                "RETURNING update_id,reply,send_attempts,kind",
                 (paused,),
             ).fetchone()
+
+    def reject_delivery(self, update_id: int):
+        """A deterministic guard refused before network I/O; no uncertain send or retry."""
+        with self.connect() as c:
+            c.execute(
+                "UPDATE pao_chat.inbox SET state='failed' WHERE update_id=%s AND state='sending'",
+                (update_id,),
+            )
 
     def delivered(self, update_id: int, message_id: int | None):
         with self.connect() as c:
@@ -266,7 +276,7 @@ class ChatStore:
                 "SELECT paused FROM pao_chat.settings WHERE id=1 FOR UPDATE"
             ).fetchone()["paused"]
             c.execute(
-                "UPDATE pao_chat.inbox SET state=CASE WHEN kind='chat' AND %s THEN 'cancelled' "
+                "UPDATE pao_chat.inbox SET state=CASE WHEN kind IN ('chat','evidence') AND %s THEN 'cancelled' "
                 "WHEN send_attempts<3 THEN 'ready' "
                 "ELSE 'failed' END,next_attempt=now()+(%s * interval '1 second') "
                 "WHERE update_id=%s AND state='sending'",
