@@ -23,7 +23,9 @@ def test_oversized_handoff_is_terminal_and_does_not_block_next_run(store):
     fence = store.claim(run, p.digest)
     for index in range(150):
         item = source(reference_id=f"synthetic-{index}")
-        store.record_source(run, fence, item, lambda candidate, expected=item: candidate == expected)
+        store.record_source(
+            run, fence, item, lambda candidate, expected=item: candidate == expected
+        )
     store.source_outcome(run, fence, "outlook", "archive_verified")
     with pytest.raises(WorkflowError, match="context_budget_exceeded"):
         store.seal_intake(run, fence)
