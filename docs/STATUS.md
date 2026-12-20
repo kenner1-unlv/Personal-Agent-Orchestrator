@@ -1,5 +1,13 @@
 # Implementation status — 2026-12-09
 
+## Native Filebot fixture setup finding — 2026-12-20
+
+PR77 merged into main after all CI/current-head Codex passed; reviewed code installed privately.
+First isolated native fixture setup stopped before a model call because the initializer seeded
+intake before finalizing its empty knowledge baseline. No source/business model processing or
+draft notification occurred. Follow-up corrects ordering and adds a fresh disposable-database
+happy-path fixture test. No production schema, ledger, source or schedule change is needed.
+
 ## Packet-only Filebot review candidate — 2026-12-20
 
 After owner-confirmed ingestion notification (#74/#75), [issue76](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/76)

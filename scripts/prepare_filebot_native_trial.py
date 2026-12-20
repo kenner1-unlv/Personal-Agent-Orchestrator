@@ -83,8 +83,8 @@ def create(root, dsn_file, enrollment_file):
     knowledge = KnowledgeStore(dsn)
     knowledge.initialize()
     baseline = CorpusInventory(source_root=str(source), incomplete_messages=0, files=())
-    intake.seed(baseline, inventory_sha(baseline), {})
     knowledge.complete_inventory(inventory_sha(baseline), [])
+    intake.seed(baseline, inventory_sha(baseline), {})
     message = hashlib.sha256(b"pao explicit synthetic filebot trial message").hexdigest()
     folder = source / message
     folder.mkdir(mode=0o700)
