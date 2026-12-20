@@ -1,5 +1,14 @@
 # Implementation status — 2026-12-09
 
+## Existing-ledger read-only input finding — 2026-12-20
+
+PR78 merged after green CI/Codex and the reviewed admission update installed. Next native
+preflight stopped before process creation: the established legacy ledger is in an operational
+Git workspace, so the generic writable-runtime root guard rejected it. Follow-up uses a pinned,
+canonical read-only input check, keeps PAO source/build paths excluded, refuses links and never
+rewrites the ledger. All writable runtime paths still use the unchanged private_root guard.
+No native Filebot model job, business-source disclosure or draft send has occurred yet.
+
 ## Native Filebot fixture setup finding — 2026-12-20
 
 PR77 merged into main after all CI/current-head Codex passed; reviewed code installed privately.

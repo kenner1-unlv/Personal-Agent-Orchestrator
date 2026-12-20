@@ -7,8 +7,8 @@ import re
 import stat
 from pathlib import Path
 
+from pao.chat_config import SOURCE_ROOT
 from pao.corpus import no_link
-from pao.export_store import private_root
 from pao.filebot_contracts import WorkflowError, fingerprint
 
 
@@ -24,11 +24,22 @@ def project(path, digests, expected_binding):
     path = Path(path)
     if not path.is_absolute() or path.resolve() != path or binding(path) != expected_binding:
         raise WorkflowError("filebot_ledger_binding_mismatch")
-    # Parent is the existing owner-controlled audit directory, not a new state tree.
-    private_root(path.parent)
+    # This is an enrolled READ-ONLY legacy input, not a newly created runtime directory.
+    # It may be ignored state in the older operational Git workspace. Never accept PAO source
+    # checkouts/builds, or relax private_root for any writable runtime/output path.
+    if SOURCE_ROOT in path.parents or any(
+        (parent / "PROJECT_SCOPE.md").is_file() and (parent / "pao").is_dir()
+        for parent in path.parents
+    ):
+        raise WorkflowError("filebot_ledger_in_pao_source")
+    parent_info = path.parent.stat()
+    if not stat.S_ISDIR(parent_info.st_mode) or path.parent.is_symlink():
+        raise WorkflowError("filebot_ledger_parent_invalid")
     info = no_link(path)
     if not stat.S_ISREG(info.st_mode) or info.st_size > 16 * 1024**2 or info.st_nlink != 1:
         raise WorkflowError("filebot_ledger_invalid")
+    if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise WorkflowError("filebot_ledger_permissions_invalid")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     with os.fdopen(os.open(path, flags), "rb") as handle:
         current = os.fstat(handle.fileno())
