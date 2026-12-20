@@ -35,7 +35,14 @@
     incremental receipts fail closed. No live source tool or Filing permission grant is installed;
     W010 remains incomplete until reviewed source access is connected.
 - [ ] W011 Pinned Windows AllMail job, exact profile/account and preserved destination.
+  - Disabled one-shot runner candidate pins exporter/adapter hashes, profile/store and existing
+    export root. Atomic local journal blocks duplicate claims/exports after uncertainty. Awaiting
+    current-head CI/review, private enrollment and actual supervised Windows export.
 - [ ] W012 Minimum60s plus bounded sync readiness; process outcome and complete markers.
+  - Adapter candidate observes60s after verified online profile, bounded stable downloaded local
+    AllMail snapshots, exporter zero-failure summary and unchanged post-export snapshot. Python
+    independently checks expected completed message IDs and file hashes. This is local coverage,
+    not server mailbox freshness, Orin archive acceptance or filing completion.
 - [ ] W013 Official controls: four Park Street and two DISTILL x5 reports.
 - [ ] W014 Private Orin browser/auth storage; authentication_required/incomplete stop behavior.
 - [ ] W015 Bounded approved Filebot/Trello filing, existing-ledger dedup and deterministic permissions.

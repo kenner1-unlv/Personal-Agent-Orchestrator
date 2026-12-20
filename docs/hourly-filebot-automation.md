@@ -46,3 +46,29 @@ live Filebot permission expansion, source processing or unattended schedule is i
 The earlier AHP bridge prompt is deliberately triage-only; approved routine Trello filing needs
 its own exact standing board/directory/action grant, not a blanket permission change. Owner
 clarification does not authorize external replies or inventory posting without review.
+
+## Windows export-stage candidate
+
+`python -m pao.hourly_worker --settings PRIVATE_WINDOWS_SETTINGS` makes one bounded attempt and
+defaults execute_enabled false. Enrolled worker binding covers private profile/store/paths and
+exporter/adapter hashes. The only execution action is the packaged AllMail adapter; job messages
+cannot choose commands or paths. An unavailable/locked desktop waits without polling/claiming.
+Pending local journal state prevents another claim/export after a lost response or interruption.
+
+The adapter uses the exact selected profile/store, preserves the populated export destination,
+waits at least60s after profile verification, samples complete downloaded local mail up to three
+times, and requires stable pre/post snapshots plus an explicit exporter zero-failure summary.
+No SendAndReceive/SyncObject.Start/Send/Quit, UI input, lock bypass or .lnk execution is used.
+If Outlook is absent it launches only the configured Microsoft-signed classic executable for
+the pinned profile, initially hidden. Actual focus/profile behavior still requires owner trial.
+Search-view duplicates are canonicalized by underlying message identity. Authentication/session
+failure stops rather than guessing. Console output is discarded, not put into model context.
+
+Python verifies expected complete markers and original file hashes after export. Its result is
+export_pending_intake, NOT archived/filed/sent. Local proof, separately hashed profile-scoped
+inventory and private journal are retained until the later archive/filing/return-receipt
+integration can authorize retirement. Previously completed
+exporter entries are reused; in-place source mutation refresh and global server freshness are
+not established by this adapter. No live enrollment or execution is enabled by this candidate.
+The hourly admission policy must have no website sources; mixing weekly site reports into this
+fixed Outlook worker's coverage is rejected rather than silently running them at hourly cadence.

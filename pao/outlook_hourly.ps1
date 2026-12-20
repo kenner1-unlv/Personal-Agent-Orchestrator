@@ -1,0 +1,130 @@
+# Fixed, one-shot AllMail adapter. Private profile/paths enter only from pinned worker settings.
+# Never calls SendAndReceive, SyncObject.Start, Send, Quit, UI input or authentication APIs.
+$ErrorActionPreference = 'Stop'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$outlook = $null; $session = $null; $root = $null
+function Release-Com($value) {
+    if ($null -ne $value -and [Runtime.InteropServices.Marshal]::IsComObject($value)) {
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($value)
+    }
+}
+function Hash-Text([string]$text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))).Replace('-','').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+try {
+    if (-not [Environment]::UserInteractive) { throw 'user_session_required' }
+    # Reject a locked/input-unavailable desktop, never bypass it or manipulate focus.
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class PaoHourlyDesktop {
+ [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint f,bool i,uint a);
+ [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr h);
+}
+'@
+    $desktop = [PaoHourlyDesktop]::OpenInputDesktop(0,$false,0x0100)
+    if ($desktop -eq [IntPtr]::Zero) { throw 'user_session_required' }
+    [void][PaoHourlyDesktop]::CloseDesktop($desktop)
+    try { $outlook = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') }
+    catch {
+        $signature = Get-AuthenticodeSignature -LiteralPath $env:PAO_HOURLY_OUTLOOK
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'outlook_signature_invalid' }
+        $profile = $env:PAO_HOURLY_PROFILE
+        if ($profile.Contains('"')) { throw 'profile_invalid' }
+        Start-Process -FilePath $env:PAO_HOURLY_OUTLOOK -ArgumentList @('/profile',('"'+$profile+'"')) -WindowStyle Hidden
+        while ($null -eq $outlook -and $clock.Elapsed.TotalSeconds -lt 30) {
+            Start-Sleep -Seconds 1
+            try { $outlook = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch {}
+        }
+        if ($null -eq $outlook) { throw 'outlook_start_unavailable' }
+    }
+    $session = $outlook.GetNamespace('MAPI')
+    if ($session.CurrentProfileName -cne $env:PAO_HOURLY_PROFILE -or $session.Offline) { throw 'profile_or_connection_mismatch' }
+    $matches = 0
+    foreach ($store in $session.Stores) {
+        try {
+            if ($store.DisplayName -ceq $env:PAO_HOURLY_STORE) {
+                $matches++
+                if ($matches -eq 1) { $root = $store.GetRootFolder() }
+            }
+        } finally { Release-Com $store }
+    }
+    if ($matches -ne 1) { throw 'store_not_unique' }
+    $script:snapshotDeadline = [double]$env:PAO_HOURLY_READY
+    function Snapshot {
+        if ($clock.Elapsed.TotalSeconds -gt $script:snapshotDeadline) { throw 'readiness_timeout' }
+        if ($session.Offline -or $session.CurrentProfileName -cne $env:PAO_HOURLY_PROFILE) { throw 'connection_changed' }
+        $rows = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+        $script:foldersSeen = 0
+        function Walk($folder) {
+            $script:foldersSeen++
+            if ($script:foldersSeen -gt 1024) { throw 'folder_quota' }
+            $items = $null; $folders = $null
+            try {
+                $items = $folder.Items
+                if ($items.Count -gt 50000) { throw 'item_quota' }
+                for ($i=1; $i -le $items.Count; $i++) {
+                    if ($clock.Elapsed.TotalSeconds -gt $script:snapshotDeadline) { throw 'readiness_timeout' }
+                    $mail = $null
+                    try {
+                        $mail = $items.Item($i)
+                        if ($mail.Class -ne 43) { continue }
+                        if ($mail.DownloadState -ne 1) { throw 'download_incomplete' }
+                        $id = Hash-Text ($folder.StoreID+':'+$mail.EntryID)
+                        $row = $id+':'+$mail.LastModificationTime.ToUniversalTime().Ticks+':'+$mail.Attachments.Count
+                        # Search views can expose the same underlying item more than once.
+                        if ($rows.ContainsKey($id)) {
+                            if ($rows[$id] -cne $row) { throw 'mail_changed_during_snapshot' }
+                        } else {
+                            if ($rows.Count -ge 50000) { throw 'item_quota' }
+                            $rows.Add($id,$row)
+                        }
+                    } finally { Release-Com $mail }
+                }
+                $folders = $folder.Folders
+                for ($j=1; $j -le $folders.Count; $j++) {
+                    $child = $null
+                    try { $child = $folders.Item($j); Walk $child } finally { Release-Com $child }
+                }
+            } finally { Release-Com $items; Release-Com $folders }
+        }
+        Walk $root
+        $script:expectedIds = @($rows.Keys | Sort-Object)
+        return Hash-Text (($rows.Values | Sort-Object) -join "`n")
+    }
+    $syncStarted = $clock.Elapsed.TotalSeconds
+    while ($clock.Elapsed.TotalSeconds - $syncStarted -lt [int]$env:PAO_HOURLY_SYNC) {
+        if ($session.Offline -or $session.CurrentProfileName -cne $env:PAO_HOURLY_PROFILE) { throw 'connection_changed' }
+        Start-Sleep -Seconds 1
+    }
+    $stable = $false
+    for ($attempt=0; $attempt -lt 3; $attempt++) {
+        try {
+            $before = Snapshot
+            Start-Sleep -Seconds 10
+            if ((Snapshot) -ceq $before) { $stable = $true; break }
+        } catch {
+            if ($_.Exception.Message -notin @('download_incomplete','mail_changed_during_snapshot')) { throw }
+            Start-Sleep -Seconds 5
+        }
+    }
+    if (-not $stable) { throw 'local_sync_not_stable' }
+    $ready = @{run_id=$env:PAO_HOURLY_RUN;lease_fence=[int]$env:PAO_HOURLY_FENCE;ready=$true} | ConvertTo-Json -Compress
+    $readyPath = $env:PAO_HOURLY_PROOF + '.ready'
+    [IO.File]::WriteAllText(($readyPath+'.tmp'),$ready,(New-Object Text.UTF8Encoding($false)))
+    [IO.File]::Move(($readyPath+'.tmp'),$readyPath)
+    $output = @(& $env:PAO_HOURLY_SCRIPT -Destination $env:PAO_HOURLY_DEST -StoreName $env:PAO_HOURLY_STORE -AllMail 2>&1 6>&1)
+    $summary = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^Finished\.\s*Failures:\s*0\.?\s*$' })
+    if ($summary.Count -ne 1) { throw 'export_completion_unverified' }
+    $script:snapshotDeadline = $clock.Elapsed.TotalSeconds + 120
+    if ((Snapshot) -cne $before) { throw 'mail_changed_during_export' }
+    $proof = @{run_id=$env:PAO_HOURLY_RUN;lease_fence=[int]$env:PAO_HOURLY_FENCE;export_success=$true;profile_verified=$true;download_coverage=$true;observed_seconds=[int][Math]::Floor($clock.Elapsed.TotalSeconds-$syncStarted);local_snapshot_sha256=$before;coverage='downloaded_local_allmail_snapshot';message_ids=@($script:expectedIds)} | ConvertTo-Json -Compress
+    # Local readiness proof, NOT server mailbox freshness, archive acceptance or filing completion.
+    $bytes = [Text.Encoding]::UTF8.GetBytes($proof)
+    $stream = [IO.File]::Open($env:PAO_HOURLY_PROOF,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try { $stream.Write($bytes,0,$bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+    exit 0
+} catch { exit 2 }
+finally { Release-Com $root; Release-Com $session; Release-Com $outlook }

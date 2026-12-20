@@ -106,6 +106,8 @@ class AutomationQueue:
     def request(self, policy, *, manual=False, schedule_enabled=False, request_id=None):
         """Operator/controller only. No clock, commands, paths or scope supplied by a worker."""
         policy = WeeklyPolicy.model_validate_json(policy.model_dump_json())
+        if policy.websites:
+            raise WorkflowError("automation_hourly_source_scope_invalid")
         if type(manual) is not bool or type(schedule_enabled) is not bool:
             raise WorkflowError("automation_authorization_invalid")
         if request_id is not None and (
@@ -212,6 +214,8 @@ class AutomationQueue:
         This does not claim/execute the workflow, approve tools, or replay an existing export.
         """
         policy = WeeklyPolicy.model_validate_json(policy.model_dump_json())
+        if policy.websites:
+            raise WorkflowError("automation_hourly_source_scope_invalid")
         if not policy.collection_enabled or worker_available is not True:
             return None
         with connect(self.dsn) as c:

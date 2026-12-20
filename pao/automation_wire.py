@@ -38,6 +38,8 @@ def dispatch(queue, workflows, policy, data, *, worker_dispatch_enabled=False):
         or not policy.collection_enabled
     ):
         raise WorkflowError("automation_identity_mismatch")
+    if policy.websites:
+        raise WorkflowError("automation_hourly_source_scope_invalid")
     if worker_dispatch_enabled is not True:
         return {"code": "automation_worker_disabled", "job": None}
 
