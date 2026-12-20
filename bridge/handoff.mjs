@@ -39,8 +39,9 @@ export function validateHandoff(h, expectedDigest, config) {
   if (Buffer.byteLength(JSON.stringify(h)) > 60000) throw new BridgeError('handoff_context_budget_exceeded');
 }
 
-export function messageFor(h, handoffDigest) {
+export function messageFor(h, handoffDigest, roleText) {
   return [
+    ...(roleText ? ['Trusted versioned job role:',roleText] : []),
     'PAO verified-intake handoff. Triage only; owner review is required.',
     'Do not send external replies, post to Trello, record inventory uploads, or change permissions.',
     'Reuse the existing Filebot ledger for deduplication; do not create a second ledger or outbox.',

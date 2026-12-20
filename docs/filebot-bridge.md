@@ -51,8 +51,9 @@ Website provisioning is a separate upcoming step, not implemented by the bridge 
 The owner may provision secrets directly through an SSH terminal without exposing them to chat or
 shell history. Use separate owner-only secret files and dedicated private browser profiles on Orin;
 only deterministic application code consumes authentication material. Keep explicit site/report
-allowlists independent of credentials. Login/MFA is owner-interactive; expired authentication stops
-that source. Do not copy authenticated browser state into Git, prompts or diagnostic output.
+allowlists independent of credentials. Reuse persistent sessions and approved normal sign-in or
+refresh using saved credentials automatically. Only actual MFA/CAPTCHA or rejected credentials
+require owner intervention. Do not copy authenticated browser state into Git, prompts or diagnostics.
 SSH encrypts transport; local file permissions are access controls, not encryption at rest.
 
 PR66 targets the existing conversational-evidence feature branch, not main. Merging this slice
@@ -62,6 +63,11 @@ Orin settings keys: database_url_file, policy_file, dispatch_enabled (**false** 
 Windows settings keys: code_executable, ssh_executable, ssh_alias, session_uri, policy_sha256,
 worker_binding, dispatch_enabled (**false** initially). The operator pins executables, exact existing
 session and policy/binding; worker requests cannot change them. No private sample settings in Git.
+
+Owner's subsequent [job-scoped contract](job-scoped-filebot.md) supports session_uri=null plus an
+enrolled agent_bootstrap on Windows and agent_profile instead of fixed session_uri in the Orin
+policy. Legacy enrollment remains compatible. Do not mix both target modes. A role alone cannot
+certify host permissions or enable account adapters.
 
 After approval, operator initializes the optional schema explicitly:
 `python -m pao.filebot_admin --settings PRIVATE_SETTINGS init`.

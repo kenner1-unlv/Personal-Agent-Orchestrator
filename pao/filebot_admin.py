@@ -17,6 +17,8 @@ def main():
     status.add_argument("--run-id", required=True, type=UUID)
     expire = commands.add_parser("expire-collection")
     expire.add_argument("--run-id", required=True, type=UUID)
+    abandon = commands.add_parser("abandon-unstarted-agent")
+    abandon.add_argument("--run-id", required=True, type=UUID)
     args = parser.parse_args()
     try:
         store, _, _ = load_server(args.settings)
@@ -26,6 +28,11 @@ def main():
         elif args.command == "expire-collection":
             store.expire_collection(args.run_id)
             result = {"code": "collection_expired", "export_replayed": False}
+        elif args.command == "abandon-unstarted-agent":
+            from pao.agent_sessions import abandon_unstarted
+
+            abandon_unstarted(store, args.run_id)
+            result = {"code": "unstarted_agent_abandoned", "turn_replayed": False}
         else:
             result = store.status(args.run_id)
         print(json.dumps(result), flush=True)

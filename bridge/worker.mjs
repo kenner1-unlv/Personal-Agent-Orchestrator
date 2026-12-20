@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { BridgeError, discoverEndpoints, findSession } from './host-client.mjs';
 import { deliver } from './delivery.mjs';
 import { validateHandoff } from './handoff.mjs';
+import { freshAgent } from './agent-factory.mjs';
 
 const limit = 8 * 1024 * 1024;
 
@@ -27,10 +28,10 @@ export async function readConfig(filename) {
   }
   const config = JSON.parse(await fs.readFile(resolved, 'utf8'));
   const keys = ['code_executable', 'ssh_executable', 'ssh_alias', 'session_uri', 'policy_sha256', 'worker_binding', 'dispatch_enabled'];
-  if (!config || Object.keys(config).sort().join() !== keys.sort().join()
+  if (!config || Object.keys(config).filter(k=>k!=='agent_bootstrap').sort().join() !== keys.sort().join()
       || !['code_executable', 'ssh_executable'].every(k => typeof config[k] === 'string' && path.isAbsolute(config[k]))
       || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(config.ssh_alias)
-      || !/^ahp-session:\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(config.session_uri)
+      || (!(config.session_uri===null && config.agent_bootstrap) && !/^ahp-session:\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(config.session_uri))
       || !['policy_sha256', 'worker_binding'].every(k => /^[a-f0-9]{64}$/.test(config[k]))
       || typeof config.dispatch_enabled !== 'boolean') throw new BridgeError('bridge_settings_invalid');
   return config;
@@ -63,14 +64,18 @@ export async function runOnce(config, wire = sshWire(config)) {
   const packet = await wire('pending');
   if (!packet?.handoff) return { code: 'bridge_no_pending_handoff' };
   if (!config.dispatch_enabled || !packet.dispatch_enabled) return { code: 'bridge_dispatch_disabled' };
-  validateHandoff(packet.handoff, packet.handoff_sha256, config);
+  const effective=packet.handoff.agent_profile ? {...config,session_uri:packet.handoff.session_uri}:config;
+  validateHandoff(packet.handoff, packet.handoff_sha256, effective);
   const clientId = 'pao-filebot-' + String(packet.handoff.run_id).replaceAll('-', '');
   let connection;
   try {
     const endpoints = await discoverEndpoints(config.code_executable);
-    connection = await findSession(endpoints, config.session_uri, clientId);
-    return await deliver(connection, packet, config, wire);
-  } finally { if (connection) await connection.client.shutdown(); }
+    if (packet.handoff.agent_profile) {
+      connection=await freshAgent(endpoints,packet,config,wire);
+      if (!connection.client) return connection;
+    } else connection = await findSession(endpoints, config.session_uri, clientId);
+    return await deliver(connection, packet, {...effective,role_text:connection.role_text}, wire);
+  } finally { if (connection?.client) await connection.client.shutdown(); }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

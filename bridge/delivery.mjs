@@ -22,7 +22,8 @@ export async function deliver(connection, packet, config, wire, { timeoutMs = 30
   validateHandoff(h, packet.handoff_sha256, config);
   if (!config.dispatch_enabled || !packet.dispatch_enabled) return { code: 'bridge_dispatch_disabled' };
   if (!['pending', 'dispatch_started', 'accepted'].includes(packet.state)) throw new BridgeError('handoff_state_invalid');
-  const message = messageFor(h, packet.handoff_sha256);
+  const message = messageFor(h, packet.handoff_sha256, config.role_text);
+  if (Buffer.byteLength(message)>64000) throw new BridgeError('bridge_prompt_budget_exceeded');
   const scope = { run_id: h.run_id, handoff_sha256: packet.handoff_sha256, turn_id: h.turn_id };
   const clientId = 'pao-filebot-' + h.run_id.replaceAll('-', '');
   const events = connection.client.events();

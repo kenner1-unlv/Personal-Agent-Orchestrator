@@ -169,6 +169,7 @@ class FilebotStore:
             c.execute("SET LOCAL statement_timeout='15s'")
             c.execute("SET LOCAL lock_timeout='3s'")
             verify_schema(c)
+
             yield c
 
     def initialize(self):
@@ -184,6 +185,10 @@ class FilebotStore:
                 c.execute(MIGRATION2)
                 c.execute("INSERT INTO pao_filebot.migrations VALUES(2,%s)", (CHECKSUM2,))
             verify_schema(c)
+
+            from pao.agent_sessions import initialize
+
+            initialize(c)
 
     def enqueue(self, policy, key, *, scheduled=False):
         policy = WeeklyPolicy.model_validate_json(policy.model_dump_json())
@@ -342,7 +347,10 @@ class FilebotStore:
             handoff = FilebotHandoff(
                 run_id=run_id,
                 policy_sha256=policy.digest,
-                session_uri=policy.session_uri,
+                session_uri=policy.agent_profile.session_uri(policy.policy_id, run_id)
+                if policy.agent_profile
+                else policy.session_uri,
+                agent_profile=policy.agent_profile,
                 turn_id=uuid4(),
                 sources=sources,
                 source_outcomes=outcomes,
@@ -390,7 +398,7 @@ class FilebotStore:
     def next_handoff(self, policy):
         with self.connection() as c:
             row = c.execute(
-                "SELECT h.run_id FROM pao_filebot.handoffs h JOIN pao_filebot.runs r ON r.id=h.run_id WHERE r.policy_sha=%s AND h.state IN ('pending','dispatch_started','accepted') ORDER BY r.created_at LIMIT 1",
+                "SELECT h.run_id FROM pao_filebot.handoffs h JOIN pao_filebot.runs r ON r.id=h.run_id WHERE r.policy_sha=%s AND r.state IN ('handoff_pending','handoff_uncertain','handoff_accepted') AND h.state IN ('pending','dispatch_started','accepted') ORDER BY r.created_at LIMIT 1",
                 (policy.digest,),
             ).fetchone()
         return self.pending_handoff(row[0]) if row else None
@@ -404,8 +412,21 @@ class FilebotStore:
         ):
             raise WorkflowError("filebot_dispatch_invalid")
         with self.connection() as c:
+            bound = c.execute(
+                "SELECT handoff FROM pao_filebot.handoffs WHERE run_id=%s FOR UPDATE", (run_id,)
+            ).fetchone()
+            if bound and bound[0].get("agent_profile"):
+                from pao.agent_sessions import verify
+
+                verify(c)
+                h = FilebotHandoff.model_validate_json(json.dumps(bound[0]))
+                if c.execute(
+                    "SELECT state,session_uri,profile_sha FROM pao_agent_jobs.sessions WHERE run_id=%s",
+                    (run_id,),
+                ).fetchone() != ("ready", h.session_uri, h.agent_profile.digest):
+                    raise WorkflowError("agent_not_ready")
             changed = c.execute(
-                "UPDATE pao_filebot.handoffs SET state='dispatch_started',client_id=%s,client_seq=%s WHERE run_id=%s AND handoff_sha=%s AND state='pending' RETURNING run_id",
+                "UPDATE pao_filebot.handoffs SET state='dispatch_started',client_id=%s,client_seq=%s WHERE run_id=%s AND handoff_sha=%s AND state='pending' AND EXISTS(SELECT 1 FROM pao_filebot.runs r WHERE r.id=run_id AND r.state='handoff_pending') RETURNING run_id",
                 (client_id, client_seq, run_id, digest),
             ).fetchall()
             if len(changed) != 1:

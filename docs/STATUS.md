@@ -1,5 +1,27 @@
 # Implementation status — 2026-12-09
 
+## Job-scoped Filebot / reusable authentication candidate — 2026-12-20
+
+Owner replaced the fixed-chat dependency with one fresh agent per job, while retaining the
+established ledger/checkpoints/outbox. [Contracts and permission gates](job-scoped-filebot.md)
+now implement versioned profiles, deterministic session identity, explicit optional PostgreSQL
+creation journal and supported AHP creation/reconciliation. No uncertain replacement session.
+Private service grants/broker deny before credential access; the broker injects the existing
+ledger and requires independently verified adapter receipts. No second business ledger is created.
+
+One-time hidden-terminal credential provisioning and saved-session/automatic-login helper are
+candidate code. Repeated interactive login is NOT required; actual MFA/CAPTCHA/rejected credentials
+stop the source. Synthetic tests cover saved login, automatic expired-session login, no-retry
+challenges, secret-output absence, scope/revocation and cross-job deduplication. Concrete account
+adapters, existing-ledger binding and verified host restrictions remain open. No live account
+credentials, authenticated browser state, business agent turn or schedule were used/activated.
+
+Local candidate checks: Windows965 passed/327 skipped without disposable-DB configuration;
+targeted PostgreSQL17 session/bridge suite17 passed; Linux full PostgreSQL17/vector/recovery suite
+1288 passed/2 skipped before two extra origin-guard cases (those pass in the final targeted suite).
+Node21 passed/1 Windows POSIX-permission skip; Ruff/format and Gitleaks hook/directory scans pass.
+Hosted current-head CI/Codex review and reviewed installation remain required.
+
 ## Native completion-summary compatibility finding — 2026-12-19
 
 The reviewed diagnostic update was merged/installed and a separate supervised job again passed
