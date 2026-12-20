@@ -1,5 +1,18 @@
 # Implementation status — 2026-12-09
 
+## Supervised Windows enrollment / stopped export — 2026-12-19
+
+PR69 merged into its existing feature target after green CI/Codex. Reviewed release installed
+privately on Windows/Orin; dedicated restricted worker key, isolated automation DB/schema and
+private profile/store/hash binding verified. The installed adapter's package-cache hardlink was
+replaced with identical private bytes without weakening pin checks. No secret values were printed.
+
+Owner confirmed ready for one supervised attempt. Worker claimed once and passed Outlook readiness,
+but final export proof was absent; the attempt was NOT accepted. Local journal retained for
+reconciliation; local execution and server dispatch disabled, schedule/Filebot dispatch off. No
+Filebot, Telegram report, archive receipt or complete-loop success inferred. A diagnostics-only
+candidate now records fixed run/fence-bound stage/error enums, not raw errors or mail data.
+
 ## Fixed Windows hourly export-stage candidate — 2026-12-19
 
 PR68 merged into its existing feature base after all CI/current-head Codex passed. Its reviewed

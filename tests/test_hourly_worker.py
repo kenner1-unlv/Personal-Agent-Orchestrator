@@ -329,3 +329,34 @@ def test_readiness_deadline_kills_only_worker_child(tmp_path, monkeypatch):
     with pytest.raises(WorkflowError, match="readiness_timeout"):
         hourly_worker.execute_export(cfg, client, job, cfg.control_root / "proof.json")
     assert process.stopped
+
+
+def test_failure_report_is_run_bound_and_fixed_enum_only(tmp_path):
+    from pao.hourly_worker import HourlyJob, read_export_failure
+
+    cfg = settings(tmp_path)
+    client = Client(cfg)
+    job = HourlyJob.model_validate_json(json.dumps(client.call("poll")["job"])).model_copy(
+        update={"state": "collecting", "lease_fence": 1}
+    )
+    proof = cfg.control_root / "proof.json"
+    path = Path(str(proof) + ".failure")
+    assert read_export_failure(proof, job) is None
+    body = {
+        "run_id": str(job.run_id),
+        "lease_fence": 1,
+        "stage": "export",
+        "code": "export_completion_unverified",
+    }
+    path.write_text(json.dumps(body))
+    assert read_export_failure(proof, job).code == "export_completion_unverified"
+    path.write_text(json.dumps({**body, "run_id": str(uuid4())}))
+    with pytest.raises(WorkflowError, match="scope_mismatch"):
+        read_export_failure(proof, job)
+    for change in [
+        {"code": "synthetic-private-detail"},
+        {"raw_error": "synthetic private content"},
+    ]:
+        path.write_text(json.dumps(body | change))
+        with pytest.raises(ValueError):
+            read_export_failure(proof, job)

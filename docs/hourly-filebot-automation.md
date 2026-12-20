@@ -78,5 +78,13 @@ inventory and private journal are retained until the later archive/filing/return
 integration can authorize retirement. Previously completed
 exporter entries are reused; in-place source mutation refresh and global server freshness are
 not established by this adapter. No live enrollment or execution is enabled by this candidate.
+
+Native supervised enrollment subsequently verified the paired account, private scope/hash pins,
+unlocked session and restricted SSH wire. One real manual export attempt passed readiness but
+did not produce final proof and was NOT accepted. Its journal is preserved, local execution and
+server dispatch were disabled, and no automatic retry, filing or Telegram delivery was claimed.
+The next diagnostic candidate adds run/fence-bound, fixed-enum stage failures only; arbitrary COM
+errors, source names, paths and exporter output are never serialized. This is not recovery evidence
+or permission to replay the prior attempt. Full workflow and hourly activation remain unverified.
 The hourly admission policy must have no website sources; mixing weekly site reports into this
 fixed Outlook worker's coverage is rejected rather than silently running them at hourly cadence.
