@@ -308,15 +308,32 @@ class FilebotStore:
                 sources=sources,
                 source_outcomes=outcomes,
             )
-            c.execute(
-                "INSERT INTO pao_filebot.handoffs VALUES(%s,%s::jsonb,%s,'pending',NULL,NULL,%s,NULL,NULL)",
-                (run_id, handoff.model_dump_json(), handoff.digest, handoff.turn_id),
+            size = len(
+                json.dumps(
+                    handoff.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":")
+                ).encode()
             )
-            c.execute(
-                "UPDATE pao_filebot.runs SET state='handoff_pending',lease_until=NULL,updated_at=now(),events=events||'[\"intake_sealed\"]'::jsonb WHERE id=%s",
-                (run_id,),
-            )
-            return handoff
+            if size > 60000:  # Same compact UTF-8 packet limit as bridge/handoff.mjs.
+                c.execute(
+                    "UPDATE pao_filebot.runs SET state='incomplete',lease_until=NULL,"
+                    "updated_at=now(),events=events||'[\"handoff_context_budget_exceeded\"]'::jsonb "
+                    "WHERE id=%s",
+                    (run_id,),
+                )
+                handoff = None
+            else:
+                c.execute(
+                    "INSERT INTO pao_filebot.handoffs VALUES(%s,%s::jsonb,%s,'pending',NULL,NULL,%s,NULL,NULL)",
+                    (run_id, handoff.model_dump_json(), handoff.digest, handoff.turn_id),
+                )
+                c.execute(
+                    "UPDATE pao_filebot.runs SET state='handoff_pending',lease_until=NULL,updated_at=now(),events=events||'[\"intake_sealed\"]'::jsonb WHERE id=%s",
+                    (run_id,),
+                )
+        # Raise only after committing the terminal outcome; never roll it back into a busy run.
+        if handoff is None:
+            raise WorkflowError("filebot_handoff_context_budget_exceeded")
+        return handoff
 
     def pending_handoff(self, run_id):
         with self.connection() as c:

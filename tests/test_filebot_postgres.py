@@ -17,6 +17,21 @@ from pao.filebot_wire import dispatch
 pytestmark = pytest.mark.integration
 
 
+def test_oversized_handoff_is_terminal_and_does_not_block_next_run(store):
+    p = policy(max_files=200)
+    run = store.enqueue(p, "oversized")
+    fence = store.claim(run, p.digest)
+    for index in range(150):
+        item = source(reference_id=f"synthetic-{index}")
+        store.record_source(run, fence, item, lambda candidate, expected=item: candidate == expected)
+    store.source_outcome(run, fence, "outlook", "archive_verified")
+    with pytest.raises(WorkflowError, match="context_budget_exceeded"):
+        store.seal_intake(run, fence)
+    assert FilebotStore(store.dsn).status(run)["state"] == "incomplete"
+    assert store.next_handoff(p) is None
+    assert store.enqueue(p, "next-run") != run
+
+
 @pytest.fixture
 def store():
     admin = os.environ.get("PAO_TEST_DATABASE_URL")

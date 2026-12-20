@@ -19,6 +19,10 @@ An identical result replay is idempotent; a changed result conflicts. Lost ackno
 only exact-turn reconciliation; absent bounded history leaves uncertainty, never automatic resend.
 Busy chats, queued work, an owner draft or disabled configuration remain pending.
 
+Intake sealing enforces the bridge's 60,000-byte compact source-packet budget before creating a
+handoff. An oversized intake commits a terminal incomplete outcome, preserves archived evidence
+and does not block the next run. It is not silently truncated or automatically retried/split.
+
 Schedule enabled is rejected by the policy contract; no timer or enable operation is provided.
 Collection/outbox records are not a replacement Filebot source/upload ledger or reporting outbox.
 Summary ledger/dedup assertions remain agent reports, not independently proven acceptance.
