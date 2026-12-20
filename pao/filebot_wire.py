@@ -37,15 +37,20 @@ def dispatch(store, policy, data, *, dispatch_enabled=False):
         raise WorkflowError("filebot_identity_mismatch")
     action = data.get("action")
     if action == "pending" and set(data) == identity:
+        from pao.agent_sessions import state
+
         pending = store.next_handoff(policy)
         return {
             "handoff": pending[0].model_dump(mode="json") if pending else None,
             "handoff_sha256": pending[0].digest if pending else None,
             "state": pending[1] if pending else None,
             "dispatch_enabled": dispatch_enabled,
+            "agent_state": state(store, pending[0])
+            if pending and pending[0].agent_profile
+            else None,
         }
     scope = identity | {"run_id", "handoff_sha256", "turn_id"}
-    if action not in {"begin", "ack", "summary"}:
+    if action not in {"begin", "ack", "summary", "agent_begin", "agent_ready"}:
         raise WorkflowError("filebot_protocol_invalid")
     extra = {"summary"} if action == "summary" else set()
     if set(data) != scope | extra:
@@ -53,13 +58,27 @@ def dispatch(store, policy, data, *, dispatch_enabled=False):
     handoff, _ = store.pending_handoff(UUID(data["run_id"]))
     if (
         handoff.policy_sha256 != policy.digest
-        or handoff.session_uri != policy.session_uri
+        or handoff.session_uri
+        != (
+            policy.agent_profile.session_uri(policy.policy_id, handoff.run_id)
+            if policy.agent_profile
+            else policy.session_uri
+        )
         or handoff.digest != data["handoff_sha256"]
         or str(handoff.turn_id) != data["turn_id"]
     ):
         raise WorkflowError("filebot_scope_mismatch")
     if not dispatch_enabled:
         raise WorkflowError("filebot_dispatch_disabled")
+    if action in {"agent_begin", "agent_ready"}:
+        from pao.agent_sessions import transition
+
+        return transition(store, handoff, ready=action == "agent_ready")
+    if action == "begin" and handoff.agent_profile:
+        from pao.agent_sessions import state
+
+        if state(store, handoff) != "ready":
+            raise WorkflowError("agent_not_ready")
     # Client identity and sequence are deterministic, never supplied by the model/worker.
     client_id = "pao-filebot-" + handoff.run_id.hex
     if action == "begin":

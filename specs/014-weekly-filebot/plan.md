@@ -27,7 +27,22 @@ instructions and model claims do not independently enforce the owner's review bo
 - [Bridge](../../bridge/) local connection, bounded dispatch/reconciliation, private pipe protocol.
 - [Research](research.md), [model](data-model.md), [wire](contracts/bridge.md), [guide](quickstart.md).
 - Synthetic pytest/Node tests and explicitly disposable PostgreSQL. One active collection,
-  fixed session, bounded files/bytes/time/output, no cloud fallback or copied Filebot ledger.
+  one run-bound session, bounded files/bytes/time/output, no cloud fallback or copied Filebot ledger.
+
+## Owner update: fresh agent and persistent authentication
+
+The fixed-session bridge is retained for compatibility, but the new policy may instead enroll a
+versioned AgentProfile. Orin derives a stable session URI and journals creation before the supported
+AHP createSession request. Uncertain create/turn operations reconcile that same URI, never respawn.
+Host identity, role bytes, workspace, provider config, ledger binding and permission-scope digest
+are private enrollment inputs. Agent instructions are not a sandbox or permission boundary.
+
+Private saved credentials and persistent browser profiles survive job/session turnover. Normal
+reviewed sign-in/refresh is automatic, not repeated owner login. Actual MFA/CAPTCHA/rejected
+credentials stop the source. Exact service grants and existing-ledger adapter receipts enforce
+deduplication and authority. Concrete live account adapters, host/tool restrictions and existing
+Filebot ledger binding must be verified before enabling dispatch; see
+[permission provisioning](../../docs/job-scoped-filebot.md).
 
 ## Outstanding decisions
 

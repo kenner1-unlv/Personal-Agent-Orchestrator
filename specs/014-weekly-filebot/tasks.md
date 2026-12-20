@@ -52,3 +52,16 @@
     business changes still require owner review; do not replace the existing ledger/outbox.
 - [ ] W016 Reviewed install, supervised export/transfer/handoff/summary and restart acceptance.
 - [ ] W017 Owner weekday/time, DST/catch-up design and explicit reviewed weekly activation.
+
+## Owner update: job-scoped agents and reusable authentication
+- [x] W019 Implement versioned roles/profiles, deterministic per-run session identity and durable
+  create intent; bounded supported AHP creation/reconciliation with no uncertain respawn.
+  Candidate only: synthetic host and disposable database tests, not native job completion.
+- [x] W020 Define exact service grants, deny-before-credential broker and existing-ledger injection;
+  private one-time credential provisioning and saved-session/automatic-login helper with fixtures.
+  No real website credentials, account actions or browser state used in implementation.
+- [ ] W021 Connect and verify the established Filebot ledger/checkpoint/outbox adapter, restrictive
+  native provider/tool configuration and reviewed source access. Do not substitute role text.
+- [ ] W022 Provision exact service resources/operations and credentials privately; implement/verify
+  concrete Trello, Park Street, DISTILL x5 and Tower adapters before authorizing their actions.
+- [ ] W023 Supervised fresh-job export/archive/triage/report/restart acceptance, then owner activation.
