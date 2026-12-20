@@ -1,5 +1,16 @@
 # Implementation status — 2026-12-09
 
+## Native supervised export / raw archive passed — 2026-12-19
+
+After two stopped/fenced attempts and reviewed diagnostic/summary compatibility fixes (PR70/71),
+a new owner-supervised job passed actual Windows AllMail/local snapshot/marker/hash acceptance.
+Existing raw intake then returned accepted intake_ready; reopened Orin receipt and archived
+manifest/original byte hashes independently verified. No optional derived-RAG hook requested;
+existing raw intake keeps its normal lightweight indexing. [Bounded evidence](supervised-hourly-export-validation.md)
+separates those component observations from the still-incomplete automated workflow. All execution,
+dispatch and scheduling flags off again; journals/originals preserved. No Filebot posting or Telegram
+result delivery performed. Next: same-run transfer/receipt retirement and scoped Filebot/report relay.
+
 ## Native completion-summary compatibility finding — 2026-12-19
 
 The reviewed diagnostic update was merged/installed and a separate supervised job again passed

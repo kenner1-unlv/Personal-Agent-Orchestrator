@@ -35,10 +35,15 @@
     incremental receipts fail closed. No live source tool or Filing permission grant is installed;
     W010 remains incomplete until reviewed source access is connected.
 - [ ] W011 Pinned Windows AllMail job, exact profile/account and preserved destination.
+  - Native owner-supervised export component passed after reviewed PR70/71 fixes. Private account/
+    profile/store pins, expected markers and file hashes verified; no new download directory.
+    Full automatic lifecycle/receipt retirement still unbuilt, so task stays open.
   - Disabled one-shot runner candidate pins exporter/adapter hashes, profile/store and existing
     export root. Atomic local journal blocks duplicate claims/exports after uncertainty. Awaiting
     current-head CI/review, private enrollment and actual supervised Windows export.
 - [ ] W012 Minimum60s plus bounded sync readiness; process outcome and complete markers.
+  - Native local readiness/export acceptance and separate raw Orin archive receipt/byte rehash passed;
+    not global server freshness or a completed same-run automated workflow. [Evidence](../../docs/supervised-hourly-export-validation.md).
   - Adapter candidate observes60s after verified online profile, bounded stable downloaded local
     AllMail snapshots, exporter zero-failure summary and unchanged post-export snapshot. Python
     independently checks expected completed message IDs and file hashes. This is local coverage,
