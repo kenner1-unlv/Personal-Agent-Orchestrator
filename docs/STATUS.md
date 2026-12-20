@@ -8,6 +8,12 @@ intake before finalizing its empty knowledge baseline. No source/business model 
 draft notification occurred. Follow-up corrects ordering and adds a fresh disposable-database
 happy-path fixture test. No production schema, ledger, source or schedule change is needed.
 
+After satisfying the existing empty-baseline readiness API, the synthetic job prepared correctly.
+The first worker attempt then stopped at its executable admission gate: the pinned binary hash
+matched, but CLI0.162.1 measures318MiB versus the candidate's256MiB cap. Follow-up uses a512MiB
+bounded cap with streaming hash verification. No native process/model started and no uncertainty
+or business action was replayed; tool/permission restrictions are unchanged.
+
 ## Packet-only Filebot review candidate — 2026-12-20
 
 After owner-confirmed ingestion notification (#74/#75), [issue76](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/76)

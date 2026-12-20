@@ -281,3 +281,26 @@ def test_native_fixture_preparer_refuses_non_disposable_database_before_state_ch
     with pytest.raises(ValueError, match="explicit_disposable_database_required"):
         create(root, dsn, tmp_path / "unused-enrollment.json")
     assert not root.exists()
+
+
+def test_pinned_native_sized_executable_is_stream_hashed_without_read_bytes(tmp_path, monkeypatch):
+    from pao.filebot_exec import verify_executable
+
+    settings, _, _ = fixture(tmp_path)
+    exe = Path(settings.codex_executable)
+    original_stat = Path.stat
+
+    def native_stat(path, *args, **kwargs):
+        actual = original_stat(path, *args, **kwargs)
+        if path == exe:
+            # Real CLI0.162.1 Windows binary measured318MiB; no giant fixture allocation.
+            return SimpleNamespace(st_size=318 * 1024**2, st_mode=actual.st_mode)
+        return actual
+
+    monkeypatch.setattr(Path, "stat", native_stat)
+    monkeypatch.setattr(Path, "read_bytes", lambda _: pytest.fail("must stream binary hashing"))
+    assert verify_executable(settings) == exe
+    with exe.open("ab") as f:
+        f.write(b"changed")
+    with pytest.raises(WorkflowError, match="executable_changed"):
+        verify_executable(settings)

@@ -37,6 +37,24 @@ DISABLED = (
     "goals",
 )
 VERSION = "codex-cli 0.162.1"
+MAX_EXECUTABLE_BYTES = 512 * 1024**2
+
+
+def verify_executable(settings):
+    executable = Path(settings.codex_executable)
+    if (
+        not executable.is_absolute()
+        or executable.resolve() != executable
+        or executable.is_symlink()
+    ):
+        raise WorkflowError("filebot_executable_invalid")
+    if executable.stat().st_size > MAX_EXECUTABLE_BYTES:
+        raise WorkflowError("filebot_executable_quota")
+    with executable.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    if digest != settings.executable_sha256:
+        raise WorkflowError("filebot_executable_changed")
+    return executable
 
 
 class ExecSettings(ExportContract):
@@ -276,18 +294,7 @@ def run_once(settings, wire):
             or packet.get("state") != "pending"
         ):
             raise WorkflowError("filebot_exec_reconciliation_required")
-        executable = Path(settings.codex_executable)
-        if (
-            not executable.is_absolute()
-            or executable.resolve() != executable
-            or executable.is_symlink()
-        ):
-            raise WorkflowError("filebot_executable_invalid")
-        if (
-            executable.stat().st_size > 256 * 1024**2
-            or hashlib.sha256(executable.read_bytes()).hexdigest() != settings.executable_sha256
-        ):
-            raise WorkflowError("filebot_executable_changed")
+        executable = verify_executable(settings)
         version = (
             subprocess.run(
                 [str(executable), "--version"],
