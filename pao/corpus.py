@@ -100,7 +100,9 @@ def no_link(path):
     return info
 
 
-def checked_file(root, item, *, materialize=False):
+def checked_file(root, item, *, materialize=False, progress=None):
+    if progress is not None:
+        progress()
     no_link(root / item.message_id)
     path = root / item.relative
     before = no_link(path)
@@ -118,6 +120,8 @@ def checked_file(root, item, *, materialize=False):
             raise ExportGateError("corpus_source_changed")
         remaining = item.size
         while remaining:
+            if progress is not None:
+                progress()
             block = handle.read(min(1024 * 1024, remaining))
             if not block:
                 raise ExportGateError("corpus_source_changed")
@@ -139,13 +143,15 @@ def checked_file(root, item, *, materialize=False):
     return bytes(content) if content is not None else None
 
 
-def build_inventory(source: Path, *, deadline_seconds=None):
+def build_inventory(source: Path, *, deadline_seconds=None, progress=None):
     from pao.export_store import private_root
 
     source = private_root(source)
     started = time.monotonic()
 
     def check_deadline():
+        if progress is not None:
+            progress()
         if deadline_seconds is not None and time.monotonic() - started >= deadline_seconds:
             raise ExportGateError("corpus_scan_timeout")
 

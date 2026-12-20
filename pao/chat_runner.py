@@ -130,6 +130,10 @@ def main():
             owner,
             history_turns=config.context.interactive.history_turns,
         )
+        if config.automation_settings_file is not None:
+            from pao.automation_commands import FilebotCommands
+
+            store.filebot_commands = FilebotCommands(config.automation_settings_file)
         if args.install_chat_schema:
             store.install()
             # Acknowledge the pairing code without storing it as conversation content.

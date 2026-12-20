@@ -30,7 +30,14 @@ class Conversation:
         if job is None:
             return False
         try:
-            answer = self.provider.reply(self.store.history(job["update_id"]))
+            history = self.store.history(job["update_id"])
+            request = getattr(self.provider, "source_request", None)
+            reference = (
+                {"source_reference": self.store.source_reference(job["update_id"])}
+                if callable(request) and request(history[-1]["content"])
+                else {}
+            )
+            answer = self.provider.reply(history, **reference)
         except BoundaryError:
             answer = "The local model could not complete this message. No actions were performed."
         # A pause during inference changes the state so this result cannot become an outgoing reply.
@@ -53,8 +60,16 @@ class Conversation:
             if not allowed:
                 self.store.reject_delivery(message["update_id"])
                 return True
+        visible = message["reply"]
+        display = getattr(self.provider, "display_reply", None)
+        if kind != "control" and callable(display):
+            try:
+                visible = display(visible)
+            except Exception:  # noqa: BLE001 -- a display failure is known PRE-network, never replay.
+                self.store.reject_delivery(message["update_id"])
+                return True
         try:
-            receipt = self.telegram.send(self.store.owner.chat_id, message["reply"])
+            receipt = self.telegram.send(self.store.owner.chat_id, visible)
         except RetryLater as exc:
             # A valid 429 explicitly means not accepted; only this path permits bounded retry.
             self.store.rate_limited(message["update_id"], exc.seconds)

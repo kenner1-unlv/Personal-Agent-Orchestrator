@@ -59,6 +59,12 @@ class HybridRagReader:
     def metadata_for_hits(self, hits, snapshot):
         return self.lexical.metadata_for_hits(hits, snapshot) if self.metadata_enabled else {}
 
+    def resolve_sources(self, refs):
+        # Source lookup does not need embeddings, but original/current scope proof still applies.
+        result = self.lexical.resolve_sources(refs)
+        self.assert_current(result[0])
+        return result
+
     def close(self):
         self.embedder.close()
 

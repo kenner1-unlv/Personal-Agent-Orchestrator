@@ -1,5 +1,141 @@
 # Implementation status — 2026-12-09
 
+## Job-scoped Filebot / reusable authentication candidate — 2026-12-20
+
+Owner replaced the fixed-chat dependency with one fresh agent per job, while retaining the
+established ledger/checkpoints/outbox. [Contracts and permission gates](job-scoped-filebot.md)
+now implement versioned profiles, deterministic session identity, explicit optional PostgreSQL
+creation journal and supported AHP creation/reconciliation. No uncertain replacement session.
+Private service grants/broker deny before credential access; the broker injects the existing
+ledger and requires independently verified adapter receipts. No second business ledger is created.
+
+One-time hidden-terminal credential provisioning and saved-session/automatic-login helper are
+candidate code. Repeated interactive login is NOT required; actual MFA/CAPTCHA/rejected credentials
+stop the source. Synthetic tests cover saved login, automatic expired-session login, no-retry
+challenges, secret-output absence, scope/revocation and cross-job deduplication. Concrete account
+adapters, existing-ledger binding and verified host restrictions remain open. No live account
+credentials, authenticated browser state, business agent turn or schedule were used/activated.
+
+Local candidate checks: Windows965 passed/327 skipped without disposable-DB configuration;
+targeted PostgreSQL17 session/bridge suite17 passed; Linux full PostgreSQL17/vector/recovery suite
+1288 passed/2 skipped before two extra origin-guard cases (those pass in the final targeted suite).
+Node21 passed/1 Windows POSIX-permission skip; Ruff/format and Gitleaks hook/directory scans pass.
+Hosted current-head CI/Codex review and reviewed installation remain required.
+
+PR73 review follow-up: normalize equivalent trailing-slash origins before permission checking,
+effect-key derivation and adapter execution. Four synthetic regressions cover both spellings,
+verified writes and lost-response uncertainty across jobs. Windows969 passed/327 skips; Ruff
+passes. Fresh current-head hosted checks/review are required; no activation.
+
+## Native completion-summary compatibility finding — 2026-12-19
+
+The reviewed diagnostic update was merged/installed and a separate supervised job again passed
+readiness but stopped at export_completion_unverified. No success/replay inferred; dispatch off.
+Static inspection of the pinned exporter's summary template (no mail contents) showed an extra
+explanatory sentence, which the adapter's bare-line regex rejected. Compatibility candidate parses
+exactly one anchored nonnegative failure counter with optional suffix, still rejects nonzero,
+missing/duplicate/malformed markers, and is tested in isolated PowerShell without Outlook.
+
+## Supervised Windows enrollment / stopped export — 2026-12-19
+
+PR69 merged into its existing feature target after green CI/Codex. Reviewed release installed
+privately on Windows/Orin; dedicated restricted worker key, isolated automation DB/schema and
+private profile/store/hash binding verified. The installed adapter's package-cache hardlink was
+replaced with identical private bytes without weakening pin checks. No secret values were printed.
+
+Owner confirmed ready for one supervised attempt. Worker claimed once and passed Outlook readiness,
+but final export proof was absent; the attempt was NOT accepted. Local journal retained for
+reconciliation; local execution and server dispatch disabled, schedule/Filebot dispatch off. No
+Filebot, Telegram report, archive receipt or complete-loop success inferred. A diagnostics-only
+candidate now records fixed run/fence-bound stage/error enums, not raw errors or mail data.
+
+## Fixed Windows hourly export-stage candidate — 2026-12-19
+
+PR68 merged into its existing feature base after all CI/current-head Codex passed. Its reviewed
+release d198298 is installed separately on ARM64 Orin; all archived release files and native
+imports/operator CLI were verified. No runtime settings, timer, worker key or chat configuration
+was activated; existing services stayed running.
+
+The next branch adds a disabled one-shot Windows client and pinned AllMail adapter with private
+scope/hash binding, atomic claim/export journal, profile/store checks,60s online observation,
+bounded local snapshot readiness and independent completed-file verification. Fifteen synthetic
+tests and Windows PowerShell parse checks pass. No actual Outlook/export/filing/Telegram action
+has been performed by this candidate. Archive transfer, Filebot grant and result-return integration
+remain open; neither local export proof nor a delegated assertion counts as workflow completion.
+
+## Hourly offline-safe Filebot queue candidate — 2026-12-19
+
+Owner prioritized deterministic Orin automation over Bolt inference. New intent-store/owner-CLI
+candidate coalesces hourly Pacific weekday checks and manual requests, waits without execution
+leases while PC is offline, and admits a stable-key workflow only after trusted availability.
+Explicit workflow migration v2 starts total execution budget at claim while preserving creation
+history and existing active-run deadlines conservatively. Quiet Windows console children avoid
+new terminal windows; actual foreground behavior still needs Windows trial.
+[Automation scope](hourly-filebot-automation.md) separates these components from the still-unbuilt
+Windows polling client/enrollment, AllMail runner and end-to-end Filebot/Telegram report wiring.
+An optional owner-only /filebot_run control queues work without inference and deduplicates by
+persisted Telegram update identity; it is not enabled in live chat settings.
+Schedule remains disabled; no new live timer, permissions, worker job or tool action installed.
+
+## Filebot verified-source resolver candidate — 2026-12-19
+
+Follow-up to merged PR66, on `feat/filebot-verified-sources`, refs issue65/W010. A read-only
+incremental resolver verifies current final-ready snapshot, receipt/manifest/original identity and
+complete message/attachment membership with bounded I/O and redacted exceptions. Six synthetic
+disposable-PostgreSQL cases pass locally. Baseline-only archives fail closed pending separate proof
+support. This is not a live source tool or completed W010/W015: Filing's existing instructions
+require ledger reuse but do not establish deterministic tool permissions. No native processing,
+credentials, permission grants, model disclosure or schedule activation occurred.
+
+## Weekly Filebot bridge candidate — 2026-12-19
+
+[Issue65](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/65) /
+[feature014](../specs/014-weekly-filebot/tasks.md): first bridge slice on `feat/weekly-filebot`,
+stacked on the conversational-evidence branch. Strict source/handoff/summary contracts, optional
+Orin PostgreSQL outbox and restricted SSH wire, bounded Windows AHP worker and non-replaying
+reconciliation are implemented as a candidate. Read-only native probe verified the exact existing
+Filing session/default chat and negotiated AHP1.0.0; no business turn sent. Synthetic host/DB tests
+are not a live filing run. [Bridge/deployment gates](filebot-bridge.md) distinguish actual local
+evidence from reviewed installation, which remains pending. Executable27b92b2 passed all hosted
+CI and current-head Codex review without findings/unresolved threads; subsequent documentation
+heads require fresh review before merge. PR66 targets the conversational-evidence feature branch,
+not main; upstream PRs remain separate. Latest Linux suite with
+actual disposable PostgreSQL17/pgvector:1224 passed/1 platform skip, including all31 new Python
+cases. Windows full run1153 passed/70 platform/vector skips before the final two regressions;
+latest Node Windows17 passed/1 POSIX permission skip. Ruff/format and Gitleaks directory/hook
+scans pass. An initial concurrent DB run invalidated global-topology assertions; the complete
+sequential Linux rerun passed. No application workaround or test suppression was introduced.
+
+No new native schema, source processing, service, SSH key or weekly schedule is installed. Schedule
+activation is rejected by this slice. Remaining gates: final-ready receipt/source resolver, actual
+restrictive Filing tool policy, pinned AllMail with >=60s and bounded readiness, official four
+Park Street/two DISTILL x5 exports, supervised complete run and owner-selected weekly time. No
+external replies, inventory upload, new ledger or copied private data is authorized by a handoff.
+
+## Conversational evidence candidate — 2026-12-18
+
+Owner rejected technical hash-heavy default replies and reported a component-specific miss.
+[Issue63](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/63) /
+[feature013](../specs/013-conversational-evidence/tasks.md), separate stacked branch. Candidate
+keeps raw verified provenance in existing reply storage, sends natural text by default, and resolves
+stored sources on explicit request with fresh original/current-scope checks, including after restart.
+No schema/permission change. Bounded prior owner-question context helps explicit follow-ups; prior
+assistant claims are not evidence. Component ambiguity/partial support is not treated as success.
+Reviewed9580a88 passed all current-head CI/Codex, full local PG/vector1193 passed/1 skip and
+Windows902 passed/292 skips. Native synthetic explicit-component and source-request checks passed;
+ambiguity required a narrow deterministic cue, not model-only reasoning. Private probes verified
+plain wire/retained raw proof and recorded-source resolution after restart. The idle chat switched
+to reviewed9580a88 with settings/mounts/schemas/pairing unchanged; healthy service observed.
+[Live evidence](conversational-evidence-live-validation.md) separates those checks from pending
+owner readability/source receipt and the particular missed-fact correctness. No semantic success
+or full owner acceptance is inferred from word overlap, component mentions or citation validity.
+
+An owner trial also exposed uncertain-send queue blocking. Operator abandoned the earlier attempt
+without resending or asserting its external outcome, retained a private audit, and later owner
+question produced a cited reply with Telegram API acknowledgement. Physical receipt/semantic
+usefulness remain separate. [Issue62](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/62)
+tracks permanent visible owner-controlled recovery; no automatic replay or barrier bypass added.
+
 ## Source-verified email metadata candidate — 2026-12-17
 
 [Issue60](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/60) /

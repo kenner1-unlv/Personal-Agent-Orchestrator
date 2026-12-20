@@ -1,0 +1,67 @@
+# Implementation tasks
+
+## Research and contracts
+- [x] W001 Read scope, constitution, status, Outlook contract and actual implementation.
+- [x] W002 Create issue65, isolated branch and Spec Kit feature; establish six routine report names.
+- [x] W003 Verify supported existing-session AHP discovery with a read-only native probe.
+- [x] W004 Record design, model, bounded wire and acceptance gates.
+
+## First reviewed bridge slice
+- [x] W005 Strict policy/source/handoff/summary contracts; reject source/authority mismatch.
+- [x] W006 Orin outbox, explicit migration, schema checks, fencing and overlap guard.
+- [x] W007 Restricted SSH wire and bounded Windows AHP worker; host ack distinct from result.
+- [x] W008 Crash/lost-ack reconciliation without replay; run-scoped output only; no tool approval.
+- [x] W009 Synthetic Node/Python/disposable PG tests, Ruff, Gitleaks and current-head CI/Codex.
+  - Local: latest Linux/disposable PG+vector suite1224 passed/1 platform skip; Windows suite1153
+    passed/70 platform/vector skips before the final two synthetic regressions. All31 new Python
+    contract/PG cases passed; Node Windows17 passed/1 POSIX permission skip. Ruff/format and Gitleaks
+    directory/hook scans pass. Initial overlapping DB suites invalidated topology assertions;
+    the full sequential Linux rerun passed. Executable27b92b2 passed all hosted push/PR CI jobs
+    and current-head Codex review with no findings or unresolved threads. Later documentation heads
+    still require fresh checks/review before merge; this does not satisfy W010-W017.
+
+## Remaining weekly gates (not established by bridge)
+- [ ] W018 Deterministic hourly queue, offline coalescing, owner Run now and quiet Windows children.
+  - Core intent store and owner CLI candidate; collection clock moved to actual claim through
+    explicit schema v2 migration. Unit/disposable PG tests cover window/DST, concurrency, restart,
+    no offline deadline consumption, duplicate Run now and lost admission response. Fixed enrolled
+    worker admission wire and optional owner-only /filebot_run control are implemented candidates.
+    Windows client/enrollment, enabling private command settings, Telegram report wiring and
+    supervised end-to-end remain open. No live timer or command was enabled.
+- [ ] W010 Final-ready incremental receipt/original resolver and exact source access for Filing.
+  - Candidate resolver verifies current ready snapshot, independent incremental batch receipts,
+    exact manifest/request/group/object membership, original hashes, complete marker/attachments
+    and current authorization. Six synthetic/disposable-PG cases pass. Baseline imports without
+    incremental receipts fail closed. No live source tool or Filing permission grant is installed;
+    W010 remains incomplete until reviewed source access is connected.
+- [ ] W011 Pinned Windows AllMail job, exact profile/account and preserved destination.
+  - Disabled one-shot runner candidate pins exporter/adapter hashes, profile/store and existing
+    export root. Atomic local journal blocks duplicate claims/exports after uncertainty. Awaiting
+    current-head CI/review, private enrollment and actual supervised Windows export.
+- [ ] W012 Minimum60s plus bounded sync readiness; process outcome and complete markers.
+  - Adapter candidate observes60s after verified online profile, bounded stable downloaded local
+    AllMail snapshots, exporter zero-failure summary and unchanged post-export snapshot. Python
+    independently checks expected completed message IDs and file hashes. This is local coverage,
+    not server mailbox freshness, Orin archive acceptance or filing completion.
+- [ ] W013 Official controls: four Park Street and two DISTILL x5 reports.
+- [ ] W014 Private Orin browser/auth storage; authentication_required/incomplete stop behavior.
+- [ ] W015 Bounded approved Filebot/Trello filing, existing-ledger dedup and deterministic permissions.
+  - Owner clarified routine existing Trello sorting/descriptive attachment filing is intended;
+    implement exact standing board/directory/action scope before enabling it. Existing AHP bridge
+    remains triage-only until that grant exists. External replies, inventory uploads and ambiguous
+    business changes still require owner review; do not replace the existing ledger/outbox.
+- [ ] W016 Reviewed install, supervised export/transfer/handoff/summary and restart acceptance.
+- [ ] W017 Owner weekday/time, DST/catch-up design and explicit reviewed weekly activation.
+
+## Owner update: job-scoped agents and reusable authentication
+- [x] W019 Implement versioned roles/profiles, deterministic per-run session identity and durable
+  create intent; bounded supported AHP creation/reconciliation with no uncertain respawn.
+  Candidate only: synthetic host and disposable database tests, not native job completion.
+- [x] W020 Define exact service grants, deny-before-credential broker and existing-ledger injection;
+  private one-time credential provisioning and saved-session/automatic-login helper with fixtures.
+  No real website credentials, account actions or browser state used in implementation.
+- [ ] W021 Connect and verify the established Filebot ledger/checkpoint/outbox adapter, restrictive
+  native provider/tool configuration and reviewed source access. Do not substitute role text.
+- [ ] W022 Provision exact service resources/operations and credentials privately; implement/verify
+  concrete Trello, Park Street, DISTILL x5 and Tower adapters before authorizing their actions.
+- [ ] W023 Supervised fresh-job export/archive/triage/report/restart acceptance, then owner activation.
