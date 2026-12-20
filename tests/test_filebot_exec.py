@@ -304,3 +304,21 @@ def test_pinned_native_sized_executable_is_stream_hashed_without_read_bytes(tmp_
         f.write(b"changed")
     with pytest.raises(WorkflowError, match="executable_changed"):
         verify_executable(settings)
+
+
+def test_existing_operational_git_ledger_is_read_only_but_pao_source_is_refused(tmp_path):
+    legacy = tmp_path / "legacy"
+    legacy.mkdir(mode=0o700)
+    (legacy / ".git").mkdir()
+    audit = legacy / "audit"
+    audit.mkdir(mode=0o700)
+    ledger = private(
+        audit / "ledger.json", json.dumps({"bySha256": {}, "observedRemoteAttachments": {}})
+    )
+    before = ledger.read_bytes()
+    assert project(ledger, [], binding(ledger))["entries"] == {}
+    assert ledger.read_bytes() == before
+    (legacy / "PROJECT_SCOPE.md").write_text("Synthetic PAO checkout marker")
+    (legacy / "pao").mkdir()
+    with pytest.raises(WorkflowError, match="ledger_in_pao_source"):
+        project(ledger, [], binding(ledger))
