@@ -115,7 +115,14 @@ public static class PaoHourlyDesktop {
     $readyPath = $env:PAO_HOURLY_PROOF + '.ready'
     [IO.File]::WriteAllText(($readyPath+'.tmp'),$ready,(New-Object Text.UTF8Encoding($false)))
     [IO.File]::Move(($readyPath+'.tmp'),$readyPath)
-    $output = @(& $env:PAO_HOURLY_SCRIPT -Destination $env:PAO_HOURLY_DEST -StoreName $env:PAO_HOURLY_STORE -AllMail 2>&1 6>&1)
+    # The worker sealed approved bytes before readiness. Deny writes/deletes while invoking.
+    $exportHandle = [IO.File]::Open($env:PAO_HOURLY_SCRIPT,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $exportHash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $actualHash = ([BitConverter]::ToString($exportHash.ComputeHash($exportHandle))).Replace('-','').ToLowerInvariant()
+        if ($actualHash -cne $env:PAO_HOURLY_EXPORTER_SHA) { throw 'sealed_exporter_changed' }
+        $output = @(& $env:PAO_HOURLY_SCRIPT -Destination $env:PAO_HOURLY_DEST -StoreName $env:PAO_HOURLY_STORE -AllMail 2>&1 6>&1)
+    } finally { $exportHash.Dispose(); $exportHandle.Dispose() }
     $summary = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^Finished\.\s*Failures:\s*0\.?\s*$' })
     if ($summary.Count -ne 1) { throw 'export_completion_unverified' }
     $script:snapshotDeadline = $clock.Elapsed.TotalSeconds + 120

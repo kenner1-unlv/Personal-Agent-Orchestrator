@@ -52,6 +52,12 @@ clarification does not authorize external replies or inventory posting without r
 `python -m pao.hourly_worker --settings PRIVATE_WINDOWS_SETTINGS` makes one bounded attempt and
 defaults execute_enabled false. Enrolled worker binding covers private profile/store/paths and
 exporter/adapter hashes. The only execution action is the packaged AllMail adapter; job messages
+use a verified sealed private exporter copy, with a read-sharing lock/hash check during invocation,
+so an update to the original script during readiness cannot change the executed bytes. Control
+and export directories must be disjoint; no journals/proofs are written into the source export tree.
+Inventory hashing, including retained messages, renews the execution lease through bounded
+progress callbacks. Existing intake/RAG callers retain unchanged default behavior.
+Job messages
 cannot choose commands or paths. An unavailable/locked desktop waits without polling/claiming.
 The server supplies approved sync/readiness/export budgets; incompatible local settings fail
 before claim. Deploy the corresponding updated wire with this client, not an older unbudgeted wire.

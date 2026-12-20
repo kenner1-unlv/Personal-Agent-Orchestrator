@@ -149,6 +149,12 @@ def verify_pins(settings):
         raise WorkflowError("hourly_binding_mismatch")
     for path in (settings.control_root, settings.export_root):
         private_root(path)
+    if (
+        settings.control_root == settings.export_root
+        or settings.control_root.is_relative_to(settings.export_root)
+        or settings.export_root.is_relative_to(settings.control_root)
+    ):
+        raise WorkflowError("hourly_control_export_overlap")
     adapter = Path(__file__).with_name("outlook_hourly.ps1")
     if (
         not settings.outlook_executable.is_absolute()
@@ -179,7 +185,10 @@ def execute_export(settings, client, job, proof):
     env.update(
         PAO_HOURLY_PROFILE=settings.profile_name,
         PAO_HOURLY_STORE=settings.store_name,
-        PAO_HOURLY_SCRIPT=str(settings.exporter_script),
+        PAO_HOURLY_SCRIPT=str(
+            settings.control_root / ("sealed-exporter-" + job.run_id.hex + ".ps1")
+        ),
+        PAO_HOURLY_EXPORTER_SHA=settings.exporter_sha256,
         PAO_HOURLY_DEST=str(settings.export_root),
         PAO_HOURLY_PROOF=str(proof),
         PAO_HOURLY_RUN=str(job.run_id),
@@ -302,6 +311,22 @@ def run_once(settings, client, executor=execute_export):
             or settings.process_timeout > job.export_timeout_seconds
         ):
             raise WorkflowError("hourly_granted_budget_mismatch")
+        sealed = control / ("sealed-exporter-" + job.run_id.hex + ".ps1")
+        raw = settings.exporter_script.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != settings.exporter_sha256:
+            raise WorkflowError("hourly_script_changed")
+        if not sealed.exists():
+            with sealed.open("xb") as handle:
+                os.chmod(sealed, 0o400)
+                handle.write(raw)
+                handle.flush()
+                os.fsync(handle.fileno())
+        no_link(sealed)
+        if (
+            sealed.stat().st_size > 2 * 1024**2
+            or hashlib.sha256(sealed.read_bytes()).hexdigest() != settings.exporter_sha256
+        ):
+            raise WorkflowError("hourly_sealed_script_changed")
         saved = {
             "run_id": str(job.run_id),
             "policy_sha256": settings.policy_sha256,
@@ -342,21 +367,14 @@ def run_once(settings, client, executor=execute_export):
             or data.observed_seconds < settings.sync_seconds
         ):
             raise WorkflowError("hourly_export_proof_invalid")
-        inventory = build_inventory(
-            settings.export_root, deadline_seconds=max(0, deadline - time.monotonic())
-        )
-        expected = set(data.message_ids)
-        present = {item.message_id for item in inventory.files}
-        if len(expected) != len(data.message_ids) or not expected <= present:
-            raise WorkflowError("hourly_export_membership_incomplete")
         heartbeat = time.monotonic() + 20
-        for item in inventory.files:
-            if time.monotonic() >= deadline:
+
+        def keepalive():
+            nonlocal heartbeat
+            now = time.monotonic()
+            if now >= deadline:
                 raise WorkflowError("hourly_export_timeout")
-            if item.message_id not in expected:
-                continue  # Preserve retained originals, do not claim them as this profile's export.
-            checked_file(settings.export_root, item)
-            if time.monotonic() >= heartbeat:
+            if now >= heartbeat:
                 if (
                     client.call(
                         "heartbeat", run_id=str(job.run_id), lease_fence=job.lease_fence
@@ -365,6 +383,22 @@ def run_once(settings, client, executor=execute_export):
                 ):
                     raise WorkflowError("hourly_heartbeat_refused")
                 heartbeat = time.monotonic() + 20
+
+        inventory = build_inventory(
+            settings.export_root,
+            deadline_seconds=max(0, deadline - time.monotonic()),
+            progress=keepalive,
+        )
+        expected = set(data.message_ids)
+        present = {item.message_id for item in inventory.files}
+        if len(expected) != len(data.message_ids) or not expected <= present:
+            raise WorkflowError("hourly_export_membership_incomplete")
+        for item in inventory.files:
+            if time.monotonic() >= deadline:
+                raise WorkflowError("hourly_export_timeout")
+            if item.message_id not in expected:
+                continue  # Preserve retained originals, do not claim them as this profile's export.
+            checked_file(settings.export_root, item, progress=keepalive)
         if (
             client.call("heartbeat", run_id=str(job.run_id), lease_fence=job.lease_fence).get(
                 "code"

@@ -113,6 +113,78 @@ def test_persisted_export_inventory_cannot_be_replaced_on_resume(tmp_path):
     assert client.calls.count("claim") == 1
 
 
+@pytest.mark.parametrize("placement", ["equal", "child", "parent"])
+def test_control_and_export_roots_must_be_disjoint_before_any_write(tmp_path, placement):
+    cfg = settings(tmp_path)
+    if placement == "equal":
+        cfg = cfg.model_copy(update={"control_root": cfg.export_root})
+    elif placement == "child":
+        control = cfg.export_root / "control"
+        control.mkdir(mode=0o700)
+        cfg = cfg.model_copy(update={"control_root": control})
+    else:
+        export = cfg.control_root / "export"
+        export.mkdir(mode=0o700)
+        cfg = cfg.model_copy(update={"export_root": export})
+    cfg = cfg.model_copy(update={"worker_binding": cfg.binding_digest})
+    before = {str(p): p.read_bytes() for p in cfg.export_root.rglob("*") if p.is_file()}
+    client = Client(cfg)
+    with pytest.raises(WorkflowError, match="control_export_overlap"):
+        run_once(cfg, client, executor)
+    assert client.calls == []
+    assert before == {str(p): p.read_bytes() for p in cfg.export_root.rglob("*") if p.is_file()}
+    assert not (cfg.control_root / ".intake.lock").exists()
+
+
+def test_sealed_exporter_keeps_approved_bytes_if_original_changes_during_readiness(tmp_path):
+    cfg = settings(tmp_path)
+    approved = cfg.exporter_script.read_bytes()
+    client = Client(cfg)
+
+    def changed(config, client, job, proof):
+        config.exporter_script.write_bytes(b"# synthetic replacement during wait")
+        sealed = config.control_root / ("sealed-exporter-" + job.run_id.hex + ".ps1")
+        assert sealed.read_bytes() == approved
+        assert hashlib.sha256(sealed.read_bytes()).hexdigest() == config.exporter_sha256
+        executor(config, client, job, proof)
+
+    assert run_once(cfg, client, changed) == {"code": "hourly_export_pending_intake"}
+
+
+def test_inventory_renews_lease_while_hashing_retained_messages(tmp_path, monkeypatch):
+    from pao import hourly_worker
+
+    cfg = settings(tmp_path)
+    legacy_fixture(
+        cfg.export_root, "b" * 64
+    )  # Retained message outside the expected current-profile IDs.
+    clock = [0.0]
+    monkeypatch.setattr(hourly_worker.time, "monotonic", lambda: clock[0])
+
+    class LeaseClient(Client):
+        last_heartbeat = 0.0
+
+        def call(self, action, **fields):
+            if action == "heartbeat":
+                assert clock[0] - self.last_heartbeat < 120
+                self.last_heartbeat = clock[0]
+            return super().call(action, **fields)
+
+    client = LeaseClient(cfg)
+    real = hourly_worker.build_inventory
+
+    def slow(root, *, progress, **kwargs):
+        def observed():
+            clock[0] += 30
+            progress()
+
+        return real(root, progress=observed, **kwargs)
+
+    monkeypatch.setattr(hourly_worker, "build_inventory", slow)
+    assert run_once(cfg, client, executor) == {"code": "hourly_export_pending_intake"}
+    assert clock[0] > 120 and client.calls.count("heartbeat") >= 5
+
+
 def test_lost_claim_response_cannot_repeat_claim_or_export(tmp_path):
     cfg = settings(tmp_path)
     client = Client(cfg, lost_claim=True)
