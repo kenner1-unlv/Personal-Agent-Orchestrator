@@ -22,6 +22,11 @@
 
 ## Remaining weekly gates (not established by bridge)
 - [ ] W010 Final-ready incremental receipt/original resolver and exact source access for Filing.
+  - Candidate resolver verifies current ready snapshot, independent incremental batch receipts,
+    exact manifest/request/group/object membership, original hashes, complete marker/attachments
+    and current authorization. Six synthetic/disposable-PG cases pass. Baseline imports without
+    incremental receipts fail closed. No live source tool or Filing permission grant is installed;
+    W010 remains incomplete until reviewed source access is connected.
 - [ ] W011 Pinned Windows AllMail job, exact profile/account and preserved destination.
 - [ ] W012 Minimum60s plus bounded sync readiness; process outcome and complete markers.
 - [ ] W013 Official controls: four Park Street and two DISTILL x5 reports.
