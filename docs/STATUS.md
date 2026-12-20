@@ -9,7 +9,10 @@ Orin PostgreSQL outbox and restricted SSH wire, bounded Windows AHP worker and n
 reconciliation are implemented as a candidate. Read-only native probe verified the exact existing
 Filing session/default chat and negotiated AHP1.0.0; no business turn sent. Synthetic host/DB tests
 are not a live filing run. [Bridge/deployment gates](filebot-bridge.md) distinguish actual local
-evidence from pending current-head CI/Codex and reviewed installation. Latest Linux suite with
+evidence from reviewed installation, which remains pending. Executable27b92b2 passed all hosted
+CI and current-head Codex review without findings/unresolved threads; subsequent documentation
+heads require fresh review before merge. PR66 targets the conversational-evidence feature branch,
+not main; upstream PRs remain separate. Latest Linux suite with
 actual disposable PostgreSQL17/pgvector:1224 passed/1 platform skip, including all31 new Python
 cases. Windows full run1153 passed/70 platform/vector skips before the final two regressions;
 latest Node Windows17 passed/1 POSIX permission skip. Ruff/format and Gitleaks directory/hook

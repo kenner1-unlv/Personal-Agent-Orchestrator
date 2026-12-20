@@ -11,12 +11,14 @@
 - [x] W006 Orin outbox, explicit migration, schema checks, fencing and overlap guard.
 - [x] W007 Restricted SSH wire and bounded Windows AHP worker; host ack distinct from result.
 - [x] W008 Crash/lost-ack reconciliation without replay; run-scoped output only; no tool approval.
-- [ ] W009 Synthetic Node/Python/disposable PG tests, Ruff, Gitleaks and current-head CI/Codex.
+- [x] W009 Synthetic Node/Python/disposable PG tests, Ruff, Gitleaks and current-head CI/Codex.
   - Local: latest Linux/disposable PG+vector suite1224 passed/1 platform skip; Windows suite1153
     passed/70 platform/vector skips before the final two synthetic regressions. All31 new Python
     contract/PG cases passed; Node Windows17 passed/1 POSIX permission skip. Ruff/format and Gitleaks
     directory/hook scans pass. Initial overlapping DB suites invalidated topology assertions;
-    the full sequential Linux rerun passed. Hosted checks/review remain pending.
+    the full sequential Linux rerun passed. Executable27b92b2 passed all hosted push/PR CI jobs
+    and current-head Codex review with no findings or unresolved threads. Later documentation heads
+    still require fresh checks/review before merge; this does not satisfy W010-W017.
 
 ## Remaining weekly gates (not established by bridge)
 - [ ] W010 Final-ready incremental receipt/original resolver and exact source access for Filing.

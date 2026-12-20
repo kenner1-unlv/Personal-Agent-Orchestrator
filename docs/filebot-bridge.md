@@ -32,6 +32,17 @@ file reader checks type/path/size but does **not** certify Windows ACLs. Do not 
 Use canonical absolute settings paths; symlinks/junctions/8.3 path aliases are not accepted as
 substitutes. CI fixtures resolve the runner's temporary-directory alias before testing contents.
 
+Website provisioning is a separate upcoming step, not implemented by the bridge settings reader.
+The owner may provision secrets directly through an SSH terminal without exposing them to chat or
+shell history. Use separate owner-only secret files and dedicated private browser profiles on Orin;
+only deterministic application code consumes authentication material. Keep explicit site/report
+allowlists independent of credentials. Login/MFA is owner-interactive; expired authentication stops
+that source. Do not copy authenticated browser state into Git, prompts or diagnostic output.
+SSH encrypts transport; local file permissions are access controls, not encryption at rest.
+
+PR66 targets the existing conversational-evidence feature branch, not main. Merging this slice
+does not merge its upstream feature PRs, install it, or establish weekly workflow acceptance.
+
 Orin settings keys: database_url_file, policy_file, dispatch_enabled (**false** initially).
 Windows settings keys: code_executable, ssh_executable, ssh_alias, session_uri, policy_sha256,
 worker_binding, dispatch_enabled (**false** initially). The operator pins executables, exact existing
