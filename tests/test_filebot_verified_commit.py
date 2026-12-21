@@ -231,3 +231,89 @@ def test_duplicate_json_keys_are_not_silently_dropped(stores):
     result = VerifiedCommit(ledger, index).record(EVIDENCE, PROOF)
     assert result.state == "held" and result.reason == "duplicate_ledger_key"
     assert ledger.read_bytes() == original
+
+
+def test_reconcile_legacy_metadata_repairs_missing_index_without_ledger_rewrite(stores):
+    ledger, index = stores
+    commit = VerifiedCommit(ledger, index)
+    assert commit.record(EVIDENCE, PROOF).state == "recorded"
+    data = json.loads(ledger.read_text())
+    old = data["bySha256"][SHA]
+    old.update(
+        supplier="Historical supplier",
+        reference="Historical reference",
+        status="uploaded",
+        name="historical-original.pdf",
+        unknownOriginal=["preserve"],
+    )
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+    original = ledger.read_bytes()
+    with closing(sqlite3.connect(index)) as connection, connection:
+        connection.execute("DELETE FROM trello_files WHERE sha256=?", (SHA,))
+    assert commit.existing_card(SHA) == "cardA"
+    result = commit.reconcile_existing(SHA, "cardA", PROOF)
+    assert result.state == "replayed" and result.ledger_durable and result.index_mirrored
+    assert ledger.read_bytes() == original
+    with closing(sqlite3.connect(index)) as connection, connection:
+        row = connection.execute(
+            "SELECT supplier,reference,status,uploaded_sha256,representation "
+            "FROM trello_files WHERE sha256=?",
+            (SHA,),
+        ).fetchone()
+        assert row == ("Historical supplier", "Historical reference", "uploaded", SHA, None)
+    assert commit.reconcile_existing(SHA, "cardA", PROOF).state == "replayed"
+    assert ledger.read_bytes() == original
+
+
+@pytest.mark.parametrize("kind", ["card", "attachment", "sha", "unverified"])
+def test_reconcile_wrong_remote_or_identity_is_held(stores, kind):
+    ledger, index = stores
+    commit = VerifiedCommit(ledger, index)
+    assert commit.record(EVIDENCE, PROOF).state == "recorded"
+    original = ledger.read_bytes()
+    proof, card = PROOF, "cardA"
+    if kind == "card":
+        card = "otherCard"
+    elif kind == "attachment":
+        proof = replace(PROOF, attachment_id="otherAttachment")
+    elif kind == "sha":
+        proof = replace(PROOF, sha256="b" * 64)
+    else:
+        proof = replace(PROOF, state=TrelloState.UNCERTAIN)
+    assert commit.reconcile_existing(SHA, card, proof).state == "held"
+    assert ledger.read_bytes() == original
+
+
+def test_reconcile_conflicting_index_identity_held_but_old_metadata_preserved(stores):
+    ledger, index = stores
+    commit = VerifiedCommit(ledger, index)
+    assert commit.record(EVIDENCE, PROOF).state == "recorded"
+    original = ledger.read_bytes()
+    with closing(sqlite3.connect(index)) as connection, connection:
+        connection.execute("UPDATE trello_files SET supplier='Preserve historical supplier'")
+    assert commit.reconcile_existing(SHA, "cardA", PROOF).state == "replayed"
+    with closing(sqlite3.connect(index)) as connection, connection:
+        assert connection.execute("SELECT supplier FROM trello_files").fetchone()[0] == (
+            "Preserve historical supplier"
+        )
+        connection.execute("UPDATE trello_files SET attachment_id='conflictingAttachment'")
+    assert commit.reconcile_existing(SHA, "cardA", PROOF).state == "held"
+    assert ledger.read_bytes() == original
+
+
+def test_existing_card_is_validated_hint_not_authority_or_metadata_guess(stores):
+    ledger, index = stores
+    commit = VerifiedCommit(ledger, index)
+    assert commit.existing_card(SHA) is None
+    assert commit.record(EVIDENCE, PROOF).state == "recorded"
+    assert commit.existing_card(SHA) == "cardA"
+    data = json.loads(ledger.read_text())
+    del data["bySha256"][SHA]["supplier"]
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+    assert (
+        commit.reconcile_existing(SHA, "cardA", PROOF).reason
+        == "legacy_metadata_missing_or_invalid"
+    )
+    data["bySha256"][SHA]["attachmentId"] = "../invalid"
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+    assert commit.existing_card(SHA) is None

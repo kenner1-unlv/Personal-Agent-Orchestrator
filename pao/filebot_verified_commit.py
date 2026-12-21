@@ -330,3 +330,144 @@ class VerifiedCommit:
         finally:
             if connection is not None:
                 connection.close()
+
+    def existing_card(self, sha: str) -> str | None:
+        """Historical routing hint only; current remote board authority is still required."""
+        try:
+            if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+                return None
+            _, ledger = _read_ledger(self.ledger_path)
+            old = ledger["bySha256"].get(sha)
+            if (
+                not isinstance(old, dict)
+                or old.get("sha256") != sha
+                or any(
+                    not isinstance(old.get(key), str)
+                    or not re.fullmatch(r"[a-zA-Z0-9]{1,64}", old[key])
+                    for key in ("cardId", "attachmentId")
+                )
+            ):
+                return None
+            return old["cardId"]
+        except Exception:  # noqa: BLE001 - private legacy data must not escape.
+            return None
+
+    def reconcile_existing(self, sha: str, card: str, proof: TrelloResult) -> CommitResult:
+        """Repair a missing mirror using unchanged historical metadata plus current SHA proof.
+
+        No source bytes, remote calls or ledger mutation occur. Missing representation
+        remains SQL NULL; uploaded_sha256 comes from actual remote-byte verification.
+        """
+        connection = None
+        durable = False
+        try:
+            if (
+                not isinstance(sha, str)
+                or not re.fullmatch(r"[a-f0-9]{64}", sha)
+                or not isinstance(proof, TrelloResult)
+                or proof.state != TrelloState.VERIFIED
+                or proof.sha256 != sha
+            ):
+                raise _Held("current_remote_hash_proof_required")
+            _guard(self.ledger_path)
+            _guard(self.index_path)
+            with _lock(self.ledger_path.with_name(self.ledger_path.name + ".pao-verified.lock")):
+                _, ledger = _read_ledger(self.ledger_path)
+                old = ledger["bySha256"].get(sha)
+                if (
+                    not isinstance(old, dict)
+                    or old.get("sha256") != sha
+                    or old.get("cardId") != card
+                    or old.get("attachmentId") != proof.attachment_id
+                    or any(
+                        not isinstance(old.get(key), str)
+                        or not re.fullmatch(r"[a-zA-Z0-9]{1,64}", old[key])
+                        for key in ("cardId", "attachmentId")
+                    )
+                ):
+                    raise _Held("existing_ledger_identity_conflict")
+                keys = ("supplier", "reference", "status", "cardUrl", "attachmentUrl", "sourcePath")
+                if any(
+                    not isinstance(old.get(key), str)
+                    or not old[key]
+                    or len(old[key]) > 4096
+                    or any(ord(c) < 32 for c in old[key])
+                    for key in keys
+                ):
+                    raise _Held("legacy_metadata_missing_or_invalid")
+                refs = old.get("sourceMessageIds")
+                if (
+                    not isinstance(refs, list)
+                    or not refs
+                    or len(refs) > 1000
+                    or any(
+                        not isinstance(ref, str)
+                        or not ref
+                        or len(ref) > 4096
+                        or any(ord(c) < 32 for c in ref)
+                        for ref in refs
+                    )
+                ):
+                    raise _Held("original_reference_required")
+                representation = old.get("representation")
+                if representation is not None and (
+                    not isinstance(representation, str)
+                    or not representation
+                    or len(representation) > 128
+                ):
+                    raise _Held("legacy_metadata_missing_or_invalid")
+                connection = sqlite3.connect(
+                    self.index_path.as_uri() + "?mode=rw", uri=True, timeout=1, isolation_level=None
+                )
+                deadline = time.monotonic() + 5
+                connection.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
+                connection.execute("PRAGMA synchronous=FULL")
+                connection.execute("BEGIN IMMEDIATE")
+                fields = {row[1] for row in connection.execute("PRAGMA table_info(trello_files)")}
+                if not set(_COLUMNS) <= fields:
+                    raise _Held("existing_index_schema_unsupported")
+                values = (
+                    sha,
+                    old["supplier"],
+                    old["reference"],
+                    old["status"],
+                    old["cardUrl"],
+                    old["attachmentId"],
+                    old["attachmentUrl"],
+                    old["sourcePath"],
+                    proof.sha256,
+                    representation,
+                )
+                columns = ",".join(_COLUMNS)
+                existing = connection.execute(
+                    f"SELECT {columns} FROM trello_files WHERE sha256=?",
+                    (sha,),
+                ).fetchmany(2)
+                if len(existing) > 1:
+                    raise _Held("existing_index_record_conflict")
+                if existing:
+                    row = dict(zip(_COLUMNS, existing[0], strict=True))
+                    if (
+                        row["sha256"] != sha
+                        or row["attachment_id"] != old["attachmentId"]
+                        or row["card_url"] != old["cardUrl"]
+                        or row["uploaded_sha256"] not in (None, "", sha)
+                    ):
+                        raise _Held("existing_index_identity_conflict")
+                durable = True
+                if not existing:
+                    placeholders = ",".join("?" for _ in _COLUMNS)
+                    connection.execute(
+                        f"INSERT INTO trello_files({columns}) VALUES({placeholders})", values
+                    )
+                connection.execute("COMMIT")
+                return CommitResult("replayed", "existing_verified_mirror_reconciled", True, True)
+        except _Held as exc:
+            return CommitResult("index_pending" if durable else "held", str(exc), durable)
+        except Exception:  # noqa: BLE001 - redact private store errors and content.
+            return CommitResult(
+                "index_pending" if durable else "held", "verified_commit_unavailable", durable
+            )
+        finally:
+            if connection is not None:
+                connection.close()
