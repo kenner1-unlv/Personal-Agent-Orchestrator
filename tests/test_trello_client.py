@@ -278,7 +278,8 @@ def test_signed_cdn_redirect_has_no_oauth_or_log_disclosure(caplog):
             DIGEST,
         )
     assert result.state == TrelloState.VERIFIED
-    assert "authorization" not in fake.requests[-1].headers
+    cdn_requests = [request for request in fake.requests if request.url.host == "cdn.example.test"]
+    assert cdn_requests and all("authorization" not in request.headers for request in cdn_requests)
     assert "syntheticPrivateSignature" not in caplog.text
     assert "syntheticToken" not in caplog.text
     assert "api.trello.com" not in caplog.text
@@ -376,3 +377,86 @@ def test_exact_verification_enforces_current_board_and_safe_attachment_id():
         TrelloState.DENIED
     )
     assert len(fake.requests) == 1 and not fake.posts
+
+
+def test_remote_duplicate_metadata_is_not_replaced_with_proposed_filename():
+    fake = FakeTrello()
+    fake.card["shortLink"] = "AbCd1234"
+    fake.rows = [
+        dict(
+            ATTACHMENT,
+            name="Historical invoice display title",
+            fileName="historical-original.pdf",
+            mimeType="application/pdf",
+        )
+    ]
+    result = client(fake).upload("cardA", "new-proposed-name.pdf", DATA, DIGEST)
+    assert result.state == TrelloState.VERIFIED and not result.posted
+    assert result.attachment_name == "Historical invoice display title"
+    assert result.attachment_filename == "historical-original.pdf"
+    assert result.mime_type == "application/pdf"
+    assert result.card_url == "https://trello.com/c/AbCd1234"
+    assert not fake.posts
+
+
+def test_new_upload_uses_exact_server_readback_metadata_not_post_reply_or_proposal():
+    fake = FakeTrello()
+    fake.card["shortLink"] = "Server12"
+    actual = dict(
+        ATTACHMENT,
+        name="Server stored title",
+        fileName="server-stored-original.bin",
+        mimeType="application/octet-stream",
+    )
+
+    def handler(request):
+        if request.method == "GET" and request.url.path.endswith("/attachments/attachmentA"):
+            fake.requests.append(request)
+            return httpx.Response(200, json=actual)
+        return fake(request)
+
+    result = client(handler).upload("cardA", "proposal.pdf", DATA, DIGEST)
+    assert result.state == TrelloState.VERIFIED and result.posted
+    assert result.attachment_name == "Server stored title"
+    assert result.attachment_filename == "server-stored-original.bin"
+    assert result.card_url == "https://trello.com/c/Server12"
+    assert len(fake.posts) == 1
+
+
+def test_exact_readback_filename_fallback_uses_only_validated_download_path_not_signature():
+    fake = FakeTrello()
+    fake.card["shortLink"] = "Short123"
+    actual = dict(
+        ATTACHMENT,
+        name="Remote title",
+        downloadURL=URL,
+        url=URL.replace("fixture.txt", "stored%20original.pdf")
+        + "?signature=syntheticPrivateSignature",
+        mimeType="application/pdf;unsafe=query",
+    )
+
+    def handler(request):
+        if request.url.path.endswith("/attachments/attachmentA"):
+            fake.requests.append(request)
+            return httpx.Response(200, json=actual)
+        return fake(request)
+
+    result = client(handler).verify_attachment("cardA", "attachmentA", DATA, DIGEST)
+    assert result.state == TrelloState.VERIFIED
+    assert result.attachment_filename == "stored original.pdf"
+    assert result.card_url == "https://trello.com/c/Short123" and result.mime_type is None
+    assert "syntheticPrivateSignature" not in repr(result)
+    assert not any(
+        request.url.query for request in fake.requests if "/download/" in request.url.path
+    )
+
+
+def test_catalog_web_card_url_is_derived_from_shortlink_not_remote_url():
+    fake = FakeTrello()
+    fake.card.update(shortLink="Card1234", url="https://evil.test/private?token=syntheticPrivate")
+    result = client(fake).catalog()
+    assert result.cards[0].card_url == "https://trello.com/c/Card1234"
+    fake.card["shortLink"] = "Card1234?token=syntheticPrivate"
+    result = client(fake).catalog()
+    assert result.cards[0].card_url is None
+    assert "syntheticPrivate" not in repr(result)

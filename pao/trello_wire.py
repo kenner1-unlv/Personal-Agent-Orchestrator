@@ -181,6 +181,16 @@ class TrelloBroker:
                 "attachment_id": result.attachment_id,
                 "sha256": result.sha256,
             }
+            if result.state == "verified":
+                for field_name in (
+                    "attachment_name",
+                    "attachment_filename",
+                    "card_url",
+                    "mime_type",
+                ):
+                    value = getattr(result, field_name)
+                    if value is not None:
+                        response[field_name] = value
             if action == "catalog":
                 response["cards"] = [
                     {
@@ -189,6 +199,7 @@ class TrelloBroker:
                         "list_id": card.list_id,
                         "list_name": card.list_name,
                         "name": card.name,
+                        **({"card_url": card.card_url} if card.card_url is not None else {}),
                     }
                     for card in result.cards
                 ]

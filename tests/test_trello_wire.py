@@ -376,3 +376,42 @@ def test_exact_verify_requires_current_nonexpired_read_grant():
         request("verify_exact", attachment_id="attachment1"), authenticated_principal="worker1"
     )
     assert result["state"] == "denied" and not remote.requests
+
+
+class MetadataRemote(Remote):
+    def handle(self, req):
+        response = super().handle(req)
+        if "/download/" in req.url.path:
+            return response
+        value = response.json()
+        if req.url.path == "/1/cards/card1":
+            value.update(shortLink="Card1234", url="https://evil.test/?token=syntheticPrivate")
+        elif req.url.path == "/1/boards/board1/cards":
+            value[0].update(shortLink="Card1234")
+        elif req.method == "GET" and req.url.path.endswith("/attachments/attachment1"):
+            value.update(
+                name="Actual remote display title",
+                fileName="actual-original.txt",
+                mimeType="text/plain",
+            )
+        return httpx.Response(200, json=value)
+
+
+def test_verified_wire_response_has_actual_scalar_metadata_and_clean_catalog_card_url():
+    service, remote = broker(remote=MetadataRemote())
+    result = service.dispatch(
+        request("verify_exact", attachment_id="attachment1"), authenticated_principal="worker1"
+    )
+    assert (
+        result["state"] == "verified" and result["attachment_name"] == "Actual remote display title"
+    )
+    assert (
+        result["attachment_filename"] == "actual-original.txt"
+        and result["mime_type"] == "text/plain"
+    )
+    assert result["card_url"] == "https://trello.com/c/Card1234"
+    assert "syntheticPrivate" not in json.dumps(result)
+    assert "url" not in result and "downloadURL" not in result
+    catalog = service.dispatch(request(), authenticated_principal="worker1")
+    assert catalog["cards"][0]["card_url"] == "https://trello.com/c/Card1234"
+    assert all(req.method == "GET" for req in remote.requests)

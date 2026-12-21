@@ -76,6 +76,7 @@ class TrelloItem:
     size: int | None = None
     list_id: str = ""
     list_name: str = ""
+    card_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,10 @@ class TrelloResult:
     attachment_id: str | None = None
     sha256: str | None = None
     posted: bool = False
+    attachment_name: str | None = None
+    attachment_filename: str | None = None
+    card_url: str | None = None
+    mime_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +141,65 @@ def _item(value: object, *, board: str = "") -> TrelloItem:
     if not isinstance(name, str) or len(name) > 1024:
         raise _Stop(TrelloState.INCOMPLETE, "invalid_remote_metadata")
     return TrelloItem(_id(value.get("id")), name, board)
+
+
+def _card_url(short_link: object) -> str | None:
+    if isinstance(short_link, str) and re.fullmatch(r"[a-zA-Z0-9]{8}", short_link):
+        return "https://trello.com/c/" + short_link
+    return None
+
+
+def _label(value: object, *, flat: bool = False) -> str | None:
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value) <= (255 if flat else 1024)
+        or any(ord(char) < 32 or ord(char) == 127 for char in value)
+        or "://" in value
+        or "?" in value
+    ):
+        return None
+    if flat and (value in {".", ".."} or "/" in value or "\\" in value):
+        return None
+    return value
+
+
+def _verified_metadata(row: dict[str, Any], card: TrelloItem) -> dict[str, str | None]:
+    filename = _label(row.get("fileName"), flat=True)
+    if filename is None:
+        prefix = f"/1/cards/{card.id}/attachments/{_id(row.get('id'))}/download/"
+        # Extract only a flat basename; never return a signed URL or query value.
+        for key in ("url", "downloadURL"):
+            value = row.get(key)
+            if not isinstance(value, str) or len(value) > 8192:
+                continue
+            try:
+                parsed = urlsplit(value)
+                if (
+                    parsed.scheme != "https"
+                    or parsed.hostname not in {"api.trello.com", "trello.com"}
+                    or parsed.username
+                    or parsed.password
+                    or parsed.port not in (None, 443)
+                    or not parsed.path.startswith(prefix)
+                ):
+                    continue
+                filename = _label(unquote(parsed.path[len(prefix) :]), flat=True)
+            except ValueError:
+                continue
+            if filename is not None:
+                break
+    mime = row.get("mimeType")
+    if not isinstance(mime, str) or not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,126}/[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,126}",
+        mime,
+    ):
+        mime = None
+    return {
+        "attachment_name": _label(row.get("name")),
+        "attachment_filename": filename,
+        "card_url": card.card_url,
+        "mime_type": mime,
+    }
 
 
 @dataclass
@@ -359,13 +423,17 @@ class TrelloClient:
     async def _card(self, client: httpx.AsyncClient, op: _Operation, card_id: str) -> TrelloItem:
         _id(card_id)
         card = await self._json(
-            client, op, "GET", f"/cards/{card_id}", params={"fields": "idBoard,name,closed"}
+            client,
+            op,
+            "GET",
+            f"/cards/{card_id}",
+            params={"fields": "idBoard,name,closed,shortLink"},
         )
         item = _item(card)
         board = card.get("idBoard")
         if item.id != card_id or board not in self._boards or card.get("closed") is not False:
             raise _Stop(TrelloState.DENIED, "card_not_in_allowed_open_board")
-        return TrelloItem(item.id, item.name, board)
+        return TrelloItem(item.id, item.name, board, card_url=_card_url(card.get("shortLink")))
 
     async def _attachments(
         self,
@@ -379,7 +447,7 @@ class TrelloClient:
                 op,
                 "GET",
                 f"/cards/{card_id}/attachments",
-                params={"fields": "id,name,bytes,isUpload,url"},
+                params={"fields": "id,name,fileName,bytes,isUpload,url,mimeType"},
             )
         )
 
@@ -448,14 +516,14 @@ class TrelloClient:
         op: _Operation,
         card_id: str,
         digest: str,
-    ) -> str | None:
+    ) -> dict[str, Any] | None:
         for row in await self._attachments(client, op, card_id):
             _item(row)
             if row.get("isUpload") is not True:
                 continue
             data = await self._download(client, op, card_id, row)
             if hashlib.sha256(data).hexdigest() == digest:
-                return _id(row["id"])
+                return row
         return None
 
     async def _perform(
@@ -498,7 +566,7 @@ class TrelloClient:
                             "GET",
                             f"/boards/{board_id}/cards",
                             params={
-                                "fields": "name,idBoard,idList,closed",
+                                "fields": "name,idBoard,idList,closed,shortLink",
                                 "filter": "open",
                                 "limit": self._limits.max_items,
                             },
@@ -518,6 +586,7 @@ class TrelloClient:
                                 board_id,
                                 list_id=list_id,
                                 list_name=list_names[list_id],
+                                card_url=_card_url(card.get("shortLink")),
                             )
                         )
                     if len(cards) >= self._limits.max_items:
@@ -530,7 +599,7 @@ class TrelloClient:
             )
         if action == "verify_exact":
             _id(expected_attachment_id)
-        await self._card(client, op, card_id)
+        card = await self._card(client, op, card_id)
         if action == "list":
             items = []
             for row in await self._attachments(client, op, card_id):
@@ -556,7 +625,7 @@ class TrelloClient:
             if _item(remote).id != expected_attachment_id or remote.get("isUpload") is not True:
                 raise _Stop(TrelloState.INCOMPLETE, "exact_attachment_identity_mismatch")
             actual = await self._download(client, op, card_id, remote)
-            await self._card(client, op, card_id)
+            card = await self._card(client, op, card_id)
             if hashlib.sha256(actual).hexdigest() != digest:
                 return TrelloResult(
                     TrelloState.ABSENT,
@@ -568,14 +637,17 @@ class TrelloClient:
                 "exact_attachment_content_verified",
                 attachment_id=expected_attachment_id,
                 sha256=digest,
+                **_verified_metadata(remote, card),
             )
         existing = await self._find(client, op, card_id, digest)
         if existing:
+            card = await self._card(client, op, card_id)
             return TrelloResult(
                 TrelloState.VERIFIED,
                 "remote_content_verified",
-                attachment_id=existing,
+                attachment_id=_id(existing["id"]),
                 sha256=digest,
+                **_verified_metadata(existing, card),
             )
         if action == "verify":
             return TrelloResult(TrelloState.ABSENT, "no_current_content_match")
@@ -605,7 +677,7 @@ class TrelloClient:
         )
         attachment_id = _item(row).id
         # Do not trust POST metadata: get the current attachment and hash actual bytes.
-        await self._card(client, op, card_id)
+        card = await self._card(client, op, card_id)
         remote = await self._json(
             client,
             op,
@@ -623,4 +695,5 @@ class TrelloClient:
             attachment_id=attachment_id,
             sha256=digest,
             posted=True,
+            **_verified_metadata(remote, card),
         )
