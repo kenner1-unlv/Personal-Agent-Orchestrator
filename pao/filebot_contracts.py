@@ -31,6 +31,8 @@ def fingerprint(value):
 
 
 class WeeklyRule(ExportContract):
+    start_hour: int = Field(default=5, ge=0, le=23, exclude_if=lambda v: v == 5)
+    end_hour: int = Field(default=18, ge=1, le=24, exclude_if=lambda v: v == 18)
     # This slice deliberately has no activation path. Acceptance comes first.
     enabled: Literal[False] = False
     timezone: str = "America/Los_Angeles"
@@ -40,6 +42,8 @@ class WeeklyRule(ExportContract):
 
     @model_validator(mode="after")
     def activation_fields(self):
+        if self.start_hour >= self.end_hour:
+            raise ValueError("weekly_window_invalid")
         if len(self.timezone) > 64 or not self.timezone or "\x00" in self.timezone:
             raise ValueError("weekly_timezone_invalid")
         try:

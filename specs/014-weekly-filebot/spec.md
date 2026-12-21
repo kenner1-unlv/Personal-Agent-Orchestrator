@@ -98,3 +98,20 @@ Synthetic failure/duplicate/crash/auth/receipt/ack tests precede one supervised 
 leg separately; keep schedule disabled if any required source, handoff or summary is unverified.
 No private runtime data, credentials or existing dirty work copied into public fixtures/artifacts.
 No account/profile identity or authenticated site URLs are embedded in public example configuration.
+
+## Owner clarification: finite filing and access recovery
+
+The current request replaces the earlier weekly proposal with weekday hourly checks starting
+06:00, before18:00, America/Los_Angeles. Keep scheduling disabled until the same installed route
+passes supervised export, intake, filing, summary and same-window access-recovery acceptance.
+
+- FR13 Reusable authenticated machine access must support actual verified uploads. Read-only
+  tools and manually shared browser sessions are not evidence of that capability.
+- FR14 Safe mail intake continues when filing access fails. Preserve all eligible original source
+  references and durable waiting/held/uncertain outcomes without repeated outage notifications.
+- FR15 Recover by actual destination readback and source-hash deduplication before filing clear
+  matches, at most25 per pass. Uncertain uploads remain non-replayable even after absent readback.
+- FR16 Preserve the existing success ledger, index, reporting outbox and reviewed boundary. Repair
+  missing mirrors from verified original identities without inventing financial/current status.
+- FR17 Existing validated classification survives ordinary readback/auth retry; changed policy or
+  destination scope requires review. Unresolved candidates must not indefinitely starve new work.

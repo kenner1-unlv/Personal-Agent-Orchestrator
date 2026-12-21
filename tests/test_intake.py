@@ -22,6 +22,44 @@ from pao.intake_wire import dispatch
 from tests.test_export_worker import legacy_fixture
 
 
+@pytest.mark.parametrize("crash", [False, True])
+def test_receipt_retirement_preserves_exact_notice_or_keeps_pending(tmp_path, monkeypatch, crash):
+    from pao import intake_worker as w
+
+    source, control = tmp_path / "source", tmp_path / "control"
+    source.mkdir(mode=0o700)
+    control.mkdir(mode=0o700)
+    legacy_fixture(source, "a" * 64)
+    cfg = settings(source, control)
+    inventory = build_inventory(source)
+    notice = notice_from_settings(cfg, "b" * 64, inventory)
+    pending = control / "intake-pending.json"
+    w._write_private(pending, notice.model_dump(mode="json"))
+    receipt = {
+        "notice_id": notice.notice_id(),
+        "code": "intake_ready",
+        "snapshot_sha256": notice.candidate_sha256,
+    }
+    original = w._write_private
+
+    def write(path, value):
+        if crash and path.name.startswith("accepted-notice-"):
+            raise OSError("synthetic journal failure")
+        original(path, value)
+
+    monkeypatch.setattr(w, "_write_private", write)
+    if crash:
+        with pytest.raises(OSError):
+            w._acknowledge(control, pending, notice, receipt)
+        assert pending.exists()
+    else:
+        w._acknowledge(control, pending, notice, receipt)
+        assert not pending.exists()
+        assert json.loads(
+            (control / ("accepted-notice-" + notice.notice_id() + ".json")).read_text()
+        ) == notice.model_dump(mode="json")
+
+
 def settings(source, control, **changes):
     return FolderSettings(
         grant_id=uuid4(),

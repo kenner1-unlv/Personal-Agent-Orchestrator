@@ -58,10 +58,25 @@ Filebot ledger binding must be verified before enabling dispatch; see
 
 ## Outstanding decisions
 
-Owner selected hourly checks Mon-Fri05:00 through before18:00 America/Los_Angeles, plus manual
+Owner clarified hourly checks Mon-Fri06:00 through before18:00 America/Los_Angeles, plus manual
 Run now. Durable waiting intent and a fresh claim-time execution clock replace enqueue-time
 expiry; no Bolt dependency. Windows console workers run hidden without focus changes. The queue
 owner CLI accepts private runtime settings and is not a worker/model endpoint. Keep schedule
 disabled until real supervised acceptance. Exact official export routes/control labels need
 private runtime verification. AllMail sync proof and final-ready incremental receipt resolution
 are explicit later tasks, not inferred from Inbox snapshots or accepted prefix batches.
+
+## Finite filing/recovery candidate
+
+[Issue80](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/80) and
+[contract](../../docs/filebot-finite-filing.md) add namespaced durable retry state in the existing
+filing index, not another ledger/outbox. Official credentialed Trello upload/readback is a
+forced-SSH broker with current private grants. Fresh no-tools workers propose bounded matches;
+deterministic code owns authority, uncertainty fencing and commit evidence. Existing legacy
+metadata is preserved during mirror repair. Safe intake precedes access probing; same-transition
+reports must use the existing owner outbox. No historical script replay or review-boundary advance.
+The supported hourly_cycle entry point and separate forced-SSH owner-report bridge now pass
+actual disposable-PostgreSQL same-run and lost-finish-ack integration. Current leases/source
+eligibility and original filename provenance are checked before actions. Routine financial
+material remains held until trusted prior-document comparison exists. Synthetic integration
+does not satisfy native installed route/recovery acceptance; all schedules remain disabled.

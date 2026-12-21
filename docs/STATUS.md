@@ -1,5 +1,55 @@
 # Implementation status — 2026-12-09
 
+## Finite filing and access recovery candidate — 2026-12-20
+
+[Issue80](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/80) tracks the
+[finite filing candidate](filebot-finite-filing.md). The existing exporter/reader is not an
+end-to-end filing runner. Candidate code adds private current-grant official Trello upload and
+actual-byte readback, fresh bounded no-tools attachment proposals, existing-index retry states,
+existing-ledger dedup/commit and repair without historical metadata replacement. Safe intake
+precedes access probing. Intent-before-POST plus remote-only recovery prevents blind replay.
+Validated classification is cached under trusted planning/catalog scope; fair scans bound retry work.
+
+Direct Orin inspection: no user timers, schedule_enabled=false and no pending automation intent.
+No private permission-store Trello credential was provisioned at that inspection. Existing native
+export/intake and earlier synthetic draft acceptance are component evidence, not this full loop.
+Owner clarified weekdays hourly06:00 through17:00 Pacific; new policy must explicitly select6am.
+The previous disabled Windows worker still retains an exported pending journal. Its actual Orin
+run is already incomplete, with no handoff or received summary. Preserve/reconcile that journal
+before switching private policy; it is not evidence that Filebot ran or filed anything.
+No live configuration, migration, upload, report replay, deployment or schedule activation occurred.
+
+Local candidate tests are synthetic. Current-head hosted CI/Codex, reviewed main/install,
+credential enrollment and supervised scheduled-equivalent plus
+same-window recovery remain gates. W015/W016/W017 stay incomplete.
+
+Final full local validation before the report-card bounding adjustment: Linux disposable
+PostgreSQL/vector/recovery1617 passed/2 skipped; Windows1242 passed/377 unconfigured-database/
+platform skips. Focused tests cover the final bounded per-card count/link renderer and fair
+candidate scheduling adjustment. The actual-PostgreSQL integrated route covers finish receipts,
+lease recovery, outbox and the full supported hourly chain.
+One earlier Docker Desktop host-bridge database connection was refused; the complete rerun
+using direct disposable-container networking passed. Ruff/format and Gitleaks directory scan pass.
+The supported hourly_cycle entry point now connects fixed export, real intake, finite filing,
+the implemented existing-outbox SSH bridge, Orin finish and pending retirement. Two synthetic
+end-to-end PostgreSQL cases verify one fixed export, actual archive bytes, durable hold, one
+owner report and same run ID; a lost finish acknowledgment does not replay work. Read-only owner
+readiness/pause probing loads no bot token. No full native business run is claimed.
+
+Codex review fixes preserve hash-verified original filenames, mark scan timestamps only on
+visited candidates and reconcile exact historical attachment identity. Further regression guards
+restrict existing backlog to current export proof, reconfirm current lease before each guarded
+action and replay immutable completed receipts after later intake advances. Known excluded-company
+aliases stop before inference when configured privately. Financial material without independently
+verified prior comparison stays held; no new financial/current-state assertion is invented.
+
+Follow-up Codex restart finding: per-run reporting evidence now commits atomically with candidate
+verification in the existing SQLite index. A crash before the parent checkpoint no longer loses
+completed sources/card counts; restart reconstructs them and preserves total25-file/eight-card
+budgets rather than granting a new budget. Five additional synthetic regressions cover atomic
+rollback, interrupted multi-file reporting, auth outages and cumulative restart limits. Private
+configuration is pinned for each unfinished run; catalog/context consumption remains bounded.
+
 ## Existing-ledger read-only input finding — 2026-12-20
 
 PR78 merged after green CI/Codex and the reviewed admission update installed. Next native

@@ -142,6 +142,8 @@ def test_no_change_uses_authoritative_checkpoint_without_file_upload_or_reindex(
     assert intake.uploaded == [] and "accept" not in intake.actions
     assert intake.store.checkpoint() == before
     assert not (intake.control / "intake-pending.json").exists()
+    accepted = intake.control / ("accepted-notice-" + result["notice_id"] + ".json")
+    assert json.loads(accepted.read_text())["candidate_sha256"] == result["snapshot_sha256"]
 
 
 def test_new_message_and_changed_file_transfer_only_delta_and_reuse_baseline(intake, monkeypatch):
