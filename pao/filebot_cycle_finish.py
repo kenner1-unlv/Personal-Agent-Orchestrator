@@ -157,6 +157,38 @@ def _intake(intake, c, report):
     return notice, grant, receipt, bindings
 
 
+def _recorded(row, report, policy, finish_key):
+    event = _existing(row, finish_key)
+    if row[2] != policy.digest or row[3] != report.lease_fence:
+        raise WorkflowError("finite_cycle_policy_or_fence_mismatch")
+    if event is not None and (
+        event.get("report") != report.model_dump(mode="json")
+        or event.get("status") != report.status
+    ):
+        raise WorkflowError("finite_cycle_finish_conflict")
+    return event
+
+
+def _historical_intake(intake, c, report, event):
+    """Authorize receipt lookup, not new work against a superseded inventory."""
+    grant = intake.grant()
+    row = intake._notice(c, report.intake_notice_id, grant)
+    if row is None:
+        raise WorkflowError("finite_cycle_intake_missing")
+    notice, _, state, _, receipt = row
+    grant, _ = intake._authorize(c, notice)
+    if (
+        grant.scope_sha256() != event.get("grant_scope_sha256")
+        or state not in {"ready", "observed"}
+        or not isinstance(receipt, dict)
+        or receipt != event.get("receipt")
+        or receipt.get("notice_id") != report.intake_notice_id
+        or receipt.get("snapshot_sha256") != report.inventory_sha256
+    ):
+        raise WorkflowError("finite_cycle_historical_receipt_invalid")
+    return notice, grant
+
+
 def finish_cycle(workflows, intake, chat, policy, report):
     """Terminal finite collection receipt; exact lost-ack replay is read-only/idempotent.
 
@@ -180,20 +212,38 @@ def finish_cycle(workflows, intake, chat, policy, report):
         raise WorkflowError("finite_cycle_policy_or_report_key_invalid")
     encoded = report.model_dump(mode="json")
     finish_key = fingerprint(encoded)
-    # Hold the canonical folder/notice and owner-report rows through workflow commit.
+    # Peek without a row lock; all authority/row locks below keep the same order:
+    # intake notice/folder -> owner settings/report -> workflow run. A historical
+    # receipt lookup does not require its superseded inventory to remain current.
+    with workflows.connection() as c:
+        peek = c.execute(
+            "SELECT events,state,policy_sha,lease_fence FROM pao_filebot.runs WHERE id=%s",
+            (report.run_id,),
+        ).fetchone()
+        replay = _recorded(peek, report, policy, finish_key)
     with intake.connection() as ic, chat.connect() as cc, workflows.connection() as wc:
-        notice, grant, receipt, bindings = _intake(intake, ic, report)
+        if replay is not None:
+            notice, grant = _historical_intake(intake, ic, report, replay)
+        else:
+            notice, grant, receipt, bindings = _intake(intake, ic, report)
         outbox_state = _outbox(chat, cc, report)
         row = wc.execute(
             "SELECT events,state,policy_sha,lease_fence FROM pao_filebot.runs "
             "WHERE id=%s FOR UPDATE",
             (report.run_id,),
         ).fetchone()
-        existing = _existing(row, finish_key)
-        if row[2] != policy.digest or row[3] != report.lease_fence:
-            raise WorkflowError("finite_cycle_policy_or_fence_mismatch")
-        if existing:
+        existing = _recorded(row, report, policy, finish_key)
+        if existing is not None:
+            if replay is not None and existing != replay:
+                raise WorkflowError("finite_cycle_finish_conflict")
+            # Recheck revocable grant settings after outbox/row checks even for the
+            # read-only path; no lease extension, event or business action is replayed.
+            fresh, _ = intake._authorize(ic, notice)
+            if fresh.scope_sha256() != existing.get("grant_scope_sha256"):
+                raise WorkflowError("finite_cycle_grant_changed")
             return {"code": "finite_cycle_already_recorded", "outcome": existing}
+        if replay is not None:
+            raise WorkflowError("finite_cycle_finish_conflict")
         leased = workflows._lease(wc, report.run_id, report.lease_fence)
         if leased.digest != policy.digest:
             raise WorkflowError("finite_cycle_policy_or_fence_mismatch")

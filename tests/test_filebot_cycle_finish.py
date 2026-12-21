@@ -339,3 +339,75 @@ def test_lease_expiry_during_transaction_checked_against_real_clock(cycle, monke
             ).fetchone()[0]
             == "collecting"
         )
+
+
+@pytest.mark.integration
+def test_lost_finish_ack_replays_exact_receipt_after_later_real_intake(cycle):
+    from tests.test_export_worker import legacy_fixture
+
+    workflows, chat, p, report = setup_cycle(cycle)
+    first = finish_cycle(workflows, cycle.store, chat, p, report)
+    with workflows.connection() as c:
+        before = c.execute(
+            "SELECT state,events,summary,lease_until,updated_at FROM pao_filebot.runs WHERE id=%s",
+            (report.run_id,),
+        ).fetchone()
+    legacy_fixture(cycle.source, "e" * 64)
+    later = cycle.scan()
+    cycle.upload(later)
+    receipt = cycle.store.finish(later.notice_id())
+    assert receipt["snapshot_sha256"] != report.inventory_sha256
+    replay = finish_cycle(workflows, cycle.store, chat, p, report)
+    assert replay == {"code": "finite_cycle_already_recorded", "outcome": first["outcome"]}
+    with workflows.connection() as c:
+        assert (
+            c.execute(
+                "SELECT state,events,summary,lease_until,updated_at FROM pao_filebot.runs "
+                "WHERE id=%s",
+                (report.run_id,),
+            ).fetchone()
+            == before
+        )
+    with chat.connect() as c:
+        assert c.execute("SELECT count(*) AS n FROM pao_chat.inbox").fetchone()["n"] == 1
+    changed = report.model_copy(update={"queue_snapshot_sha256": "f" * 64})
+    with pytest.raises(WorkflowError, match="finite_cycle_finish_conflict"):
+        finish_cycle(workflows, cycle.store, chat, p, changed)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("change", ["revoked", "scope_changed", "wrong_owner"])
+def test_historical_finish_replay_still_requires_current_same_authority(cycle, change):
+    from tests.test_export_worker import legacy_fixture
+
+    workflows, chat, p, report = setup_cycle(cycle)
+    finish_cycle(workflows, cycle.store, chat, p, report)
+    legacy_fixture(cycle.source, "e" * 64)
+    later = cycle.scan()
+    cycle.upload(later)
+    cycle.store.finish(later.notice_id())
+    if change == "revoked":
+        cycle.grant = cycle.grant.model_copy(update={"enabled": False})
+    elif change == "scope_changed":
+        cycle.grant = cycle.grant.model_copy(
+            update={"max_changed_bytes": cycle.grant.max_changed_bytes + 1}
+        )
+    else:
+        with chat.connect() as c:
+            c.execute("UPDATE pao_chat.settings SET chat_id=999")
+    with pytest.raises(ValueError):
+        finish_cycle(workflows, cycle.store, chat, p, report)
+    with workflows.connection() as c:
+        events = c.execute(
+            "SELECT events FROM pao_filebot.runs WHERE id=%s", (report.run_id,)
+        ).fetchone()[0]
+    assert (
+        len(
+            [
+                event
+                for event in events
+                if isinstance(event, dict) and event.get("type") == "finite_cycle_outcome"
+            ]
+        )
+        == 1
+    )
