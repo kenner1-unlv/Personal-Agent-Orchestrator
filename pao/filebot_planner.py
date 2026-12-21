@@ -30,8 +30,10 @@ from pao.filebot_exec import (
     verify_executable,
     verify_features,
 )
+from pao.filebot_material import SECRET_ASSIGNMENT
 from pao.intake_worker import _write_private
 from pao.processes import background_options
+from pao.trello_client import MAX_CATALOG_CARDS
 
 MAX_BYTES = 8 * 1024**2
 MAX_TEXT = 24000
@@ -158,7 +160,7 @@ def plan_attachment(
         or not company_scope.strip()
         or len(company_scope) > 1000
         or not catalog
-        or len(catalog) > 100
+        or len(catalog) > MAX_CATALOG_CARDS
         or len({card.id for card in catalog}) != len(catalog)
         or len(filename) > 240
         or Path(filename).name != filename
@@ -171,6 +173,11 @@ def plan_attachment(
     except Exception:  # noqa: BLE001 -- content and parser errors stay private
         return _hold(actual, "attachment_extraction_review")
     risk_evidence = filename + "\n" + text
+    if (
+        SECRET_ASSIGNMENT.search(risk_evidence + "\n" + trusted_rules + "\n" + company_scope)
+        or "PRIVATE KEY-----" in risk_evidence
+    ):
+        return _hold(actual, "attachment_sensitive_material_review")
     if len(excluded_company_terms) > 32 or any(
         not isinstance(t, str) or not 1 <= len(t) <= 120 for t in excluded_company_terms
     ):

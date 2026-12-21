@@ -183,19 +183,30 @@ def run(settings, *, client=None, notifications=None, exporter=run_once, filing=
         proof = LocalExportProof.model_validate_json(json.dumps(_read_private(proof_path)))
         if proof.run_id != run_id:
             raise WorkflowError("hourly_cycle_export_scope_mismatch")
+        configuration = fingerprint(
+            {
+                "worker": worker.model_dump(mode="json"),
+                "notification": settings.notification.model_dump(mode="json"),
+                "hourly": hourly.binding_digest,
+            }
+        )
+        if (
+            "cycle_configuration_sha256" in saved
+            and saved["cycle_configuration_sha256"] != configuration
+        ):
+            raise WorkflowError("hourly_cycle_configuration_changed")
+        if "cycle_configuration_sha256" not in saved:
+            saved["cycle_configuration_sha256"] = configuration
+            _write_private(pending, saved)
         if "cycle_result" not in saved:
             if not _resume(client, saved, pending):
                 return {"code": "hourly_cycle_waiting_window"}
             with LeaseHeartbeat(client, run_id, saved["lease_fence"]) as lease:
-                checked = False
 
                 def admission():
-                    nonlocal checked
                     lease.confirm()
-                    if not checked:
-                        if notifications.probe().get("code") != "notification_ready":
-                            raise WorkflowError("hourly_cycle_notification_not_ready")
-                        checked = True
+                    if notifications.probe().get("code") != "notification_ready":
+                        raise WorkflowError("hourly_cycle_notification_not_ready")
 
                 result = filing(
                     worker,

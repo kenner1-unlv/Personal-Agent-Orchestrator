@@ -108,6 +108,23 @@ def _report(queue, transition, notify):
     return key
 
 
+def _history(queue, run_id, limit):
+    rows = queue.run_results(run_id)
+    cards = {}
+    if len(rows) > limit:
+        raise WorkflowError("filebot_run_budget_mismatch")
+    for row in rows:
+        card = row["card_id"]
+        if card not in cards:
+            cards[card] = {"card_id": card, "name": row["card_name"], "count": 0}
+            if row["card_url"]:
+                cards[card]["url"] = row["card_url"]
+        cards[card]["count"] += 1
+    if len(cards) > REPORT_CARD_LIMIT:
+        raise WorkflowError("filebot_run_budget_mismatch")
+    return [row["source_sha"] for row in rows], cards
+
+
 def run_cycle(
     *,
     queue,
@@ -152,6 +169,8 @@ def run_cycle(
         received = intake()  # ALWAYS before probing Trello, including outages.
         received.validate()
         discovered = queue.discover(received.inventory, message_ids=eligible_message_ids)
+        processed_sources, report_cards = _history(queue, received.run_id, limit)
+        prior_completed = len(processed_sources)
         if time.monotonic() >= deadline:
             return {"code": "filebot_deadline", "intake_verified": True, "counts": queue.counts()}
         before_action()
@@ -165,7 +184,12 @@ def run_cycle(
                 "counts": queue.counts(),
                 "intake_verified": True,
                 "owner_report_key": report_key,
-                "source_refs": queue.references(),
+                "source_refs": tuple(processed_sources)
+                if processed_sources
+                else queue.references(),
+                "verified": prior_completed,
+                "verified_this_pass": 0,
+                "report_cards": tuple(report_cards.values()),
             }
         if any(card.board_id not in allowed_board_ids for card in catalog.cards):
             raise WorkflowError("filebot_catalog_scope_mismatch")
@@ -189,10 +213,10 @@ def run_cycle(
                 [card.model_dump(mode="json") for card in sorted(cards, key=lambda c: c.id)],
             ]
         )
-        processed = 0
-        processed_sources, report_cards = [], {}
+        processed = prior_completed
         waiting_key = None
-        for candidate in queue.pending(limit=limit):
+        remaining = limit - prior_completed
+        for candidate in queue.pending(limit=remaining) if remaining else ():
             if time.monotonic() >= deadline:
                 break
             queue.visit(candidate["id"])
@@ -331,6 +355,11 @@ def run_cycle(
                 raise WorkflowError("filebot_remote_proof_invalid")
             if commit(candidate, proposal, proof, queue.origins(candidate["id"])) is not True:
                 break  # ledger/index recovery must finish before marking candidate done.
+            observed_url = getattr(proof, "card_url", None) or getattr(
+                next(c for c in catalog.cards if c.id == candidate["proposed_card"]),
+                "card_url",
+                None,
+            )
             queue.verified(
                 candidate["id"],
                 proof.attachment_id,
@@ -338,6 +367,9 @@ def run_cycle(
                 candidate["proposed_card"],
                 attempt=candidate["attempt_id"],
                 duplicate=not proof.posted,
+                run_id=received.run_id,
+                card_name=next(c.name for c in cards if c.id == candidate["proposed_card"])[:120],
+                card_url=observed_url,
             )
             processed += 1
             processed_sources.append(candidate["source_sha"])
@@ -348,6 +380,8 @@ def run_cycle(
                     "name": next(c.name for c in cards if c.id == card_id)[:120],
                     "count": 0,
                 }
+                if observed_url:
+                    report_cards[card_id]["url"] = observed_url
             report_cards[card_id]["count"] += 1
         # No 'all caught up' assertion while held/pending/uncertain candidates exist.
         counts = queue.counts()
@@ -366,6 +400,7 @@ def run_cycle(
             "intake_verified": True,
             "discovered": discovered,
             "verified": processed,
+            "verified_this_pass": processed - prior_completed,
             "counts": counts,
             "all_caught_up": pending == 0,
             "source_refs": tuple(processed_sources),

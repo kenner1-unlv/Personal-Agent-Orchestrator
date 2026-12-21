@@ -7,12 +7,13 @@ The established verified-success ledger/outbox remain separate existing owner st
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import stat
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pao.chat_config import SOURCE_ROOT
 from pao.corpus import no_link
@@ -36,6 +37,13 @@ CREATE TABLE pao_candidate_origins(
 );
 CREATE TABLE pao_candidate_access(scope TEXT PRIMARY KEY,state TEXT NOT NULL,
  transition_id TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE pao_candidate_run_results(
+ run_id TEXT NOT NULL,candidate_id TEXT NOT NULL REFERENCES pao_candidates(id),
+ scope TEXT NOT NULL,source_sha TEXT NOT NULL,card_id TEXT NOT NULL,card_name TEXT NOT NULL,card_url TEXT,
+ outcome TEXT NOT NULL CHECK(outcome IN ('uploaded_verified','duplicate_verified')),
+ remote_id TEXT NOT NULL,remote_sha TEXT NOT NULL,recorded_at TEXT NOT NULL,
+ PRIMARY KEY(run_id,candidate_id)
+);
 """
 CHECKSUM = hashlib.sha256(SQL.encode()).hexdigest()
 
@@ -158,7 +166,23 @@ class CandidateQueue:
                 (self.scope,),
             ):
                 digest.update(json.dumps(tuple(row), separators=(",", ":")).encode())
+            for row in c.execute(
+                "SELECT run_id,candidate_id,source_sha,card_id,card_name,card_url,outcome,remote_id,remote_sha FROM pao_candidate_run_results WHERE scope=? ORDER BY run_id,candidate_id",
+                (self.scope,),
+            ):
+                digest.update(json.dumps(tuple(row), separators=(",", ":")).encode())
         return digest.hexdigest()
+
+    def run_results(self, run_id):
+        run_id = str(UUID(str(run_id)))
+        with self.connect() as c:
+            return [
+                dict(r)
+                for r in c.execute(
+                    "SELECT * FROM pao_candidate_run_results WHERE run_id=? AND scope=? ORDER BY recorded_at,candidate_id LIMIT 26",
+                    (run_id, self.scope),
+                )
+            ]
 
     def references(self, *, limit=25):
         if type(limit) is not int or not 1 <= limit <= 25:
@@ -257,7 +281,19 @@ class CandidateQueue:
                 raise WorkflowError("candidate_upload_reconciliation_required")
         return attempt
 
-    def verified(self, identifier, remote_id, remote_sha, card, *, attempt=None, duplicate=False):
+    def verified(
+        self,
+        identifier,
+        remote_id,
+        remote_sha,
+        card,
+        *,
+        attempt=None,
+        duplicate=False,
+        run_id=None,
+        card_name=None,
+        card_url=None,
+    ):
         """Only trusted adapter readback may call this. No model assertions accepted."""
         with self.connect() as c:
             row = c.execute(
@@ -275,6 +311,44 @@ class CandidateQueue:
                 raise WorkflowError("candidate_attempt_mismatch")
             if row["status"] == "held_review":
                 raise WorkflowError("candidate_owner_review_required")
+            if run_id is not None:
+                run = str(UUID(str(run_id)))
+                if not isinstance(card_name, str) or not 1 <= len(card_name) <= 120:
+                    raise WorkflowError("candidate_run_card_name_invalid")
+                if card_url is not None and (
+                    not isinstance(card_url, str)
+                    or not re.fullmatch(r"https://trello\.com/c/[A-Za-z0-9]{1,64}", card_url)
+                ):
+                    raise WorkflowError("candidate_run_card_url_invalid")
+                prior = c.execute(
+                    "SELECT card_id,source_sha,remote_id,remote_sha FROM pao_candidate_run_results WHERE run_id=? AND candidate_id=?",
+                    (run, identifier),
+                ).fetchone()
+                if prior is not None and tuple(prior) != (card, remote_sha, remote_id, remote_sha):
+                    raise WorkflowError("candidate_run_result_conflict")
+                if prior is None:
+                    n = c.execute(
+                        "SELECT count(*) FROM pao_candidate_run_results WHERE run_id=? AND scope=?",
+                        (run, self.scope),
+                    ).fetchone()[0]
+                    if n >= 25:
+                        raise WorkflowError("candidate_run_result_bound")
+                    c.execute(
+                        "INSERT INTO pao_candidate_run_results VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            run,
+                            identifier,
+                            self.scope,
+                            remote_sha,
+                            card,
+                            card_name,
+                            card_url,
+                            "duplicate_verified" if duplicate else "uploaded_verified",
+                            remote_id,
+                            remote_sha,
+                            now(),
+                        ),
+                    )
             c.execute(
                 "UPDATE pao_candidates SET status=?,remote_id=?,remote_sha=?,proposed_card=?,updated_at=? WHERE id=? AND scope=?",
                 (

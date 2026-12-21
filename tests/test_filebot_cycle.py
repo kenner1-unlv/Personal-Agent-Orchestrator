@@ -176,7 +176,8 @@ def test_mail_continues_during_auth_outage_restart_and_same_morning_recovery(har
     result = run_cycle(**h.kwargs)
     assert result["verified"] == 1 and h.remote.posts == 1
     assert h.events[-1] == "readback"  # preflight remote dedup before POST
-    assert run_cycle(**h.kwargs)["verified"] == 0
+    again = run_cycle(**h.kwargs)
+    assert again["verified"] == 1 and again["verified_this_pass"] == 0
     assert h.remote.posts == 1
 
 
@@ -398,7 +399,17 @@ def test_report_capacity_leaves_remaining_destination_for_next_finite_pass(harne
     )
     assert h.q.counts() == {"uploaded_verified": 8, "classified": 1}
     second = run_cycle(**h.kwargs)
-    assert second["verified"] == 1 and second["all_caught_up"]
+    assert second["verified"] == 8 and second["verified_this_pass"] == 0
+    assert not second["all_caught_up"] and h.remote.posts == 8
+    next_job = uuid4()
+    h.kwargs["intake"] = lambda: replace(
+        h.received,
+        run_id=next_job,
+        inventory=inv,
+        receipt={"code": "intake_ready", "snapshot_sha256": inventory_sha(inv)},
+    )
+    third = run_cycle(**h.kwargs)
+    assert third["verified"] == 1 and third["all_caught_up"]
     assert h.remote.posts == 9
 
 

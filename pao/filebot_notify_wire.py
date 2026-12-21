@@ -25,6 +25,7 @@ from pao.export_gate import Digest, ExportContract, Identifier
 from pao.filebot_contracts import WorkflowError
 from pao.ingestion_report import enqueue_control
 from pao.processes import background_options
+from pao.trello_client import MAX_CATALOG_CARDS
 
 REQUEST_LIMIT = 65536
 RESPONSE_LIMIT = 4096
@@ -53,7 +54,7 @@ class NotifyWireSettings(ExportContract):
     enrolled_principal: Identifier
     worker_binding: Digest
     chat_settings_file: str
-    allowed_card_ids: tuple[Identifier, ...] = Field(default=(), max_length=100)
+    allowed_card_ids: tuple[Identifier, ...] = Field(default=(), max_length=MAX_CATALOG_CARDS)
 
 
 class NotificationSSHSettings(ExportContract):
@@ -87,7 +88,7 @@ def render_summary(cards, held, waiting, uncertain, *, allowed_card_ids):
     for card in cards:
         if (
             not isinstance(card, dict)
-            or set(card) != {"card_id", "name", "count"}
+            or not {"card_id", "name", "count"} <= set(card) <= {"card_id", "name", "count", "url"}
             or not isinstance(card["card_id"], str)
             or not re.fullmatch(r"[A-Za-z0-9]{1,64}", card["card_id"])
             or card["card_id"] not in allowed_card_ids
@@ -96,6 +97,11 @@ def render_summary(cards, held, waiting, uncertain, *, allowed_card_ids):
             or not 1 <= len(card["name"]) <= 120
             or type(card["count"]) is not int
             or not 1 <= card["count"] <= 25
+        ):
+            raise WorkflowError("filebot_summary_invalid")
+        url = card.get("url", f"https://trello.com/c/{card['card_id']}")
+        if not isinstance(url, str) or not re.fullmatch(
+            r"https://trello\.com/c/[A-Za-z0-9]{1,64}", url
         ):
             raise WorkflowError("filebot_summary_invalid")
         seen.add(card["card_id"])
@@ -111,7 +117,7 @@ def render_summary(cards, held, waiting, uncertain, *, allowed_card_ids):
             )
             or "Card"
         )
-        rows.append((name, f": {card['count']} verified - https://trello.com/c/{card['card_id']}"))
+        rows.append((name, f": {card['count']} verified - {url}"))
     if not total and not held and not waiting and not uncertain:
         return (
             "No attachments were filed in this pass; no held, waiting or uncertain "

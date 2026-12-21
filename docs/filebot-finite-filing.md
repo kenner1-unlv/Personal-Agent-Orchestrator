@@ -29,6 +29,9 @@ Trello tool is not evidence of upload support. Browser cookies/state must not be
 - States distinguish discovered/classified, waiting_trello, held_review, upload_uncertain,
   uploaded_verified and duplicate_verified. Auth failure preserves held/uncertain outcomes.
   A persisted fair scan timestamp prevents old unresolved candidates starving newer ones.
+  Per-run verified outcomes commit atomically with candidate completion in this same index.
+  Restart reconstructs counts, source references and destination labels/links from those rows;
+  it does not erase completed work from the owner report or reset the run's file/card budgets.
 - [Finite coordinator](../pao/filebot_cycle.py) performs authenticated intake first, validates
   the receipt's inventory hash, then works on at most25 candidates. Trusted private planning
   identity plus current catalog bind a cached validated proposal. No repeated model work merely
@@ -39,10 +42,14 @@ Trello tool is not evidence of upload support. Browser cookies/state must not be
 - [Fresh planner](../pao/filebot_planner.py) receives bounded complete text/PDF evidence and
   allowlisted catalog, no credentials/tools. Unsupported, inline, partial or overlarge evidence
   is held. Deterministic revision/approval checks cannot be overridden by the proposal.
+  The complete catalog is bounded to256 cards and the full prompt remains limited to64000 bytes;
+  an excessive catalog/context is held rather than silently dropping possible destinations.
   The hash-verified completion metadata supplies the original filename, not the export basename;
   missing/conflicting names or changed cached-plan provenance require review. Private excluded
   company aliases stop matching material before model invocation. Financial material remains
   held until a trusted prior-document comparison is available; no comparison is invented here.
+  The existing common credential-assignment guard also blocks marked attachment/rule text before
+  inference. This is not a comprehensive DLP classifier; credential files are never inputs.
 - [Official Trello adapter](../pao/trello_client.py) verifies actual card board membership and
   downloaded attachment SHA before considering a duplicate or upload verified. Whole-operation
   time/call/byte bounds apply. No automatic POST retry.

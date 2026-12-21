@@ -8,11 +8,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from pao.filebot_candidates import CandidateQueue
-from pao.filebot_cycle import CycleIntake, run_cycle
 
 from pao.corpus import CorpusFile, CorpusInventory
+from pao.filebot_candidates import CandidateQueue
 from pao.filebot_contracts import WorkflowError
+from pao.filebot_cycle import CycleIntake, run_cycle
 from pao.filebot_notify_wire import render_summary
 from pao.filebot_planner import FilingProposal
 from pao.intake_models import inventory_sha

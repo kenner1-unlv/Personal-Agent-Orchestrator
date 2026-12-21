@@ -170,3 +170,23 @@ def test_initial_admission_checks_current_lease_without_waiting_for_background_t
     lease = cycle.LeaseHeartbeat(Denied(), "synthetic", 2)
     with pytest.raises(WorkflowError, match="heartbeat_refused"):
         lease.confirm()
+
+
+def test_owner_pause_is_rechecked_between_guarded_actions(h):
+    probes = []
+
+    def probe():
+        probes.append(True)
+        return {"code": "notification_ready" if len(probes) == 1 else "notification_paused"}
+
+    h.reports.probe = probe
+
+    def filing(settings, **kwargs):
+        kwargs["before_action"]()
+        kwargs["before_action"]()
+        pytest.fail("a stale readiness probe cannot authorize another action")
+
+    h.filing = filing
+    with pytest.raises(WorkflowError, match="notification_not_ready"):
+        invoke(h)
+    assert h.pending.exists() and "cycle_result" not in json.loads(h.pending.read_text())

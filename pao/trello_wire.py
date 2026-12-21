@@ -24,7 +24,7 @@ from pao.agent_permissions import load_grants
 from pao.chat_config import private_text
 from pao.export_gate import Digest, ExportContract, Identifier
 from pao.export_store import private_root
-from pao.trello_client import TrelloClient, TrelloCredentials, TrelloLimits
+from pao.trello_client import MAX_CATALOG_CARDS, TrelloClient, TrelloCredentials, TrelloLimits
 
 MAX_ATTACHMENT_BYTES = 8 * 1024**2
 MAX_BASE64 = ((MAX_ATTACHMENT_BYTES + 2) // 3) * 4
@@ -154,7 +154,9 @@ class TrelloBroker:
                 lambda: self._credentials(handle),
                 frozenset(self.settings.allowed_board_ids),
                 download_hosts=frozenset(self.settings.download_hosts),
-                limits=TrelloLimits(max_attachment_bytes=MAX_ATTACHMENT_BYTES, max_items=100),
+                limits=TrelloLimits(
+                    max_attachment_bytes=MAX_ATTACHMENT_BYTES, max_items=MAX_CATALOG_CARDS + 1
+                ),
                 transport=self._transport,
             )
             if action == "catalog":

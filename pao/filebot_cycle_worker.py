@@ -31,7 +31,7 @@ from pao.filebot_verified_commit import VerifiedCommit, VerifiedSuccess
 from pao.intake_models import FolderNotice, FolderSettings
 from pao.intake_worker import IntakeClient, _read_private, intake_once
 from pao.processes import background_options
-from pao.trello_client import TrelloItem, TrelloResult, TrelloState
+from pao.trello_client import MAX_CATALOG_CARDS, TrelloItem, TrelloResult, TrelloState
 from pao.trello_wire import MAX_ATTACHMENT_BYTES, RESPONSE_LIMIT, WIRE_LIMIT, _unique_object
 
 
@@ -152,7 +152,7 @@ class TrelloSSHClient:
             cards = []
             if action == "catalog" and state == TrelloState.READY:
                 rows = value.get("cards")
-                if not isinstance(rows, list) or len(rows) > 100:
+                if not isinstance(rows, list) or len(rows) > MAX_CATALOG_CARDS:
                     return _unavailable()
                 seen = set()
                 for row in rows:

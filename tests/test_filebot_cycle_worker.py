@@ -395,7 +395,8 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
     assert record["supplier"] == record["reference"] == "unknown"
     assert record["name"] == "Example Company Invoice INV-17.txt"
     assert record["sourceMessageIds"] == ["a" * 64]
-    assert worker.run_worker(h.config, **options)["verified"] == 0
+    again = worker.run_worker(h.config, **options)
+    assert again["verified"] == 1 and again["verified_this_pass"] == 0
     assert remote.posts == 1
 
 

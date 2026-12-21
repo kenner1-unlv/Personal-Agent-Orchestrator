@@ -25,6 +25,7 @@ from urllib.parse import quote, unquote, urlsplit
 import httpx
 
 _private_request: ContextVar[bool] = ContextVar("trello_private_request", default=False)
+MAX_CATALOG_CARDS = 256
 
 
 class _PrivateHTTPFilter(logging.Filter):

@@ -43,6 +43,13 @@ action and replay immutable completed receipts after later intake advances. Know
 aliases stop before inference when configured privately. Financial material without independently
 verified prior comparison stays held; no new financial/current-state assertion is invented.
 
+Follow-up Codex restart finding: per-run reporting evidence now commits atomically with candidate
+verification in the existing SQLite index. A crash before the parent checkpoint no longer loses
+completed sources/card counts; restart reconstructs them and preserves total25-file/eight-card
+budgets rather than granting a new budget. Five additional synthetic regressions cover atomic
+rollback, interrupted multi-file reporting, auth outages and cumulative restart limits. Private
+configuration is pinned for each unfinished run; catalog/context consumption remains bounded.
+
 ## Existing-ledger read-only input finding — 2026-12-20
 
 PR78 merged after green CI/Codex and the reviewed admission update installed. Next native

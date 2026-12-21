@@ -78,6 +78,31 @@ def test_excluded_company_policy_stops_before_any_model_call():
     assert result.decision == "held_review" and result.classification == "unrelated"
 
 
+def test_credential_marked_synthetic_attachment_never_enters_model():
+    data = b"Synthetic fixture only: api_key=fixture-not-a-credential"
+    result = plan(
+        data=data,
+        source_sha256=hashlib.sha256(data).hexdigest(),
+        runner=lambda prompt: pytest.fail("credential-marked evidence cannot enter prompt"),
+    )
+    assert result.decision == "held_review"
+    assert result.reason == "attachment_sensitive_material_review"
+
+
+def test_complete_catalog_has_bounded_headroom_without_silent_trimming():
+    catalog = tuple(CATALOG[0].model_copy(update={"id": f"card{i}"}) for i in range(128))
+    seen = []
+    result = plan(catalog=catalog, runner=lambda prompt: seen.append(prompt) or proposal())
+    assert result.decision == "attach" and len(seen) == 1
+    packet = json.loads(seen[0].split("\n", 1)[1])
+    assert len(packet["catalog"]) == 128
+    excessive = tuple(CATALOG[0].model_copy(update={"id": f"card{i}"}) for i in range(257))
+    result = plan(
+        catalog=excessive, runner=lambda prompt: pytest.fail("catalog exceeds finite bound")
+    )
+    assert result.decision == "held_review"
+
+
 @pytest.mark.parametrize(
     "changes",
     [
