@@ -1,5 +1,28 @@
 # Implementation status — 2026-12-09
 
+## Native finite-cycle rollout — 2026-12-21
+
+PR81 merged after current-head CI/Codex and resolved conversations. Reviewed main9faacb2
+was staged in separate hash-locked Windows/Orin environments; native entry-point imports passed.
+The existing bot and previous disabled worker were preserved. The existing filing audit/index/
+ledger/checkpoint received a private verified backup before additive namespaced candidate state.
+Dedicated restricted SSH controller, Trello and owner-notification routes were enrolled.
+
+One supervised native failure-path run passed the actual fixed Windows export/readiness proof,
+raw Orin archive/intake, durable waiting candidates, existing owner notification queue and Orin
+finish receipt. The owner confirmed the deliberately unavailable-Trello notice on the phone.
+Restoring approved service access passed the native read-only recovery probe. Subsequent bounded
+filing trials held unsupported/financial-review material and then stopped safely at legacy identity
+compatibility: established ledger IDs use valid connector ARIs rather than raw REST object IDs.
+No actual upload is claimed. Pending evidence remains preserved; uploads were paused for the
+reviewed compatibility correction rather than bypassing deduplication or replaying old scripts.
+
+The fix must canonicalize supported identity representations only at the API comparison boundary,
+validate ARI resource/workspace/card parents and preserve the original ledger/index representation.
+Public fixtures use synthetic IDs, never native records. The reviewed-mail boundary is unchanged.
+Native write/readback and restart acceptance remain open. Windows/Orin schedule definitions were
+staged and validated only; neither scheduler is registered/enabled. W015/W016/W017/W030 remain open.
+
 ## Finite filing and access recovery candidate — 2026-12-20
 
 [Issue80](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/80) tracks the
