@@ -332,12 +332,14 @@ class VerifiedCommit:
                 connection.close()
 
     def existing_card(self, sha: str) -> str | None:
-        """Historical routing hint only; current remote board authority is still required."""
+        """Historical hint only. Only validated absence returns None; failures stop filing."""
         try:
             if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
-                return None
+                raise ValueError("legacy_lookup_unavailable")
             _, ledger = _read_ledger(self.ledger_path)
-            old = ledger["bySha256"].get(sha)
+            if sha not in ledger["bySha256"]:
+                return None
+            old = ledger["bySha256"][sha]
             if (
                 not isinstance(old, dict)
                 or old.get("sha256") != sha
@@ -347,10 +349,10 @@ class VerifiedCommit:
                     for key in ("cardId", "attachmentId")
                 )
             ):
-                return None
+                raise ValueError("legacy_lookup_unavailable")
             return old["cardId"]
         except Exception:  # noqa: BLE001 - private legacy data must not escape.
-            return None
+            raise ValueError("legacy_lookup_unavailable") from None
 
     def reconcile_existing(self, sha: str, card: str, proof: TrelloResult) -> CommitResult:
         """Repair a missing mirror using unchanged historical metadata plus current SHA proof.
