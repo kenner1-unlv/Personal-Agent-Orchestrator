@@ -335,3 +335,22 @@ def test_existing_card_lookup_failures_never_masquerade_as_new_source(stores, fa
         ledger.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="^legacy_lookup_unavailable$"):
         commit.existing_card(SHA)
+
+
+def test_exact_legacy_identity_lookup_preserves_recorded_attachment(stores):
+    ledger, index = stores
+    commit = VerifiedCommit(ledger, index)
+    assert commit.existing_identity(SHA) is None
+    assert commit.record(EVIDENCE, PROOF).state == "recorded"
+    data = json.loads(ledger.read_text())
+    data["bySha256"][SHA]["attachmentId"] = "historicalSecondAttachment"
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+    assert commit.existing_identity(SHA) == ("cardA", "historicalSecondAttachment")
+    assert commit.existing_card(SHA) == "cardA"
+    data["bySha256"][SHA]["attachmentId"] = "../invalid"
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="^legacy_lookup_unavailable$"):
+        commit.existing_identity(SHA)
+    ledger.unlink()
+    with pytest.raises(ValueError, match="^legacy_lookup_unavailable$"):
+        commit.existing_identity(SHA)

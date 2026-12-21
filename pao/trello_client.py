@@ -200,6 +200,22 @@ class TrelloClient:
         """Read-only content reconciliation; absent is not permission to retry an intent."""
         return self._run("verify", card_id=card_id, data=source_bytes, digest=source_sha256)
 
+    def verify_attachment(
+        self,
+        card_id: str,
+        attachment_id: str,
+        source_bytes: bytes,
+        source_sha256: str,
+    ) -> TrelloResult:
+        """Verify one exact historical attachment identity, never another same-hash file."""
+        return self._run(
+            "verify_exact",
+            card_id=card_id,
+            expected_attachment_id=attachment_id,
+            data=source_bytes,
+            digest=source_sha256,
+        )
+
     def upload(
         self,
         card_id: str,
@@ -435,6 +451,7 @@ class TrelloClient:
         data: bytes = b"",
         digest: str = "",
         filename: str = "",
+        expected_attachment_id: str = "",
     ) -> TrelloResult:
         if action in ("probe", "catalog"):
             boards, cards = [], []
@@ -494,6 +511,8 @@ class TrelloClient:
                 boards=tuple(boards),
                 cards=tuple(cards),
             )
+        if action == "verify_exact":
+            _id(expected_attachment_id)
         await self._card(client, op, card_id)
         if action == "list":
             items = []
@@ -510,6 +529,29 @@ class TrelloClient:
             or hashlib.sha256(data).hexdigest() != digest
         ):
             raise _Stop(TrelloState.DENIED, "source_hash_binding_failed")
+        if action == "verify_exact":
+            remote = await self._json(
+                client,
+                op,
+                "GET",
+                f"/cards/{card_id}/attachments/{expected_attachment_id}",
+            )
+            if _item(remote).id != expected_attachment_id or remote.get("isUpload") is not True:
+                raise _Stop(TrelloState.INCOMPLETE, "exact_attachment_identity_mismatch")
+            actual = await self._download(client, op, card_id, remote)
+            await self._card(client, op, card_id)
+            if hashlib.sha256(actual).hexdigest() != digest:
+                return TrelloResult(
+                    TrelloState.ABSENT,
+                    "exact_attachment_hash_mismatch",
+                    attachment_id=expected_attachment_id,
+                )
+            return TrelloResult(
+                TrelloState.VERIFIED,
+                "exact_attachment_content_verified",
+                attachment_id=expected_attachment_id,
+                sha256=digest,
+            )
         existing = await self._find(client, op, card_id, digest)
         if existing:
             return TrelloResult(

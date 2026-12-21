@@ -82,6 +82,8 @@ class TrelloBroker:
             expected = identity
         elif action == "verify":
             expected = identity | fields
+        elif action == "verify_exact":
+            expected = identity | fields | {"attachment_id"}
         elif action == "upload":
             expected = identity | fields | {"filename"}
             if not self.settings.upload_enabled:
@@ -110,6 +112,11 @@ class TrelloBroker:
                 or hashlib.sha256(source).hexdigest() != data["source_sha256"]
             ):
                 return _denied()
+        if action == "verify_exact" and (
+            not isinstance(data["attachment_id"], str)
+            or not re.fullmatch(REMOTE_ID, data["attachment_id"])
+        ):
+            return _denied()
         if action == "upload" and (
             not isinstance(data["filename"], str)
             or not 1 <= len(data["filename"]) <= 180
@@ -154,6 +161,10 @@ class TrelloBroker:
                 result = client.catalog()
             elif action == "verify":
                 result = client.verify_upload(data["card_id"], source, data["source_sha256"])
+            elif action == "verify_exact":
+                result = client.verify_attachment(
+                    data["card_id"], data["attachment_id"], source, data["source_sha256"]
+                )
             else:
                 upload_started = True
                 result = client.upload(

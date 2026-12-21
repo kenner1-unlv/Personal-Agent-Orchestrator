@@ -311,3 +311,57 @@ def test_no_board_allowlist_and_invalid_bounds_fail_closed():
         TrelloLimits(max_calls=0)
     with pytest.raises(ValueError):
         TrelloLimits(deadline_seconds=float("nan"))
+
+
+@pytest.mark.parametrize(
+    "second_bytes,expected",
+    [(DATA, TrelloState.VERIFIED), (b"wrong second bytes", TrelloState.ABSENT)],
+)
+def test_exact_historical_identity_never_accepts_first_matching_attachment(second_bytes, expected):
+    fake = FakeTrello()
+    second = dict(ATTACHMENT, id="attachmentB", url=URL.replace("attachmentA", "attachmentB"))
+    # A prior unrestricted hash search would return attachmentA first.
+    fake.rows = [dict(ATTACHMENT), second]
+
+    def handler(request):
+        if request.url.path.endswith("/attachments/attachmentB"):
+            fake.requests.append(request)
+            return httpx.Response(200, json=second)
+        if "/attachments/attachmentB/download/" in request.url.path:
+            fake.requests.append(request)
+            return httpx.Response(200, content=second_bytes)
+        return fake(request)
+
+    result = client(handler).verify_attachment("cardA", "attachmentB", DATA, DIGEST)
+    assert result.state == expected and result.attachment_id == "attachmentB"
+    assert result.sha256 == (DIGEST if expected == TrelloState.VERIFIED else None)
+    assert not fake.posts
+    assert all("attachmentA" not in request.url.path for request in fake.requests)
+    assert all(not request.url.path.endswith("/attachments") for request in fake.requests)
+
+
+def test_exact_attachment_metadata_wrong_identity_rejected_before_download():
+    fake = FakeTrello()
+
+    def handler(request):
+        if request.url.path.endswith("/attachments/attachmentB"):
+            fake.requests.append(request)
+            return httpx.Response(200, json=ATTACHMENT)
+        return fake(request)
+
+    result = client(handler).verify_attachment("cardA", "attachmentB", DATA, DIGEST)
+    assert result.state == TrelloState.INCOMPLETE and result.sha256 is None
+    assert not any("/download/" in request.url.path for request in fake.requests)
+
+
+def test_exact_verification_enforces_current_board_and_safe_attachment_id():
+    fake = FakeTrello()
+    assert client(fake).verify_attachment("cardA", "../bad", DATA, DIGEST).state == (
+        TrelloState.INCOMPLETE
+    )
+    assert not fake.requests
+    fake.card["idBoard"] = "unapprovedBoard"
+    assert client(fake).verify_attachment("cardA", "attachmentA", DATA, DIGEST).state == (
+        TrelloState.DENIED
+    )
+    assert len(fake.requests) == 1 and not fake.posts

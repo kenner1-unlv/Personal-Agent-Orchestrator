@@ -332,7 +332,12 @@ class VerifiedCommit:
                 connection.close()
 
     def existing_card(self, sha: str) -> str | None:
-        """Historical hint only. Only validated absence returns None; failures stop filing."""
+        """Compatibility routing hint; exact verification must use existing_identity."""
+        identity = self.existing_identity(sha)
+        return None if identity is None else identity[0]
+
+    def existing_identity(self, sha: str) -> tuple[str, str] | None:
+        """Historical exact identity hint; failure is never indistinguishable from absence."""
         try:
             if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
                 raise ValueError("legacy_lookup_unavailable")
@@ -350,7 +355,7 @@ class VerifiedCommit:
                 )
             ):
                 raise ValueError("legacy_lookup_unavailable")
-            return old["cardId"]
+            return old["cardId"], old["attachmentId"]
         except Exception:  # noqa: BLE001 - private legacy data must not escape.
             raise ValueError("legacy_lookup_unavailable") from None
 

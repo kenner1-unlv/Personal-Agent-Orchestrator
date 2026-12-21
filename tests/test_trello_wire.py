@@ -332,3 +332,47 @@ def test_grant_loader_error_does_not_claim_upload_started():
     service = wire.TrelloBroker(settings, failure, lambda handle: None)
     result = service.dispatch(request("upload"), authenticated_principal="worker1")
     assert result == {"state": "incomplete", "reason": "trello_operation_stopped", "posted": False}
+
+
+def test_exact_verify_strict_read_only_protocol_and_expected_attachment_response():
+    config, grants = fixture(enabled=False, operations=("read_cards",))
+    service, remote = broker(config, grants)
+    result = service.dispatch(
+        request("verify_exact", attachment_id="attachment1"), authenticated_principal="worker1"
+    )
+    assert result["state"] == "verified" and result["attachment_id"] == "attachment1"
+    assert result["sha256"] == SHA and result["posted"] is False
+    assert all(req.method == "GET" for req in remote.requests)
+    assert not any(req.url.path.endswith("/attachments") for req in remote.requests)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"attachment_id": "../bad"},
+        {"attachment_id": 1},
+        {"filename": "not-allowed"},
+        {"worker_binding": "f" * 64},
+    ],
+)
+def test_exact_verify_rejects_unbound_or_expanded_arguments_before_http(change):
+    service, remote = broker()
+    result = service.dispatch(
+        request("verify_exact", attachment_id="attachment1", **change)
+        if "attachment_id" not in change
+        else request("verify_exact", **change),
+        authenticated_principal="worker1",
+    )
+    assert result["state"] == "denied" and not remote.requests
+
+
+def test_exact_verify_requires_current_nonexpired_read_grant():
+    config, grants = fixture(operations=("read_cards",))
+    service, remote = broker(config, grants)
+    grants[0] = grants[0].model_copy(
+        update={"expires_at": datetime.now(UTC) - timedelta(seconds=1)}
+    )
+    result = service.dispatch(
+        request("verify_exact", attachment_id="attachment1"), authenticated_principal="worker1"
+    )
+    assert result["state"] == "denied" and not remote.requests
