@@ -55,6 +55,49 @@ class _Held(Exception):
     pass
 
 
+def _raw_identity(value: object) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9]{1,64}", value):
+        raise _Held("legacy_identity_invalid")
+    return value
+
+
+def _legacy_identity(card: object, attachment: object) -> tuple[str, str, str | None]:
+    """Validate exact historical identities, returning API IDs plus an optional workspace.
+
+    ARIs are identity metadata, never authority. The caller must still verify the exact
+    card/attachment through the current board-scoped remote transport. Originals are
+    never rewritten, and a malformed identifier is never treated as an absent record.
+    """
+    card_match = (
+        re.fullmatch(
+            r"ari:cloud:trello::card/workspace/([0-9a-f]{24})/([0-9a-f]{24})",
+            card,
+        )
+        if isinstance(card, str)
+        else None
+    )
+    if card_match:
+        workspace, card_id = card_match.groups()
+    else:
+        workspace, card_id = None, _raw_identity(card)
+    attachment_match = (
+        re.fullmatch(
+            r"ari:cloud:trello::attachment/card/workspace/([0-9a-f]{24})/([0-9a-f]{24})/([0-9a-f]{24})",
+            attachment,
+        )
+        if isinstance(attachment, str)
+        else None
+    )
+    if attachment_match:
+        attachment_workspace, parent_card, attachment_id = attachment_match.groups()
+        if parent_card != card_id or (workspace is not None and workspace != attachment_workspace):
+            raise _Held("legacy_identity_parent_mismatch")
+        workspace = attachment_workspace
+    else:
+        attachment_id = _raw_identity(attachment)
+    return card_id, attachment_id, workspace
+
+
 def _guard(path: Path) -> None:
     if not path.is_absolute() or path.resolve() != path:
         raise _Held("noncanonical_store_path")
@@ -357,17 +400,10 @@ class VerifiedCommit:
             if sha not in ledger["bySha256"]:
                 return None
             old = ledger["bySha256"][sha]
-            if (
-                not isinstance(old, dict)
-                or old.get("sha256") != sha
-                or any(
-                    not isinstance(old.get(key), str)
-                    or not re.fullmatch(r"[a-zA-Z0-9]{1,64}", old[key])
-                    for key in ("cardId", "attachmentId")
-                )
-            ):
+            if not isinstance(old, dict) or old.get("sha256") != sha:
                 raise ValueError("legacy_lookup_unavailable")
-            return old["cardId"], old["attachmentId"]
+            card, attachment, _ = _legacy_identity(old.get("cardId"), old.get("attachmentId"))
+            return card, attachment
         except Exception:  # noqa: BLE001 - private legacy data must not escape.
             raise ValueError("legacy_lookup_unavailable") from None
 
@@ -393,16 +429,14 @@ class VerifiedCommit:
             with _lock(self.ledger_path.with_name(self.ledger_path.name + ".pao-verified.lock")):
                 _, ledger = _read_ledger(self.ledger_path)
                 old = ledger["bySha256"].get(sha)
-                if (
-                    not isinstance(old, dict)
-                    or old.get("sha256") != sha
-                    or old.get("cardId") != card
-                    or old.get("attachmentId") != proof.attachment_id
-                    or any(
-                        not isinstance(old.get(key), str)
-                        or not re.fullmatch(r"[a-zA-Z0-9]{1,64}", old[key])
-                        for key in ("cardId", "attachmentId")
-                    )
+                if not isinstance(old, dict) or old.get("sha256") != sha:
+                    raise _Held("existing_ledger_identity_conflict")
+                historical_card, historical_attachment, historical_workspace = _legacy_identity(
+                    old.get("cardId"),
+                    old.get("attachmentId"),
+                )
+                if historical_card != _raw_identity(card) or historical_attachment != _raw_identity(
+                    proof.attachment_id
                 ):
                     raise _Held("existing_ledger_identity_conflict")
                 keys = ("supplier", "reference", "status", "cardUrl", "attachmentUrl", "sourcePath")
@@ -466,9 +500,22 @@ class VerifiedCommit:
                     raise _Held("existing_index_record_conflict")
                 if existing:
                     row = dict(zip(_COLUMNS, existing[0], strict=True))
+                    try:
+                        index_card, index_attachment, index_workspace = _legacy_identity(
+                            old["cardId"],
+                            row["attachment_id"],
+                        )
+                    except _Held:
+                        raise _Held("existing_index_identity_conflict") from None
                     if (
                         row["sha256"] != sha
-                        or row["attachment_id"] != old["attachmentId"]
+                        or index_card != historical_card
+                        or index_attachment != historical_attachment
+                        or (
+                            historical_workspace is not None
+                            and index_workspace is not None
+                            and historical_workspace != index_workspace
+                        )
                         or row["card_url"] != old["cardUrl"]
                         or row["uploaded_sha256"] not in (None, "", sha)
                     ):

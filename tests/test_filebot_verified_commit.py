@@ -354,3 +354,152 @@ def test_exact_legacy_identity_lookup_preserves_recorded_attachment(stores):
     ledger.unlink()
     with pytest.raises(ValueError, match="^legacy_lookup_unavailable$"):
         commit.existing_identity(SHA)
+
+
+# Deliberately synthetic Mongo-style IDs; never copy operational identities into tests.
+WORKSPACE_ID = "1" * 24
+CARD_ID = "2" * 24
+ATTACHMENT_ID = "3" * 24
+CARD_ARI = f"ari:cloud:trello::card/workspace/{WORKSPACE_ID}/{CARD_ID}"
+ATTACHMENT_ARI = (
+    f"ari:cloud:trello::attachment/card/workspace/{WORKSPACE_ID}/{CARD_ID}/{ATTACHMENT_ID}"
+)
+
+
+def legacy_identity_fixture(stores, card=CARD_ARI, attachment=ATTACHMENT_ARI):
+    ledger, index = stores
+    commit = VerifiedCommit(ledger, index)
+    proof = replace(PROOF, attachment_id=ATTACHMENT_ID)
+    evidence = replace(EVIDENCE, card_id=CARD_ID, attachment_id=ATTACHMENT_ID)
+    assert commit.record(evidence, proof).state == "recorded"
+    data = json.loads(ledger.read_text())
+    data["bySha256"][SHA].update(
+        cardId=card,
+        attachmentId=attachment,
+        status="uploaded",
+        historicalUnknown={"preserve": [1, 2]},
+    )
+    ledger.write_text(json.dumps(data), encoding="utf-8")
+    return commit, proof
+
+
+@pytest.mark.parametrize(
+    "card,attachment",
+    [
+        (CARD_ID, ATTACHMENT_ID),
+        (CARD_ARI, ATTACHMENT_ID),
+        (CARD_ID, ATTACHMENT_ARI),
+        (CARD_ARI, ATTACHMENT_ARI),
+    ],
+)
+def test_raw_and_exact_ari_pairs_return_api_ids_without_rewriting_history(stores, card, attachment):
+    commit, _ = legacy_identity_fixture(stores, card, attachment)
+    original = stores[0].read_bytes()
+    assert commit.existing_identity(SHA) == (CARD_ID, ATTACHMENT_ID)
+    assert commit.existing_card(SHA) == CARD_ID
+    assert stores[0].read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "card,attachment",
+    [
+        (CARD_ARI.replace("::card/", "::attachment/"), ATTACHMENT_ARI),
+        (CARD_ARI.replace("ari:cloud:", "ari:other:"), ATTACHMENT_ARI),
+        (CARD_ARI + "/extra", ATTACHMENT_ARI),
+        (CARD_ARI[:-1], ATTACHMENT_ARI),
+        (CARD_ARI.replace(WORKSPACE_ID, "g" * 24), ATTACHMENT_ARI),
+        (CARD_ARI, ATTACHMENT_ARI.replace("::attachment/", "::card/")),
+        (CARD_ARI, ATTACHMENT_ARI.replace("ari:cloud:", "ari:other:")),
+        (CARD_ARI, ATTACHMENT_ARI + "/extra"),
+        (CARD_ARI, ATTACHMENT_ARI[:-1]),
+        (CARD_ARI, ATTACHMENT_ARI.replace(WORKSPACE_ID, "4" * 24)),
+        (CARD_ARI, ATTACHMENT_ARI.replace(CARD_ID, "5" * 24)),
+        (CARD_ID, ATTACHMENT_ARI.replace(CARD_ID, "5" * 24)),
+        (CARD_ARI, "ari:cloud:trello::attachment/card/workspace/"),
+    ],
+)
+def test_malformed_or_parent_conflicting_ari_is_unavailable_not_absent(stores, card, attachment):
+    commit, proof = legacy_identity_fixture(stores, card, attachment)
+    original = stores[0].read_bytes()
+    with pytest.raises(ValueError, match="^legacy_lookup_unavailable$"):
+        commit.existing_identity(SHA)
+    assert commit.reconcile_existing(SHA, CARD_ID, proof).state == "held"
+    assert stores[0].read_bytes() == original
+
+
+def test_ari_existing_record_repairs_missing_index_preserving_original_ids_and_metadata(stores):
+    ledger, index = stores
+    commit, proof = legacy_identity_fixture(stores)
+    original = ledger.read_bytes()
+    with closing(sqlite3.connect(index)) as connection, connection:
+        connection.execute("DELETE FROM trello_files WHERE sha256=?", (SHA,))
+    result = commit.reconcile_existing(SHA, CARD_ID, proof)
+    assert result.state == "replayed" and result.ledger_durable and result.index_mirrored
+    assert ledger.read_bytes() == original
+    with closing(sqlite3.connect(index)) as connection, connection:
+        row = connection.execute(
+            "SELECT attachment_id,status,uploaded_sha256 FROM trello_files WHERE sha256=?", (SHA,)
+        ).fetchone()
+        assert row == (ATTACHMENT_ARI, "uploaded", SHA)
+    assert commit.reconcile_existing(SHA, CARD_ID, proof).state == "replayed"
+    assert ledger.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "card,attachment,index_attachment",
+    [
+        (CARD_ARI, ATTACHMENT_ARI, ATTACHMENT_ID),
+        (CARD_ARI, ATTACHMENT_ARI, ATTACHMENT_ARI),
+        (CARD_ID, ATTACHMENT_ARI, ATTACHMENT_ID),
+        (CARD_ID, ATTACHMENT_ARI, ATTACHMENT_ARI),
+        (CARD_ID, ATTACHMENT_ID, ATTACHMENT_ARI),
+    ],
+)
+def test_raw_or_equivalent_ari_index_identity_is_accepted_without_rewrite(
+    stores,
+    card,
+    attachment,
+    index_attachment,
+):
+    ledger, index = stores
+    commit, proof = legacy_identity_fixture(stores, card, attachment)
+    original = ledger.read_bytes()
+    with closing(sqlite3.connect(index)) as connection, connection:
+        connection.execute(
+            "UPDATE trello_files SET attachment_id=?,supplier='Keep original index metadata'",
+            (index_attachment,),
+        )
+        before = connection.execute("SELECT * FROM trello_files").fetchall()
+    assert commit.reconcile_existing(SHA, CARD_ID, proof).state == "replayed"
+    assert ledger.read_bytes() == original
+    with closing(sqlite3.connect(index)) as connection, connection:
+        assert connection.execute("SELECT * FROM trello_files").fetchall() == before
+
+
+@pytest.mark.parametrize(
+    "index_attachment",
+    [
+        ATTACHMENT_ARI.replace(WORKSPACE_ID, "4" * 24),
+        ATTACHMENT_ARI.replace(CARD_ID, "5" * 24),
+        ATTACHMENT_ARI.replace(ATTACHMENT_ID, "6" * 24),
+        ATTACHMENT_ARI.replace("::attachment/", "::card/"),
+    ],
+)
+def test_conflicting_index_ari_parent_or_workspace_is_held(stores, index_attachment):
+    ledger, index = stores
+    # Workspace is established by the legacy attachment even when its cardId is raw.
+    commit, proof = legacy_identity_fixture(stores, CARD_ID, ATTACHMENT_ARI)
+    original = ledger.read_bytes()
+    with closing(sqlite3.connect(index)) as connection, connection:
+        connection.execute("UPDATE trello_files SET attachment_id=?", (index_attachment,))
+    assert commit.reconcile_existing(SHA, CARD_ID, proof).state == "held"
+    assert ledger.read_bytes() == original
+
+
+def test_reconciliation_requires_raw_current_remote_proof_even_with_ari_history(stores):
+    commit, proof = legacy_identity_fixture(stores)
+    assert commit.reconcile_existing(SHA, CARD_ARI, proof).state == "held"
+    assert (
+        commit.reconcile_existing(SHA, CARD_ID, replace(proof, attachment_id=ATTACHMENT_ARI)).state
+        == "held"
+    )
