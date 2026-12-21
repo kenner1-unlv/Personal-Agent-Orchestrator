@@ -86,8 +86,10 @@ def _read_private(path):
 
 
 @contextmanager
-def worker_lock(control):
-    path = control / ".intake.lock"
+def worker_lock(control, *, filename=".intake.lock"):
+    if filename not in {".intake.lock", ".filebot-cycle.lock"}:
+        raise IntakeError("intake_lock_invalid")
+    path = control / filename
     if path.exists() and not stat.S_ISREG(no_link(path).st_mode):
         raise IntakeError("intake_control_invalid")
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
@@ -119,6 +121,13 @@ def _acknowledge(control, pending, notice, receipt):
         raise IntakeError("intake_receipt_invalid")
     path = control / ("receipt-" + notice.notice_id() + ".json")
     _write_private(path, receipt)
+    # Preserve this exact verified scan for finite downstream candidate admission. Retiring
+    # the transport attempt must not erase original source refs or require a new snapshot.
+    # This is a control journal, not another filing ledger or report outbox.
+    _write_private(
+        control / ("accepted-notice-" + notice.notice_id() + ".json"),
+        notice.model_dump(mode="json"),
+    )
     # Only an authenticated durable receipt permits retiring this local pending attempt.
     pending.unlink()
     sync_directory(control)

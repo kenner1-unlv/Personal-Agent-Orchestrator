@@ -61,7 +61,12 @@ def dispatch(queue, workflows, policy, data, *, worker_dispatch_enabled=False):
             if (
                 row[1] == "queued"
                 and not row[3]
-                and hourly_slot(c.execute("SELECT clock_timestamp()").fetchone()[0]) is None
+                and hourly_slot(
+                    c.execute("SELECT clock_timestamp()").fetchone()[0],
+                    start_hour=policy.schedule.start_hour,
+                    end_hour=policy.schedule.end_hour,
+                )
+                is None
             ):
                 return None
             return row

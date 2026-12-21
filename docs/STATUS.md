@@ -1,5 +1,33 @@
 # Implementation status — 2026-12-09
 
+## Finite filing and access recovery candidate — 2026-12-20
+
+[Issue80](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/80) tracks the
+[finite filing candidate](filebot-finite-filing.md). The existing exporter/reader is not an
+end-to-end filing runner. Candidate code adds private current-grant official Trello upload and
+actual-byte readback, fresh bounded no-tools attachment proposals, existing-index retry states,
+existing-ledger dedup/commit and repair without historical metadata replacement. Safe intake
+precedes access probing. Intent-before-POST plus remote-only recovery prevents blind replay.
+Validated classification is cached under trusted planning/catalog scope; fair scans bound retry work.
+
+Direct Orin inspection: no user timers, schedule_enabled=false and no pending automation intent.
+No private permission-store Trello credential was provisioned at that inspection. Existing native
+export/intake and earlier synthetic draft acceptance are component evidence, not this full loop.
+Owner clarified weekdays hourly06:00 through17:00 Pacific; new policy must explicitly select6am.
+No live configuration, migration, upload, report replay, deployment or schedule activation occurred.
+
+Local candidate tests are synthetic. Complete authenticated native coupling, current-head hosted
+CI/Codex, reviewed main/install, credential enrollment and supervised scheduled-equivalent plus
+same-window recovery remain gates. W015/W016/W017 stay incomplete.
+
+Local evidence: Linux disposable PostgreSQL/vector/recovery1508 passed/2 skipped;169 finite
+filing/broker/planner/commit tests passed on both Windows and Linux before the final journal/
+current-checkpoint regression additions (36 focused Windows tests passed after those additions).
+One earlier Docker Desktop host-bridge database connection was refused; the complete rerun
+using direct disposable-container networking passed. Ruff/format and Gitleaks directory scan pass.
+Concrete worker library connects real clients/stores but requires the existing-outbox adapter;
+its CLI stops explicitly rather than guessing a notification RPC. No full native run is claimed.
+
 ## Existing-ledger read-only input finding — 2026-12-20
 
 PR78 merged after green CI/Codex and the reviewed admission update installed. Next native

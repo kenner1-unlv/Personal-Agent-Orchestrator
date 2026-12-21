@@ -9,10 +9,10 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from pao.filebot_candidates import CandidateQueue
 
 from pao import filebot_cycle_worker as worker
 from pao.corpus import CorpusFile, CorpusInventory
+from pao.filebot_candidates import CandidateQueue
 from pao.filebot_planner import CodexPlannerSettings
 from pao.intake_models import FolderSettings, notice_from_settings
 from pao.intake_worker import _write_private
@@ -20,6 +20,14 @@ from pao.trello_client import TrelloItem, TrelloResult, TrelloState
 
 DATA = b"Synthetic Example Company invoice INV-17 total 45 dollars."
 SHA = hashlib.sha256(DATA).hexdigest()
+
+
+def current_checkpoint(h):
+    return {
+        "grant_id": str(h.folder.grant_id),
+        "configuration_sha256": h.folder.configuration_sha256(),
+        "snapshot_sha256": h.notice.candidate_sha256,
+    }
 
 
 def ssh():
@@ -230,6 +238,8 @@ def test_accepted_intake_requires_exact_journal_and_fresh_receipt(runtime, monke
 
     class Client:
         def call(self, value):
+            if value == {"action": "checkpoint"}:
+                return current_checkpoint(h)
             assert value == {"action": "status", "notice_id": h.notice.notice_id()}
             return {"notice_id": h.notice.notice_id(), "receipt": h.receipt}
 
@@ -248,6 +258,19 @@ def test_missing_or_mismatched_fresh_status_blocks(runtime, monkeypatch):
     client = SimpleNamespace(call=lambda data: {"notice_id": h.notice.notice_id(), "receipt": None})
     with pytest.raises(ValueError, match="current_receipt"):
         worker.accepted_intake(h.folder, client)
+
+
+def test_revoked_or_changed_current_checkpoint_cannot_reuse_old_receipt(runtime, monkeypatch):
+    h = runtime
+    monkeypatch.setattr(worker, "intake_once", lambda settings, client: h.receipt)
+
+    def call(data):
+        if data["action"] == "status":
+            return {"notice_id": h.notice.notice_id(), "receipt": h.receipt}
+        return {**current_checkpoint(h), "snapshot_sha256": "f" * 64}
+
+    with pytest.raises(ValueError, match="current_checkpoint"):
+        worker.accepted_intake(h.folder, SimpleNamespace(call=call))
 
 
 def test_disabled_and_notifier_gates_precede_any_private_runtime_reads(runtime, monkeypatch):
@@ -271,7 +294,11 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
     h = runtime
     monkeypatch.setattr(worker, "intake_once", lambda settings, client: h.receipt)
     client = SimpleNamespace(
-        call=lambda data: {"notice_id": h.notice.notice_id(), "receipt": h.receipt}
+        call=lambda data: (
+            current_checkpoint(h)
+            if data["action"] == "checkpoint"
+            else {"notice_id": h.notice.notice_id(), "receipt": h.receipt}
+        )
     )
     attempts = []
 

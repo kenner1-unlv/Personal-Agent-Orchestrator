@@ -30,6 +30,10 @@ restrictive Filebot execution permissions, AllMail sync readiness, six official 
 and a supervised end-to-end run remain deployment gates. No external replies or inventory uploads
 without owner review. Private data, credentials, browser profiles and runtime storage stay outside Git.
 
+The [finite filing candidate and recovery boundary](docs/filebot-finite-filing.md) documents
+existing-ledger deduplication, private credentialed uploads and waiting-for-Trello recovery.
+Its component tests do not establish an installed end-to-end runner or enable scheduling.
+
 [Hourly automation candidate](docs/hourly-filebot-automation.md) adds Orin-owned offline waiting,
 weekday Pacific-time slots, a fixed worker-admission protocol and optional owner-only /filebot_run.
 These are not an activated timer or completed Outlook-to-Filebot-to-Telegram workflow.

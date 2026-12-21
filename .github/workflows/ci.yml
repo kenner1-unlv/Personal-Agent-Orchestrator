@@ -33,6 +33,13 @@ jobs:
       - run: pip install uv
       - run: uv sync --frozen --extra dev
       - run: uv run --frozen --extra dev pytest tests/test_export_gate.py tests/test_export_worker.py tests/test_hourly_worker.py tests/test_processes.py tests/test_corpus.py tests/test_folder_check.py tests/test_intake.py tests/test_evidence_cleanup.py tests/test_cleanup_retention.py tests/test_attachment_evidence.py tests/test_cleanup_trial.py tests/test_cleanup_snapshot.py tests/test_passage_store.py tests/test_retrieval_packet.py tests/test_passage_build.py tests/test_retrieval_eval.py tests/test_retrieval_integration.py tests/test_rag_bridge.py tests/test_rag_process.py tests/test_rag_views.py tests/test_rag_processing_integration.py -q
+      - name: Synthetic finite filing and private broker boundaries
+        run: >-
+          uv run --frozen --extra dev pytest -q
+          tests/test_filebot_candidates.py tests/test_filebot_cycle.py
+          tests/test_filebot_cycle_worker.py
+          tests/test_filebot_planner.py tests/test_filebot_verified_commit.py
+          tests/test_trello_client.py tests/test_trello_wire.py
       - name: Parse adapter without opening Outlook
         shell: powershell
         run: |

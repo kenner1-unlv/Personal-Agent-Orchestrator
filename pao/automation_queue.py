@@ -27,11 +27,17 @@ CREATE TABLE pao_automation.commands(
 CHECKSUM = fingerprint(SQL)
 
 
-def hourly_slot(now):
+def hourly_slot(now, *, start_hour=5, end_hour=18):
     if not isinstance(now, datetime) or now.utcoffset() is None:
         raise WorkflowError("automation_timezone_required")
     local = now.astimezone(ZoneInfo("America/Los_Angeles"))
-    if local.weekday() >= 5 or not 5 <= local.hour < 18:
+    if (
+        type(start_hour) is not int
+        or type(end_hour) is not int
+        or not 0 <= start_hour < end_hour <= 24
+    ):
+        raise WorkflowError("automation_window_invalid")
+    if local.weekday() >= 5 or not start_hour <= local.hour < end_hour:
         return None
     return local.replace(minute=0, second=0, microsecond=0).astimezone(UTC)
 
@@ -141,7 +147,9 @@ class AutomationQueue:
                 return intent
 
             now = c.execute("SELECT clock_timestamp()").fetchone()[0]
-            slot = hourly_slot(now)
+            slot = hourly_slot(
+                now, start_hour=policy.schedule.start_hour, end_hour=policy.schedule.end_hour
+            )
             if slot is None and not manual:
                 return None
             due = slot or now
@@ -228,7 +236,13 @@ class AutomationQueue:
             if row is None:
                 return None
             now = c.execute("SELECT clock_timestamp()").fetchone()[0]
-            if not row[1] and hourly_slot(now) is None:
+            if (
+                not row[1]
+                and hourly_slot(
+                    now, start_hour=policy.schedule.start_hour, end_hour=policy.schedule.end_hour
+                )
+                is None
+            ):
                 return None
             run = workflows.enqueue(policy, "automation-" + row[0].hex)
             admitted = c.execute(

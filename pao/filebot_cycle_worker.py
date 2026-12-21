@@ -253,6 +253,13 @@ def accepted_intake(settings: FolderSettings, client: IntakeClient) -> CycleInta
         or actual.get("snapshot_sha256") != receipt.get("snapshot_sha256")
     ):
         raise WorkflowError("filebot_intake_current_receipt_required")
+    checkpoint = client.call({"action": "checkpoint"})
+    if (
+        checkpoint.get("grant_id") != str(settings.grant_id)
+        or checkpoint.get("configuration_sha256") != settings.configuration_sha256()
+        or checkpoint.get("snapshot_sha256") != actual["snapshot_sha256"]
+    ):
+        raise WorkflowError("filebot_intake_current_checkpoint_required")
     result = CycleIntake(
         uuid5(UUID(identifier[:32]), "filebot-finite-cycle"), notice.inventory, actual
     )

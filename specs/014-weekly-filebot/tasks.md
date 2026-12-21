@@ -57,8 +57,20 @@
     business changes still require owner review; do not replace the existing ledger/outbox.
 - [ ] W016 Reviewed install, supervised export/transfer/handoff/summary and restart acceptance.
 - [ ] W017 Owner weekday/time, DST/catch-up design and explicit reviewed weekly activation.
+  - Owner clarified hourly weekdays06:00 through17:00 America/Los_Angeles (18:00 exclusive).
+    New private policy selects start_hour6; legacy5am policy serialization stays unchanged.
 
 ## Owner update: job-scoped agents and reusable authentication
+
+- [x] W028 Implement candidate official upload transport/broker, fresh bounded attachment planner,
+  existing-index retry states and existing-ledger verified commit/mirror repair with synthetic tests.
+  [Issue80](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/80);
+  [candidate boundary](../../docs/filebot-finite-filing.md). No live upload/grant or installed loop.
+- [ ] W029 Connect the same-run export/receipt/finite filing/existing-report route, authoritative
+  Orin outcomes and pending retirement. Finish concrete native adapter coupling before activation.
+- [ ] W030 Reviewed install, reusable machine upload credential/grant enrollment, actual remote
+  upload/readback, same-window outage/restart recovery and one verified owner summary. Scheduling
+  remains disabled; component tests cannot mark W015/W016/W017 complete.
 - [x] W024 Implement deterministic current-receipt ingestion reports using existing owner Telegram
   queue, with duplicate/uncertain-write fencing and explicit incomplete/no-change distinctions.
   Candidate tests only; [issue74](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/74).
