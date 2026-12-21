@@ -167,14 +167,17 @@ def plan_attachment(
         text = extract_attachment_text(data, filename)
     except Exception:  # noqa: BLE001 -- content and parser errors stay private
         return _hold(actual, "attachment_extraction_review")
+    risk_evidence = filename + "\n" + text
     financial_risk = bool(
         re.search(
-            r"\b(revised|corrected|amended|superseded|conflicting|replacement)\b",
-            text,
+            r"\b(revised|revision|corrected|amended|amendment|updated|superseded|conflicting|replacement)\b",
+            risk_evidence,
             re.IGNORECASE,
         )
         and re.search(
-            r"\b(invoice|purchase order|statement|receipt|payment|amount)\b", text, re.IGNORECASE
+            r"\b(invoice|purchase order|statement|receipt|payment|amount)\b",
+            risk_evidence,
+            re.IGNORECASE,
         )
     )
     approval_risk = bool(

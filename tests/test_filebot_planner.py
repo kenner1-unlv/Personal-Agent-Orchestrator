@@ -138,6 +138,12 @@ def test_obvious_financial_risk_cannot_be_denied_by_model(text, flag):
     assert getattr(result, flag) is True
 
 
+def test_revision_in_filename_is_review_even_when_text_omits_it():
+    result = plan(filename="revised invoice.txt")
+    assert result.decision == "held_review"
+    assert result.financial_revision is True
+
+
 @pytest.mark.parametrize("reply", ["not json", "{}", "x" * 16001])
 def test_invalid_result_is_held_without_retry(reply):
     calls = []
