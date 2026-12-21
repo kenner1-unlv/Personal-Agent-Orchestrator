@@ -61,6 +61,9 @@ Trello tool is not evidence of upload support. Browser cookies/state must not be
   atomically before mirroring the existing index. A matching historical identity can repair
   a missing index mirror without rewriting old metadata. Unknown counters remain unchanged.
   Current remote proof is required; a broken ledger lookup stops rather than becoming absence.
+  New records use actual remote readback display/file names, MIME and clean card links, not
+  proposed filenames or guessed observed metadata. Signed download URLs are never returned by
+  the broker; attachment references use the exact official API route and observed basename.
 - [Concrete finite adapters](../pao/filebot_cycle_worker.py) connect the actual intake client,
   accepted-notice journal plus fresh current checkpoint, SSH broker, fresh planner and existing
   verified stores. Its standalone CLI is not an alternative to controller admission.

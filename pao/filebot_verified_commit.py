@@ -40,6 +40,7 @@ class VerifiedSuccess:
     mime_type: str
     size: int
     verified_utc: str
+    file_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -209,12 +210,23 @@ def _validate(evidence: VerifiedSuccess, proof: TrelloResult) -> None:
         evidence.attachment_url,
         evidence.mime_type,
         *evidence.source_message_ids,
+        *((evidence.file_name,) if evidence.file_name is not None else ()),
     )
     if any(
         not isinstance(v, str) or not v or len(v) > 4096 or any(ord(c) < 32 for c in v)
         for v in values
     ):
         raise _Held("invalid_evidence_metadata")
+    if (
+        (proof.attachment_name is not None and proof.attachment_name != evidence.name)
+        or (
+            proof.attachment_filename is not None
+            and proof.attachment_filename != (evidence.file_name or evidence.name)
+        )
+        or (proof.card_url is not None and proof.card_url != evidence.card_url)
+        or (proof.mime_type is not None and proof.mime_type != evidence.mime_type)
+    ):
+        raise _Held("current_remote_metadata_mismatch")
     moment = datetime.fromisoformat(evidence.verified_utc)
     if moment.utcoffset() is None or moment.utcoffset().total_seconds() != 0:
         raise _Held("utc_verification_time_required")
@@ -286,7 +298,7 @@ class VerifiedCommit:
                 observed = {
                     "id": evidence.attachment_id,
                     "name": evidence.name,
-                    "fileName": evidence.name,
+                    "fileName": evidence.file_name or evidence.name,
                     "url": evidence.attachment_url,
                     "mimeType": evidence.mime_type,
                     "bytes": evidence.size,

@@ -176,6 +176,24 @@ def test_summary_preserves_every_per_card_count_and_link_within_transport_bound(
     assert "No attachments were filed" in zero and "all caught up" not in zero
 
 
+def test_summary_uses_clean_observed_card_link_and_rejects_auth_query():
+    card = {
+        "card_id": "card1",
+        "name": "Synthetic supplier",
+        "count": 1,
+        "url": "https://trello.com/c/AbCd1234",
+    }
+    assert card["url"] in wire.render_summary((card,), 0, 0, 0, allowed_card_ids={"card1"})
+    with pytest.raises(ValueError):
+        wire.render_summary(
+            ({**card, "url": card["url"] + "?token=fixture-only"},),
+            0,
+            0,
+            0,
+            allowed_card_ids={"card1"},
+        )
+
+
 @pytest.mark.parametrize(
     "reply",
     [

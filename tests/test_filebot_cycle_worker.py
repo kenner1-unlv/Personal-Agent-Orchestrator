@@ -365,6 +365,10 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
                 "synthetic",
                 attachment_id="remote1" if self.exists else None,
                 sha256=sha if self.exists else None,
+                attachment_name="Remote confirmed drawing.txt" if self.exists else None,
+                attachment_filename="stored drawing.txt" if self.exists else None,
+                card_url="https://trello.com/c/AbCd1234" if self.exists else None,
+                mime_type="text/plain" if self.exists else None,
             )
 
         def upload(self, card, filename, data, sha):
@@ -374,7 +378,15 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
             if self.crash:
                 raise ConnectionError("synthetic lost response")
             return TrelloResult(
-                TrelloState.VERIFIED, "synthetic", attachment_id="remote1", sha256=sha, posted=True
+                TrelloState.VERIFIED,
+                "synthetic",
+                attachment_id="remote1",
+                sha256=sha,
+                posted=True,
+                attachment_name="Remote confirmed drawing.txt",
+                attachment_filename="stored drawing.txt",
+                card_url="https://trello.com/c/AbCd1234",
+                mime_type="text/plain",
             )
 
     remote = Remote()
@@ -393,7 +405,13 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
     assert remote.posts == 1 and len(attempts) == 1
     record = json.loads(h.ledger.read_text())["bySha256"][SHA]
     assert record["supplier"] == record["reference"] == "unknown"
-    assert record["name"] == "Example Company Invoice INV-17.txt"
+    assert record["name"] == "Remote confirmed drawing.txt"
+    assert record["cardUrl"] == "https://trello.com/c/AbCd1234"
+    assert record["attachmentUrl"].endswith("/download/stored%20drawing.txt")
+    assert (
+        json.loads(h.ledger.read_text())["observedRemoteAttachments"]["remote1"]["fileName"]
+        == "stored drawing.txt"
+    )
     assert record["sourceMessageIds"] == ["a" * 64]
     again = worker.run_worker(h.config, **options)
     assert again["verified"] == 1 and again["verified_this_pass"] == 0

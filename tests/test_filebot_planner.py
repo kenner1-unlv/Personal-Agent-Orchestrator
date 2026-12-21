@@ -89,6 +89,16 @@ def test_credential_marked_synthetic_attachment_never_enters_model():
     assert result.reason == "attachment_sensitive_material_review"
 
 
+def test_credential_marked_catalog_label_is_not_forwarded_to_model():
+    result = plan(
+        catalog=(CATALOG[0].model_copy(update={"name": "api_key=fixture-only"}),),
+        runner=lambda prompt: pytest.fail("catalog labels are not a secret-disclosure exception"),
+    )
+    assert (
+        result.decision == "held_review" and result.reason == "attachment_sensitive_material_review"
+    )
+
+
 def test_complete_catalog_has_bounded_headroom_without_silent_trimming():
     catalog = tuple(CATALOG[0].model_copy(update={"id": f"card{i}"}) for i in range(128))
     seen = []

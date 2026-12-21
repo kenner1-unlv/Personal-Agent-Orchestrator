@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
 from uuid import UUID, uuid5
 
 from pydantic import Field
@@ -118,7 +119,17 @@ class TrelloSSHClient:
             value = json.loads(response.stdout, object_pairs_hook=_unique_object)
             if not isinstance(value, dict) or not {"state", "reason", "posted"} <= set(value):
                 return _unavailable(upload)
-            allowed = {"state", "reason", "posted", "attachment_id", "sha256"}
+            allowed = {
+                "state",
+                "reason",
+                "posted",
+                "attachment_id",
+                "sha256",
+                "attachment_name",
+                "attachment_filename",
+                "card_url",
+                "mime_type",
+            }
             if action == "catalog":
                 allowed.add("cards")
             if (
@@ -149,6 +160,35 @@ class TrelloSSHClient:
                 and attachment != attachment_id
             ):
                 return _unavailable()
+            metadata = {}
+            for field, maximum in (
+                ("attachment_name", 1024),
+                ("attachment_filename", 255),
+                ("card_url", 128),
+                ("mime_type", 128),
+            ):
+                val = value.get(field)
+                if val is None:
+                    continue
+                if (
+                    not isinstance(val, str)
+                    or not 1 <= len(val) <= maximum
+                    or any(ord(c) < 32 for c in val)
+                ):
+                    return _unavailable(upload)
+                if field == "card_url" and not re.fullmatch(
+                    r"https://trello\.com/c/[A-Za-z0-9]{8}", val
+                ):
+                    return _unavailable(upload)
+                if field == "attachment_filename" and (
+                    val in {".", ".."} or any(c in "/\\" for c in val)
+                ):
+                    return _unavailable(upload)
+                if field == "mime_type" and not re.fullmatch(
+                    r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+", val
+                ):
+                    return _unavailable(upload)
+                metadata[field] = val
             cards = []
             if action == "catalog" and state == TrelloState.READY:
                 rows = value.get("cards")
@@ -156,13 +196,22 @@ class TrelloSSHClient:
                     return _unavailable()
                 seen = set()
                 for row in rows:
-                    if not isinstance(row, dict) or set(row) != {
+                    required = {
                         "id",
                         "board_id",
                         "list_id",
                         "name",
                         "list_name",
+                    }
+                    if not isinstance(row, dict) or not required <= set(row) <= required | {
+                        "card_url"
                     }:
+                        return _unavailable()
+                    url = row.get("card_url")
+                    if url is not None and (
+                        not isinstance(url, str)
+                        or not re.fullmatch(r"https://trello\.com/c/[A-Za-z0-9]{8}", url)
+                    ):
                         return _unavailable()
                     if (
                         any(
@@ -186,6 +235,7 @@ class TrelloSSHClient:
                             row["board_id"],
                             list_id=row["list_id"],
                             list_name=row["list_name"],
+                            card_url=url,
                         )
                     )
             return TrelloResult(
@@ -195,6 +245,7 @@ class TrelloSSHClient:
                 attachment_id=attachment,
                 sha256=sha,
                 posted=value["posted"],
+                **metadata,
             )
         except Exception:  # noqa: BLE001 -- no credential/SSH/private source diagnostics
             return _unavailable(upload)
@@ -394,25 +445,27 @@ def run_worker(
         data = checked_file(root, material, materialize=True)
         if hashlib.sha256(data).hexdigest() != sha:
             return False
-        # On lost upload responses the proposal is None, but the queue stored this name
-        # BEFORE POST. It is never reconstructed by asking the model a second time.
-        filename = proposal.filename if proposal else candidate["proposed_filename"]
-        if not filename:
+        # Observed labels come from actual remote metadata, never a model's proposal.
+        # A missing label cannot be replaced by guessing what the server stored.
+        if not all(
+            (proof.attachment_name, proof.attachment_filename, proof.card_url, proof.mime_type)
+        ):
             return False
         evidence = VerifiedSuccess(
             sha256=sha,
             card_id=card,
             attachment_id=proof.attachment_id,
-            name=filename,
+            name=proof.attachment_name,
             source_path=str(root / material.relative),
             source_message_ids=tuple(sorted({origin["message_id"] for origin in origins})),
             supplier="unknown",
             reference="unknown",
-            card_url=f"https://api.trello.com/1/cards/{card}",
-            attachment_url=f"https://api.trello.com/1/cards/{card}/attachments/{proof.attachment_id}",
-            mime_type="application/octet-stream",
+            card_url=proof.card_url,
+            attachment_url=f"https://api.trello.com/1/cards/{card}/attachments/{proof.attachment_id}/download/{quote(proof.attachment_filename, safe='')}",
+            mime_type=proof.mime_type,
             size=len(data),
             verified_utc=datetime.now(UTC).isoformat(),
+            file_name=proof.attachment_filename,
         )
         result = legacy.record(evidence, proof)
         return result.ledger_durable and result.index_mirrored

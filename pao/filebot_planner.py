@@ -173,10 +173,16 @@ def plan_attachment(
     except Exception:  # noqa: BLE001 -- content and parser errors stay private
         return _hold(actual, "attachment_extraction_review")
     risk_evidence = filename + "\n" + text
-    if (
-        SECRET_ASSIGNMENT.search(risk_evidence + "\n" + trusted_rules + "\n" + company_scope)
-        or "PRIVATE KEY-----" in risk_evidence
-    ):
+    context_text = (
+        risk_evidence
+        + "\n"
+        + trusted_rules
+        + "\n"
+        + company_scope
+        + "\n"
+        + "\n".join(card.name + "\n" + card.list_name for card in catalog)
+    )
+    if SECRET_ASSIGNMENT.search(context_text) or "PRIVATE KEY-----" in context_text:
         return _hold(actual, "attachment_sensitive_material_review")
     if len(excluded_company_terms) > 32 or any(
         not isinstance(t, str) or not 1 <= len(t) <= 120 for t in excluded_company_terms
