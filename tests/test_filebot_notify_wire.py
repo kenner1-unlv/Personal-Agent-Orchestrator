@@ -4,6 +4,7 @@ import io
 import json
 import subprocess
 import sys
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -280,3 +281,121 @@ def test_actual_existing_outbox_dedup_pause_owner_and_uncertain_without_send(cha
         )["code"]
         == "report_paused"
     )
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_probe_reads_owner_pause_only_and_never_enqueues(monkeypatch, paused):
+    queries = []
+    verified = []
+
+    class Chat:
+        @contextmanager
+        def connect(self):
+            class Connection:
+                def execute(self, sql):
+                    queries.append(sql)
+                    assert sql.startswith("SELECT") and "inbox" not in sql
+                    return self
+
+                def fetchone(self):
+                    return {"paused": paused}
+
+            yield Connection()
+
+        def _verify(self, connection):
+            verified.append(True)
+
+    monkeypatch.setattr(wire, "enqueue_control", lambda *a: pytest.fail("probe never enqueues"))
+    broker = wire.NotificationBroker(settings(enabled=True), Chat)
+    result = broker.dispatch(
+        {"action": "probe", "worker_binding": "b" * 64}, authenticated_principal="worker1"
+    )
+    assert result == {
+        "code": "notification_paused" if paused else "notification_ready",
+        "delivery_verified": False,
+    }
+    assert len(queries) == 1 and verified == [True]
+
+
+def test_probe_cannot_add_recipient_or_key_or_bypass_principal():
+    broker = wire.NotificationBroker(settings(enabled=True), lambda: pytest.fail("must not load"))
+    with pytest.raises(WorkflowError):
+        broker.dispatch(
+            {"action": "probe", "worker_binding": "b" * 64, "recipient": 999},
+            authenticated_principal="worker1",
+        )
+    with pytest.raises(WorkflowError):
+        broker.dispatch(
+            {"action": "probe", "worker_binding": "b" * 64}, authenticated_principal="other"
+        )
+
+
+@pytest.mark.parametrize("code", ["notification_ready", "notification_paused"])
+def test_client_probe_validates_keyless_readiness_without_delivery_claim(monkeypatch, code):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(json.loads(kwargs["input"]))
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps(
+                {
+                    "code": code,
+                    "delivery_verified": False,
+                }
+            ).encode(),
+        )
+
+    monkeypatch.setattr(wire.subprocess, "run", run)
+    client = wire.NotificationSSHClient(
+        wire.NotificationSSHSettings(
+            ssh_alias="synthetic-orin",
+            worker_binding="b" * 64,
+        )
+    )
+    assert client.probe() == {"code": code, "delivery_verified": False}
+    assert calls == [{"action": "probe", "worker_binding": "b" * 64}]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"code": "report_queued", "delivery_verified": False},
+        {"code": "notification_ready", "delivery_verified": True},
+        {"code": "notification_ready", "delivery_verified": False, "key": KEY},
+    ],
+)
+def test_probe_rejects_queued_delivery_or_extra_response(monkeypatch, value):
+    monkeypatch.setattr(
+        wire.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps(value).encode(),
+        ),
+    )
+    client = wire.NotificationSSHClient(
+        wire.NotificationSSHSettings(
+            ssh_alias="synthetic-orin",
+            worker_binding="b" * 64,
+        )
+    )
+    with pytest.raises(WorkflowError, match="pending"):
+        client.probe()
+
+
+@pytest.mark.integration
+def test_probe_real_owner_schema_pause_read_does_not_create_outbox_rows(chat_store):
+    broker = wire.NotificationBroker(settings(enabled=True), lambda: chat_store)
+    payload = {"action": "probe", "worker_binding": "b" * 64}
+    assert (
+        broker.dispatch(payload, authenticated_principal="worker1")["code"] == "notification_ready"
+    )
+    with chat_store.connect() as connection:
+        assert connection.execute("SELECT count(*) AS n FROM pao_chat.inbox").fetchone()["n"] == 0
+        connection.execute("UPDATE pao_chat.settings SET paused=true")
+    assert (
+        broker.dispatch(payload, authenticated_principal="worker1")["code"] == "notification_paused"
+    )
+    with chat_store.connect() as connection:
+        assert connection.execute("SELECT count(*) AS n FROM pao_chat.inbox").fetchone()["n"] == 0

@@ -154,6 +154,17 @@ def _queue_response(value):
     return {**value, "delivery_verified": False}
 
 
+def _probe_response(value):
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"code", "delivery_verified"}
+        or value.get("code") not in {"notification_ready", "notification_paused"}
+        or value.get("delivery_verified") is not False
+    ):
+        raise WorkflowError("filebot_notification_probe_invalid")
+    return value
+
+
 class NotificationBroker:
     def __init__(self, settings: NotifyWireSettings, chat_loader):
         self.settings = settings
@@ -167,6 +178,21 @@ class NotificationBroker:
             or data.get("worker_binding") != self.settings.worker_binding
         ):
             raise WorkflowError("filebot_notification_refused")
+        if data.get("action") == "probe" and set(data) == {"action", "worker_binding"}:
+            chat = self._chat()
+            with chat.connect() as connection:
+                row = connection.execute(
+                    "SELECT paused FROM pao_chat.settings WHERE id=1 FOR SHARE"
+                ).fetchone()
+                chat._verify(connection)
+                if not row or type(row.get("paused")) is not bool:
+                    raise WorkflowError("filebot_notification_probe_invalid")
+            return _probe_response(
+                {
+                    "code": "notification_paused" if row["paused"] else "notification_ready",
+                    "delivery_verified": False,
+                }
+            )
         identity = {"action", "worker_binding", "key"}
         if not isinstance(data.get("key"), str) or not re.fullmatch(KEY_PATTERN, data["key"]):
             raise WorkflowError("filebot_notification_payload_refused")
@@ -196,29 +222,30 @@ class NotificationBroker:
         }
 
 
+def load_owner_chat(chat_settings_file: Path) -> ChatStore:
+    """Read only private TOML/owner/DSN; never load tokens or install/reset a schema."""
+    # Deliberately do NOT instantiate ChatConfig: that class loads a Telegram token.
+    config = tomllib.loads(private_text(chat_settings_file))
+    for field in ("owner_file", "database_url_file"):
+        if not isinstance(config.get(field), str) or not config[field]:
+            raise WorkflowError("filebot_notification_chat_settings_invalid")
+    owner = json.loads(private_text(Path(config["owner_file"])))
+    if (
+        not isinstance(owner, dict)
+        or set(owner) != {"user_id", "chat_id", "next_offset"}
+        or type(owner["next_offset"]) is not int
+        or not 0 <= owner["next_offset"] < 2**63
+    ):
+        raise WorkflowError("filebot_notification_owner_invalid")
+    return ChatStore(
+        private_text(Path(config["database_url_file"])),
+        Owner(owner["user_id"], owner["chat_id"]),
+    )
+
+
 def load_broker(path):
     settings = NotifyWireSettings.model_validate_json(private_text(path))
-
-    def chat():
-        # Deliberately do NOT instantiate ChatConfig: that class loads a Telegram token.
-        config = tomllib.loads(private_text(Path(settings.chat_settings_file)))
-        for field in ("owner_file", "database_url_file"):
-            if not isinstance(config.get(field), str) or not config[field]:
-                raise WorkflowError("filebot_notification_chat_settings_invalid")
-        owner = json.loads(private_text(Path(config["owner_file"])))
-        if (
-            not isinstance(owner, dict)
-            or set(owner) != {"user_id", "chat_id", "next_offset"}
-            or type(owner["next_offset"]) is not int
-            or not 0 <= owner["next_offset"] < 2**63
-        ):
-            raise WorkflowError("filebot_notification_owner_invalid")
-        return ChatStore(
-            private_text(Path(config["database_url_file"])),
-            Owner(owner["user_id"], owner["chat_id"]),
-        )
-
-    return NotificationBroker(settings, chat)
+    return NotificationBroker(settings, lambda: load_owner_chat(Path(settings.chat_settings_file)))
 
 
 def _unique_object(pairs):
@@ -244,6 +271,10 @@ class NotificationSSHClient:
     def enqueue(self, key, text):
         _validate_message(key, text)
         return self._call({"action": "notify", "key": key, "text": text})
+
+    def probe(self):
+        """Current owner/schema/pause readiness only; no outbox write or phone-send proof."""
+        return self._call({"action": "probe"})
 
     def summary(self, key, *, cards, held, waiting, uncertain):
         if not isinstance(key, str) or not re.fullmatch(KEY_PATTERN, key):
@@ -297,6 +328,8 @@ class NotificationSSHClient:
             if result.returncode or len(result.stdout) > RESPONSE_LIMIT:
                 raise WorkflowError("filebot_notification_pending")
             value = json.loads(result.stdout, object_pairs_hook=_unique_object)
+            if payload["action"] == "probe":
+                return _probe_response(value)
             if not isinstance(value, dict) or value.get("key") != payload["key"]:
                 raise WorkflowError("filebot_notification_pending")
             return _queue_response(value)
