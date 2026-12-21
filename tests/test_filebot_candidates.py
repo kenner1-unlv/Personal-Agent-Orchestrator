@@ -110,8 +110,20 @@ def test_fair_scan_does_not_starve_new_work_behind_unresolved_candidates(queue, 
     )
     queue.discover(inv)
     first = {r["id"] for r in queue.pending(limit=25)}
+    for identifier in first:
+        queue.visit(identifier)
     second = {r["id"] for r in queue.pending(limit=25)}
     assert len(first | second) == 30
+
+
+def test_only_visited_first_row_moves_even_when_batch_contains_all_candidates(queue, tmp_path):
+    inv = inventory(tmp_path)
+    queue.discover(inv)
+    extra = inv.files[1].model_copy(update={"name": "attachment-second.pdf", "sha256": "f" * 64})
+    queue.discover(inv.model_copy(update={"files": (*inv.files, extra)}))
+    rows = queue.pending(limit=25)
+    queue.visit(rows[0]["id"])
+    assert queue.pending(limit=25)[0]["id"] == rows[1]["id"]
 
 
 def test_namespace_schema_drift_is_not_hidden_by_matching_migration_checksum(queue):

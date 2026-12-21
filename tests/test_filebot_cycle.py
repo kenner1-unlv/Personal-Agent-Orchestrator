@@ -1,6 +1,7 @@
 """Scheduled-equivalent finite pass with synthetic source and remote adapters only."""
 
 import hashlib
+import json
 import sqlite3
 from dataclasses import replace
 from types import SimpleNamespace
@@ -33,7 +34,28 @@ def harness(tmp_path):
         sha256=sha,
         mtime_ns=path.stat().st_mtime_ns,
     )
-    inventory = CorpusInventory(source_root=str(source), files=(item,), incomplete_messages=0)
+    marker = message / "complete.json"
+    marker.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "id": message.name,
+                "attachments": [
+                    {"file": path.name, "sha256": sha, "originalName": "Synthetic invoice 17.txt"}
+                ],
+            }
+        )
+    )
+    marker_item = CorpusFile(
+        message_id=message.name,
+        name=marker.name,
+        sha256=hashlib.sha256(marker.read_bytes()).hexdigest(),
+        size=marker.stat().st_size,
+        mtime_ns=marker.stat().st_mtime_ns,
+    )
+    inventory = CorpusInventory(
+        source_root=str(source), files=(item, marker_item), incomplete_messages=0
+    )
     index = tmp_path / "existing.sqlite"
     with sqlite3.connect(index) as c:
         c.executescript(
@@ -92,7 +114,7 @@ def harness(tmp_path):
         def upload(self, card, name, data, digest):
             self.posts += 1
             # Assert on-disk intent precedes the external side effect.
-            assert q.counts() == {"upload_uncertain": 1}
+            assert q.counts().get("upload_uncertain") == 1
             self.exists = True
             if self.crash:
                 raise ConnectionError("synthetic dropped response")
@@ -103,6 +125,10 @@ def harness(tmp_path):
                 sha256=digest,
                 posted=True,
             )
+
+        def verify_attachment(self, card, attachment, data, digest):
+            assert attachment == "remote1"
+            return self.verify_upload(card, data, digest)
 
     remote = Remote()
 
@@ -120,8 +146,9 @@ def harness(tmp_path):
         "trello": remote,
         "planner": lambda *args: proposal,
         "commit": lambda *args: True,
-        "existing_card": lambda sha: None,
+        "existing_identity": lambda sha: None,
         "planning_binding": "c" * 64,
+        "financial_comparison": lambda candidate, proposal: True,
         "notify": notify,
         "allowed_board_ids": frozenset({"board1"}),
         "upload_enabled": True,
@@ -201,6 +228,14 @@ def test_classified_safe_proposal_is_reused_not_replanned(harness):
     assert run_cycle(**h.kwargs)["verified"] == 1
 
 
+def test_financial_material_without_independent_comparison_is_held(harness):
+    h = harness
+    h.remote.available = True
+    h.kwargs["financial_comparison"] = None
+    assert not run_cycle(**h.kwargs)["all_caught_up"]
+    assert h.q.counts() == {"held_review": 1} and h.remote.posts == 0
+
+
 @pytest.mark.parametrize("classification", ["unknown", "unrelated"])
 def test_model_unknown_cannot_authorize_attachment(harness, classification):
     h = harness
@@ -227,6 +262,146 @@ def test_model_work_using_whole_deadline_cannot_start_upload(harness, monkeypatc
     assert h.remote.posts == 0 and "readback" not in h.events
 
 
+def test_planning_uses_completion_original_name_not_export_basename(harness):
+    h = harness
+    h.remote.available = True
+    names = []
+
+    def planner(data, name, sha, catalog):
+        names.append(name)
+        return h.proposal
+
+    h.kwargs["planner"] = planner
+    run_cycle(**h.kwargs)
+    assert names == ["Synthetic invoice 17.txt"]
+    assert h.path.name == "attachment-1.txt"
+
+
+def test_tampered_completion_metadata_is_not_fed_to_planner(harness):
+    h = harness
+    h.remote.available = True
+    marker = h.path.parent / "complete.json"
+    marker.write_text(marker.read_text().replace("Synthetic invoice", "revised invoice"))
+    h.kwargs["planner"] = lambda *a: pytest.fail("unverified metadata cannot reach model")
+    run_cycle(**h.kwargs)
+    assert h.q.counts() == {"held_review": 1} and h.remote.posts == 0
+
+
+def test_current_export_cannot_authorize_preexisting_other_profile_candidate(harness):
+    h = harness
+    h.q.discover(h.received.inventory)
+    h.remote.available = True
+    h.kwargs["eligible_message_ids"] = frozenset({"b" * 64})
+    h.kwargs["planner"] = lambda *a: pytest.fail("not in current profile proof")
+    assert not run_cycle(**h.kwargs)["all_caught_up"]
+    assert h.q.counts() == {"discovered": 1} and h.remote.posts == 0
+
+
+def test_changed_verified_original_name_invalidates_cached_plan(harness):
+    h = harness
+    h.remote.available = True
+    run_cycle(**{**h.kwargs, "upload_enabled": False})
+    marker = h.path.parent / "complete.json"
+    marker.write_text(marker.read_text().replace("Synthetic invoice", "Revised invoice"))
+    changed = h.received.inventory.model_copy(
+        update={
+            "files": tuple(
+                f.model_copy(
+                    update={
+                        "sha256": hashlib.sha256(marker.read_bytes()).hexdigest(),
+                        "size": marker.stat().st_size,
+                        "mtime_ns": marker.stat().st_mtime_ns,
+                    }
+                )
+                if f.name == "complete.json"
+                else f
+                for f in h.received.inventory.files
+            )
+        }
+    )
+    h.kwargs["intake"] = lambda: replace(
+        h.received,
+        inventory=changed,
+        receipt={"code": "intake_ready", "snapshot_sha256": inventory_sha(changed)},
+    )
+    h.kwargs["planner"] = lambda *a: pytest.fail("changed proof requires review, not another model")
+    run_cycle(**h.kwargs)
+    assert h.q.counts() == {"held_review": 1} and h.remote.posts == 0
+
+
+def test_report_capacity_leaves_remaining_destination_for_next_finite_pass(harness):
+    from pao.filebot_notify_wire import render_summary
+
+    h = harness
+    records, files = [], []
+    for i in range(9):
+        data = f"synthetic drawing {i}".encode()
+        path = h.path.parent / f"attachment-{i}.txt"
+        path.write_bytes(data)
+        sha = hashlib.sha256(data).hexdigest()
+        files.append(
+            CorpusFile(
+                message_id=h.path.parent.name,
+                name=path.name,
+                size=len(data),
+                sha256=sha,
+                mtime_ns=path.stat().st_mtime_ns,
+            )
+        )
+        records.append({"file": path.name, "sha256": sha, "originalName": f"Drawing {i}.txt"})
+    marker = h.path.parent / "complete.json"
+    marker.write_text(
+        json.dumps({"schemaVersion": 1, "id": h.path.parent.name, "attachments": records})
+    )
+    files.append(
+        CorpusFile(
+            message_id=h.path.parent.name,
+            name=marker.name,
+            size=marker.stat().st_size,
+            mtime_ns=marker.stat().st_mtime_ns,
+            sha256=hashlib.sha256(marker.read_bytes()).hexdigest(),
+        )
+    )
+    inv = h.received.inventory.model_copy(update={"files": tuple(files)})
+    h.kwargs["intake"] = lambda: replace(
+        h.received,
+        inventory=inv,
+        receipt={"code": "intake_ready", "snapshot_sha256": inventory_sha(inv)},
+    )
+    cards = tuple(
+        TrelloItem(f"card{i}", f"Drawing {i}", "board1", list_id="list1", list_name="Drawings")
+        for i in range(9)
+    )
+    h.remote.catalog = lambda: TrelloResult(TrelloState.READY, "synthetic", cards=cards)
+    h.remote.verify_upload = lambda *a: TrelloResult(TrelloState.ABSENT, "synthetic")
+
+    def plan(data, name, sha, catalog):
+        i = int(data.decode().split()[-1])
+        return h.proposal.model_copy(
+            update={
+                "source_sha256": sha,
+                "target_card_id": f"card{i}",
+                "classification": "business_document",
+            }
+        )
+
+    h.kwargs["planner"] = plan
+    first = run_cycle(**h.kwargs)
+    assert first["verified"] == 8 and not first["all_caught_up"]
+    rendered = render_summary(
+        first["report_cards"], 0, 1, 0, allowed_card_ids={c.id for c in cards}
+    )
+    assert len(rendered) <= 1000
+    assert all(
+        f": 1 verified - https://trello.com/c/{r['card_id']}" in rendered
+        for r in first["report_cards"]
+    )
+    assert h.q.counts() == {"uploaded_verified": 8, "classified": 1}
+    second = run_cycle(**h.kwargs)
+    assert second["verified"] == 1 and second["all_caught_up"]
+    assert h.remote.posts == 9
+
+
 def test_incomplete_intake_never_contacts_trello_or_discovers(harness):
     h = harness
     h.kwargs["intake"] = lambda: replace(h.received, receipt={"code": "incomplete_exports"})
@@ -248,7 +423,7 @@ def test_failed_ledger_commit_does_not_mark_filed_and_does_not_repost(harness):
 def test_prior_ledger_match_uses_original_destination_and_current_remote_sha(harness):
     h = harness
     h.remote.available = h.remote.exists = True
-    h.kwargs["existing_card"] = lambda sha: "card1"
+    h.kwargs["existing_identity"] = lambda sha: ("card1", "remote1")
     h.kwargs["planner"] = lambda *args: pytest.fail("legacy match needs no new model decision")
     assert run_cycle(**h.kwargs)["verified"] == 1
     assert h.q.counts() == {"duplicate_verified": 1} and h.remote.posts == 0
@@ -257,7 +432,7 @@ def test_prior_ledger_match_uses_original_destination_and_current_remote_sha(har
 def test_missing_historical_upload_is_held_not_reposted(harness):
     h = harness
     h.remote.available = True
-    h.kwargs["existing_card"] = lambda sha: "card1"
+    h.kwargs["existing_identity"] = lambda sha: ("card1", "remote1")
     result = run_cycle(**h.kwargs)
     assert not result["all_caught_up"]
     assert h.q.counts() == {"held_review": 1} and h.remote.posts == 0

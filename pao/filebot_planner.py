@@ -66,6 +66,8 @@ class FilingProposal(ExportContract):
     approval_required: bool
     ambiguous: bool
     company_matches_scope: bool
+    # Derived again from complete extracted evidence, not accepted as a model assertion.
+    financial_comparison_required: bool = False
 
 
 class PlannerRunner(Protocol):
@@ -138,6 +140,7 @@ def plan_attachment(
     runner: PlannerRunner,
     *,
     inline: bool = False,
+    excluded_company_terms: tuple[str, ...] = (),
 ) -> FilingProposal:
     """One complete bounded extraction and at most one model invocation, no retries.
 
@@ -168,6 +171,22 @@ def plan_attachment(
     except Exception:  # noqa: BLE001 -- content and parser errors stay private
         return _hold(actual, "attachment_extraction_review")
     risk_evidence = filename + "\n" + text
+    if len(excluded_company_terms) > 32 or any(
+        not isinstance(t, str) or not 1 <= len(t) <= 120 for t in excluded_company_terms
+    ):
+        return _hold(actual, "attachment_company_policy_invalid")
+    compact = re.sub(r"[\W_]+", "", risk_evidence).casefold()
+    if any(re.sub(r"[\W_]+", "", term).casefold() in compact for term in excluded_company_terms):
+        return _hold(actual, "attachment_excluded_company").model_copy(
+            update={"classification": "unrelated"}
+        )
+    financial_comparison = bool(
+        re.search(
+            r"\b(invoice|purchase order|statement|receipt|payment|unit price|total amount)\b",
+            risk_evidence,
+            re.IGNORECASE,
+        )
+    )
     financial_risk = bool(
         re.search(
             r"\b(revised|revision|corrected|amended|amendment|updated|superseded|conflicting|replacement)\b",
@@ -227,6 +246,7 @@ def plan_attachment(
                 "approval_required": proposal.approval_required or approval_risk,
             }
         )
+    proposal = proposal.model_copy(update={"financial_comparison_required": financial_comparison})
     if proposal.source_sha256 != actual:
         return _hold(actual, "attachment_proposal_hash_mismatch")
     stem = proposal.filename

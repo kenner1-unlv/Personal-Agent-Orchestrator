@@ -109,6 +109,17 @@ def test_missing_credentials_and_loader_exception_are_private():
     assert "syntheticToken" not in repr(CREDS)
 
 
+def test_website_download_metadata_uses_documented_api_route_not_browser_auth():
+    fake = FakeTrello()
+    fake.rows = [{**ATTACHMENT, "url": URL.replace("api.trello.com", "trello.com")}]
+    result = client(fake).verify_upload("cardA", DATA, DIGEST)
+    assert result.state == TrelloState.VERIFIED
+    downloads = [r for r in fake.requests if "/download/" in r.url.path]
+    assert len(downloads) == 1 and downloads[0].url.host == "api.trello.com"
+    assert "authorization" in downloads[0].headers
+    assert not any(r.url.host == "trello.com" for r in fake.requests)
+
+
 def test_auth_failure_then_recovery_reload_credentials():
     fake = FakeTrello()
     fake.auth = False

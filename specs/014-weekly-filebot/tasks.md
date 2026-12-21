@@ -66,8 +66,10 @@
   existing-index retry states and existing-ledger verified commit/mirror repair with synthetic tests.
   [Issue80](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/80);
   [candidate boundary](../../docs/filebot-finite-filing.md). No live upload/grant or installed loop.
-- [ ] W029 Connect the same-run export/receipt/finite filing/existing-report route, authoritative
-  Orin outcomes and pending retirement. Finish concrete native adapter coupling before activation.
+- [x] W029 Implement the same-run export/receipt/finite filing/existing-report route, authoritative
+  Orin outcomes and pending retirement. The supported hourly_cycle entry point passes actual
+  disposable-PostgreSQL integration, including lost finish acknowledgment without duplicate export,
+  inference, upload or owner-queue insertion. Native reviewed installation/acceptance remains W030.
 - [ ] W030 Reviewed install, reusable machine upload credential/grant enrollment, actual remote
   upload/readback, same-window outage/restart recovery and one verified owner summary. Scheduling
   remains disabled; component tests cannot mark W015/W016/W017 complete.

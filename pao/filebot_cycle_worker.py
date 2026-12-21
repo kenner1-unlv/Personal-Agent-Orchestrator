@@ -12,6 +12,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid5
@@ -58,7 +59,9 @@ class TrelloSSHClient:
     def __init__(self, settings: TrelloSSHSettings):
         self.settings = settings
 
-    def _call(self, action, *, card_id=None, data=None, digest=None, filename=None):
+    def _call(
+        self, action, *, card_id=None, data=None, digest=None, filename=None, attachment_id=None
+    ):
         upload = action == "upload"
         request = {"action": action, "worker_binding": self.settings.worker_binding}
         if action != "catalog":
@@ -77,6 +80,8 @@ class TrelloSSHClient:
                 source_sha256=digest,
                 data_base64=base64.b64encode(data).decode("ascii"),
             )
+        if action == "verify_exact":
+            request["attachment_id"] = attachment_id
         if upload:
             if (
                 not isinstance(filename, str)
@@ -138,6 +143,12 @@ class TrelloSSHClient:
                 return _unavailable(upload)
             if state == TrelloState.VERIFIED and (not attachment or sha != digest):
                 return _unavailable(upload)
+            if (
+                action == "verify_exact"
+                and state == TrelloState.VERIFIED
+                and attachment != attachment_id
+            ):
+                return _unavailable()
             cards = []
             if action == "catalog" and state == TrelloState.READY:
                 rows = value.get("cards")
@@ -191,6 +202,19 @@ class TrelloSSHClient:
     def catalog(self):
         return self._call("catalog")
 
+    def verify_attachment(self, card_id, attachment_id, source_bytes, source_sha256):
+        if not isinstance(attachment_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9]{1,64}", attachment_id
+        ):
+            return TrelloResult(TrelloState.DENIED, "trello_request_invalid")
+        return self._call(
+            "verify_exact",
+            card_id=card_id,
+            data=source_bytes,
+            digest=source_sha256,
+            attachment_id=attachment_id,
+        )
+
     def verify_upload(self, card_id, source_bytes, source_sha256):
         return self._call("verify", card_id=card_id, data=source_bytes, digest=source_sha256)
 
@@ -214,6 +238,7 @@ class CycleWorkerSettings(ExportContract):
     rules_file: str
     rules_sha256: Digest
     company_scope: str = Field(min_length=1, max_length=1000)
+    excluded_company_terms: tuple[str, ...] = Field(default=(), max_length=32)
     limit: int = Field(default=25, ge=1, le=25)
     seconds: int = Field(default=600, ge=30, le=1800)
 
@@ -274,6 +299,9 @@ def run_worker(
     intake_client=None,
     trello_client=None,
     runner_factory=CodexPlannerRunner,
+    run_id=None,
+    before_action=lambda: None,
+    eligible_message_ids=None,
 ):
     """Concrete intake/model/SSH/legacy-store wiring; injected dependencies are test seams.
 
@@ -301,6 +329,7 @@ def run_worker(
         {
             "scope": settings.scope,
             "company_scope": settings.company_scope,
+            "excluded_company_terms": settings.excluded_company_terms,
             "rules_sha256": settings.rules_sha256,
             "planner": settings.planner.model_dump(mode="json"),
             "intake": folder.configuration_sha256(),
@@ -314,6 +343,10 @@ def run_worker(
 
     def intake():
         received = accepted_intake(folder, intake_client or IntakeClient(folder))
+        if run_id is not None:
+            if not isinstance(run_id, UUID):
+                raise WorkflowError("filebot_run_identity_invalid")
+            received = replace(received, run_id=run_id)
         current["received"] = received
         return received
 
@@ -327,7 +360,16 @@ def run_worker(
             ]
         )
         runner = runner_factory(settings.planner, attempt)
-        return plan_attachment(data, filename, sha, catalog, rules, settings.company_scope, runner)
+        return plan_attachment(
+            data,
+            filename,
+            sha,
+            catalog,
+            rules,
+            settings.company_scope,
+            runner,
+            excluded_company_terms=settings.excluded_company_terms,
+        )
 
     def commit(candidate, proposal, proof, origins):
         sha, card = candidate["source_sha"], candidate["proposed_card"]
@@ -341,7 +383,9 @@ def run_worker(
             (
                 item
                 for item in received.inventory.files
-                if item.sha256 == sha and str(root / item.relative) in paths
+                if item.sha256 == sha
+                and str(root / item.relative) in paths
+                and (eligible_message_ids is None or item.message_id in eligible_message_ids)
             ),
             None,
         )
@@ -380,15 +424,26 @@ def run_worker(
         trello=trello_client or TrelloSSHClient(settings.trello),
         planner=planner,
         commit=commit,
-        existing_card=legacy.existing_card,
+        existing_identity=legacy.existing_identity,
         planning_binding=binding,
         notify=notify,
         allowed_board_ids=frozenset(settings.allowed_board_ids),
         upload_enabled=settings.upload_enabled,
         limit=settings.limit,
         seconds=settings.seconds,
+        before_action=before_action,
+        eligible_message_ids=eligible_message_ids,
     )
-    return {**result, "notifications": "existing_outbox_adapter", "live_delivery_verified": False}
+    received = current.get("received")
+    return {
+        **result,
+        "notifications": "existing_outbox_adapter",
+        "live_delivery_verified": False,
+        "run_id": str(received.run_id) if received else None,
+        "intake_notice_id": received.receipt["notice_id"] if received else None,
+        "inventory_sha256": received.receipt["snapshot_sha256"] if received else None,
+        "queue_snapshot_sha256": queue.snapshot_digest(),
+    }
 
 
 def main():

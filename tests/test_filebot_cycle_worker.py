@@ -18,7 +18,7 @@ from pao.intake_models import FolderSettings, notice_from_settings
 from pao.intake_worker import _write_private
 from pao.trello_client import TrelloItem, TrelloResult, TrelloState
 
-DATA = b"Synthetic Example Company invoice INV-17 total 45 dollars."
+DATA = b"Synthetic Example Company bottle drawing reference DRW-17."
 SHA = hashlib.sha256(DATA).hexdigest()
 
 
@@ -152,7 +152,22 @@ def runtime(tmp_path):
         ("attachment-1.txt", DATA),
         ("body.txt", b"Synthetic body"),
         ("message.msg", b"Synthetic original"),
-        ("complete.json", b"{}"),
+        (
+            "complete.json",
+            json.dumps(
+                {
+                    "schemaVersion": 1,
+                    "id": message.name,
+                    "attachments": [
+                        {
+                            "file": "attachment-1.txt",
+                            "sha256": SHA,
+                            "originalName": "Synthetic drawing DRW17.txt",
+                        }
+                    ],
+                }
+            ).encode(),
+        ),
     ]:
         path = message / name
         path.write_bytes(data)
@@ -313,7 +328,7 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
                     "source_sha256": SHA,
                     "target_card_id": "card1",
                     "filename": "Example Company Invoice INV-17.txt",
-                    "classification": "invoice",
+                    "classification": "business_document",
                     "reason": "Synthetic unambiguous match",
                     "financial_revision": False,
                     "approval_required": False,

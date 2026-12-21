@@ -166,10 +166,12 @@ def test_summary_schema_and_counts_fail_closed(cards, held):
         wire.render_summary(cards, held, 0, 0, allowed_card_ids={"card1"})
 
 
-def test_summary_fallback_is_bounded_and_zero_pass_has_fixed_text():
-    cards = tuple({"card_id": f"card{i}", "name": "x" * 120, "count": 1} for i in range(25))
+def test_summary_preserves_every_per_card_count_and_link_within_transport_bound():
+    cards = tuple({"card_id": str(i) * 64, "name": "x" * 120, "count": 1} for i in range(8))
     text = wire.render_summary(cards, 100000, 0, 1, allowed_card_ids={c["card_id"] for c in cards})
-    assert len(text) <= 1000 and "across 25 cards" in text and "25 attachments verified" in text
+    assert len(text) <= 1000 and "8 attachments verified" in text
+    for card in cards:
+        assert ": 1 verified - https://trello.com/c/" + card["card_id"] in text
     zero = wire.render_summary((), 0, 0, 0, allowed_card_ids=set())
     assert "No attachments were filed" in zero and "all caught up" not in zero
 

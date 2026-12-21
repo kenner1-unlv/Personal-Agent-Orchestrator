@@ -28,6 +28,7 @@ from pao.processes import background_options
 
 REQUEST_LIMIT = 65536
 RESPONSE_LIMIT = 4096
+REPORT_CARD_LIMIT = 8
 OUTAGE_TEXT = (
     "Mail intake is safe. Trello access is unavailable; filing candidates are retained "
     "and will be checked against existing attachments when access returns."
@@ -75,7 +76,7 @@ def _validate_message(key, text):
 def render_summary(cards, held, waiting, uncertain, *, allowed_card_ids):
     if (
         not isinstance(cards, (tuple, list))
-        or len(cards) > 25
+        or len(cards) > REPORT_CARD_LIMIT
         or any(
             type(count) is not int or not 0 <= count <= 100000
             for count in (held, waiting, uncertain)
@@ -110,7 +111,7 @@ def render_summary(cards, held, waiting, uncertain, *, allowed_card_ids):
             )
             or "Card"
         )
-        rows.append(f"{name}: {card['count']} verified - https://trello.com/c/{card['card_id']}")
+        rows.append((name, f": {card['count']} verified - https://trello.com/c/{card['card_id']}"))
     if not total and not held and not waiting and not uncertain:
         return (
             "No attachments were filed in this pass; no held, waiting or uncertain "
@@ -118,10 +119,12 @@ def render_summary(cards, held, waiting, uncertain, *, allowed_card_ids):
         )
     heading = f"Filebot filing pass: {total} attachments verified."
     pending = f"Held for review: {held}. Waiting: {waiting}. Uncertain uploads: {uncertain}."
-    text = "\n".join([heading, *rows, pending])
-    if len(text) > 1000:
-        text = "\n".join([heading, f"Verified attachments across {len(rows)} cards.", pending])
-    return text
+    room = 1000 - len(heading) - len(pending) - len(rows) - 1 - sum(len(tail) for _, tail in rows)
+    width = min(120, room // len(rows)) if rows else 120
+    if width < 4:
+        raise WorkflowError("filebot_summary_invalid")
+    rendered = [name[:width] + tail for name, tail in rows]
+    return "\n".join([heading, *rendered, pending])
 
 
 def _queue_response(value):

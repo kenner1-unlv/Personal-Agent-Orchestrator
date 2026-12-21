@@ -6,6 +6,7 @@ remote bytes only, including across restart. Runtime reports use the existing ou
 """
 
 import hashlib
+import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,7 @@ from uuid import UUID
 from pao.corpus import CorpusInventory, checked_file, safe_name
 from pao.export_store import private_root
 from pao.filebot_contracts import WorkflowError, fingerprint
+from pao.filebot_notify_wire import REPORT_CARD_LIMIT
 from pao.filebot_planner import MAX_BYTES, FilingProposal, PlannerCard
 from pao.intake_models import inventory_sha
 from pao.intake_worker import worker_lock
@@ -41,18 +43,52 @@ class CycleIntake:
             raise WorkflowError("filebot_canonical_intake_required")
 
 
-def _material(queue, candidate, inventory):
+def _material(queue, candidate, inventory, eligible_message_ids=None):
     """Only paths in the current complete-marker/hash-verified intake may supply bytes."""
     root = private_root(Path(inventory.source_root))
     origins = {row["source_path"] for row in queue.origins(candidate["id"])}
+    markers = {f.message_id: f for f in inventory.files if f.name == "complete.json"}
+    material, first_name, names, unknown, examined = None, None, set(), False, 0
     for item in inventory.files:
+        if eligible_message_ids is not None and item.message_id not in eligible_message_ids:
+            continue
         if item.sha256 != candidate["source_sha"] or not item.name.startswith("attachment-"):
             continue
         if str(root / item.relative) not in origins:
             continue
+        examined += 1
+        if examined > 32:
+            unknown = True
+            break  # Bound duplicate-origin work; only read-only historical reconciliation remains.
         if item.size > MAX_BYTES:
             raise WorkflowError("filebot_attachment_requires_review")
-        return item.name, checked_file(root, item, materialize=True)
+        marker = markers.get(item.message_id)
+        if marker is None or marker.size > 65536:
+            raise WorkflowError("filebot_completion_metadata_required")
+        record = json.loads(checked_file(root, marker, materialize=True).decode("utf-8-sig"))
+        attachments = record.get("attachments")
+        if (
+            record.get("schemaVersion") != 1
+            or record.get("id") != item.message_id
+            or not isinstance(attachments, list)
+        ):
+            raise WorkflowError("filebot_completion_metadata_invalid")
+        matches = [a for a in attachments if isinstance(a, dict) and a.get("file") == item.name]
+        if len(matches) != 1 or matches[0].get("sha256") != item.sha256:
+            raise WorkflowError("filebot_attachment_metadata_mismatch")
+        original = matches[0].get("originalName")
+        if original is not None:
+            original = safe_name(original)
+            names.add(original.casefold())
+        else:
+            unknown = True
+        if material is None:
+            first_name = original
+            material = checked_file(root, item, materialize=True)
+        else:
+            checked_file(root, item)
+    if material is not None:
+        return first_name if not unknown and len(names) == 1 else None, material
     raise WorkflowError("filebot_original_not_in_current_intake")
 
 
@@ -63,11 +99,13 @@ def _report(queue, transition, notify):
     """
     if transition["state"] != "waiting_trello":
         return
+    key = "pao-filebot-summary:" + fingerprint([queue.scope, transition["transition_id"]])
     notify(
-        "pao-filebot-summary:" + fingerprint([queue.scope, transition["transition_id"]]),
+        key,
         "Mail intake is safe. Trello access is unavailable; filing candidates are retained "
         "and will be checked against existing attachments when access returns.",
     )
+    return key
 
 
 def run_cycle(
@@ -78,8 +116,11 @@ def run_cycle(
     trello,
     planner,
     commit,
-    existing_card,
+    existing_identity,
     planning_binding,
+    financial_comparison=None,
+    before_action=lambda: None,
+    eligible_message_ids=None,
     notify,
     allowed_board_ids,
     upload_enabled=False,
@@ -110,18 +151,21 @@ def run_cycle(
         deadline = time.monotonic() + seconds
         received = intake()  # ALWAYS before probing Trello, including outages.
         received.validate()
-        discovered = queue.discover(received.inventory)
+        discovered = queue.discover(received.inventory, message_ids=eligible_message_ids)
         if time.monotonic() >= deadline:
             return {"code": "filebot_deadline", "intake_verified": True, "counts": queue.counts()}
+        before_action()
         catalog = trello.catalog()
         if catalog.state != TrelloState.READY:
             transition = queue.access(False)
-            _report(queue, transition, notify)
+            report_key = _report(queue, transition, notify)
             return {
                 "code": "filebot_waiting_trello",
                 "discovered": discovered,
                 "counts": queue.counts(),
                 "intake_verified": True,
+                "owner_report_key": report_key,
+                "source_refs": queue.references(),
             }
         if any(card.board_id not in allowed_board_ids for card in catalog.cards):
             raise WorkflowError("filebot_catalog_scope_mismatch")
@@ -139,17 +183,26 @@ def run_cycle(
         accepted_ids = {card.id for card in cards}
         plan_scope = fingerprint(
             [
+                "verified-original-name-v2",
                 queue.scope,
                 planning_binding,
                 [card.model_dump(mode="json") for card in sorted(cards, key=lambda c: c.id)],
             ]
         )
         processed = 0
+        processed_sources, report_cards = [], {}
+        waiting_key = None
         for candidate in queue.pending(limit=limit):
             if time.monotonic() >= deadline:
                 break
+            queue.visit(candidate["id"])
+            if eligible_message_ids is not None and not any(
+                origin["message_id"] in eligible_message_ids
+                for origin in queue.origins(candidate["id"])
+            ):
+                continue  # Retain backlog; this export cannot authorize another profile's source.
             try:
-                name, data = _material(queue, candidate, received.inventory)
+                name, data = _material(queue, candidate, received.inventory, eligible_message_ids)
             except (WorkflowError, OSError, ValueError):
                 # An uncertain write still needs reconciliation, never change it to retryable.
                 if candidate["status"] != "upload_uncertain":
@@ -157,30 +210,53 @@ def run_cycle(
                 continue
             if hashlib.sha256(data).hexdigest() != candidate["source_sha"]:
                 raise WorkflowError("filebot_material_hash_invalid")
-            historical_card = existing_card(candidate["source_sha"])
+            historical = existing_identity(candidate["source_sha"])
+            historical_card = historical[0] if historical else None
             if time.monotonic() >= deadline:
                 break
-            if historical_card and candidate["status"] != "upload_uncertain":
+            before_action()
+            if historical_card:
                 if historical_card not in accepted_ids:
-                    queue.classify(candidate["id"], "legacy_destination_review", hold=True)
+                    if candidate["status"] != "upload_uncertain":
+                        queue.classify(candidate["id"], "legacy_destination_review", hold=True)
                     continue
-                queue.classify(candidate["id"], "legacy_duplicate_reference", historical_card)
+                if (
+                    candidate["status"] == "upload_uncertain"
+                    and candidate["proposed_card"] != historical_card
+                ):
+                    continue
+                if candidate["status"] != "upload_uncertain":
+                    queue.classify(candidate["id"], "legacy_duplicate_reference", historical_card)
                 candidate["proposed_card"] = historical_card
-                proof = trello.verify_upload(historical_card, data, candidate["source_sha"])
+                if historical_card not in report_cards and len(report_cards) >= REPORT_CARD_LIMIT:
+                    continue
+                proof = trello.verify_attachment(
+                    historical_card, historical[1], data, candidate["source_sha"]
+                )
                 proposal = None
                 if proof.state == TrelloState.ABSENT:
-                    queue.classify(candidate["id"], "legacy_remote_missing_review", hold=True)
+                    if candidate["status"] != "upload_uncertain":
+                        queue.classify(candidate["id"], "legacy_remote_missing_review", hold=True)
                     continue
             elif candidate["status"] == "upload_uncertain":
                 if candidate["proposed_card"] not in accepted_ids:
+                    continue
+                if (
+                    candidate["proposed_card"] not in report_cards
+                    and len(report_cards) >= REPORT_CARD_LIMIT
+                ):
                     continue
                 proof = trello.verify_upload(
                     candidate["proposed_card"], data, candidate["source_sha"]
                 )
                 proposal = None
             else:
+                if name is None:
+                    queue.classify(candidate["id"], "original_name_review", hold=True)
+                    continue
+                candidate_plan_scope = fingerprint([plan_scope, name])
                 if candidate["proposal_json"]:
-                    if candidate["plan_binding"] != plan_scope:
+                    if candidate["plan_binding"] != candidate_plan_scope:
                         queue.classify(candidate["id"], "changed_plan_scope_review", hold=True)
                         continue
                     proposal = FilingProposal.model_validate_json(candidate["proposal_json"])
@@ -201,6 +277,17 @@ def run_cycle(
                     or not proposal.company_matches_scope
                     or proposal.target_card_id not in accepted_ids
                     or proposal.classification in {"unknown", "unrelated"}
+                    or (
+                        (
+                            proposal.financial_comparison_required
+                            or proposal.classification
+                            in {"invoice", "purchase_order", "statement", "receipt"}
+                        )
+                        and (
+                            financial_comparison is None
+                            or financial_comparison(candidate, proposal) is not True
+                        )
+                    )
                 )
                 queue.classify(
                     candidate["id"],
@@ -209,18 +296,25 @@ def run_cycle(
                     hold=hold,
                     filename=proposal.filename,
                     proposal_json=proposal.model_dump_json(),
-                    plan_binding=plan_scope,
+                    plan_binding=candidate_plan_scope,
                 )
                 if hold:
                     continue
                 candidate["proposed_card"] = proposal.target_card_id
                 candidate["proposed_filename"] = proposal.filename
+                if (
+                    proposal.target_card_id not in report_cards
+                    and len(report_cards) >= REPORT_CARD_LIMIT
+                ):
+                    continue
                 if time.monotonic() >= deadline:
                     break
+                before_action()
                 proof = trello.verify_upload(proposal.target_card_id, data, candidate["source_sha"])
                 if proof.state == TrelloState.ABSENT and upload_enabled:
                     if time.monotonic() >= deadline:
                         break
+                    before_action()
                     candidate["attempt_id"] = queue.begin_upload(candidate["id"])
                     # Intent was committed BEFORE POST; even a thrown exception stays uncertain.
                     candidate["status"] = "upload_uncertain"
@@ -229,7 +323,7 @@ def run_cycle(
                     )
             if proof.state in {TrelloState.AUTH_REQUIRED, TrelloState.DENIED}:
                 transition = queue.access(False)
-                _report(queue, transition, notify)
+                waiting_key = _report(queue, transition, notify)
                 break
             if proof.state != TrelloState.VERIFIED:
                 continue  # ABSENT after an uncertain attempt is NOT permission to POST again.
@@ -246,6 +340,15 @@ def run_cycle(
                 duplicate=not proof.posted,
             )
             processed += 1
+            processed_sources.append(candidate["source_sha"])
+            card_id = candidate["proposed_card"]
+            if card_id not in report_cards:
+                report_cards[card_id] = {
+                    "card_id": card_id,
+                    "name": next(c.name for c in cards if c.id == card_id)[:120],
+                    "count": 0,
+                }
+            report_cards[card_id]["count"] += 1
         # No 'all caught up' assertion while held/pending/uncertain candidates exist.
         counts = queue.counts()
         pending = sum(
@@ -259,10 +362,13 @@ def run_cycle(
             )
         )
         return {
-            "code": "filebot_pass_finished",
+            "code": "filebot_waiting_trello" if waiting_key else "filebot_pass_finished",
             "intake_verified": True,
             "discovered": discovered,
             "verified": processed,
             "counts": counts,
             "all_caught_up": pending == 0,
+            "source_refs": tuple(processed_sources),
+            "report_cards": tuple(report_cards.values()),
+            "owner_report_key": waiting_key,
         }

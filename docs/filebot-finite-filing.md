@@ -33,9 +33,16 @@ Trello tool is not evidence of upload support. Browser cookies/state must not be
   the receipt's inventory hash, then works on at most25 candidates. Trusted private planning
   identity plus current catalog bind a cached validated proposal. No repeated model work merely
   because an upload is disabled or a readback was incomplete. Changed bindings require review.
+  A pass covers at most eight distinct destination cards so every human-readable per-card
+  count/link fits the existing1000-character owner-report limit. Remaining candidates stay
+  durable for the next pass; reports do not drop required links to fit a totals-only fallback.
 - [Fresh planner](../pao/filebot_planner.py) receives bounded complete text/PDF evidence and
   allowlisted catalog, no credentials/tools. Unsupported, inline, partial or overlarge evidence
   is held. Deterministic revision/approval checks cannot be overridden by the proposal.
+  The hash-verified completion metadata supplies the original filename, not the export basename;
+  missing/conflicting names or changed cached-plan provenance require review. Private excluded
+  company aliases stop matching material before model invocation. Financial material remains
+  held until a trusted prior-document comparison is available; no comparison is invented here.
 - [Official Trello adapter](../pao/trello_client.py) verifies actual card board membership and
   downloaded attachment SHA before considering a duplicate or upload verified. Whole-operation
   time/call/byte bounds apply. No automatic POST retry.
@@ -49,9 +56,14 @@ Trello tool is not evidence of upload support. Browser cookies/state must not be
   Current remote proof is required; a broken ledger lookup stops rather than becoming absence.
 - [Concrete finite adapters](../pao/filebot_cycle_worker.py) connect the actual intake client,
   accepted-notice journal plus fresh current checkpoint, SSH broker, fresh planner and existing
-  verified stores. The library requires an explicit trusted existing-outbox adapter. The CLI
-  intentionally stops at `filebot_cycle_notifier_required` rather than inventing an unattended
-  session-message/Gmail RPC. This remains an integration gate, not an installed filing runner.
+  verified stores. Its standalone CLI is not an alternative to controller admission.
+- [Supported entry point](../pao/hourly_cycle.py) connects one fixed Orin-admitted export to
+  authenticated intake, finite filing, the [notification wire](../pao/filebot_notify_wire.py),
+  [authoritative finish receipt](../pao/filebot_cycle_finish.py) and pending-journal retirement.
+  The notification bridge uses the existing owner inbox/outbox, not session RPC, Gmail replay or
+  a second queue. Typed per-card counts/links are rendered server-side; no source filenames/hashes.
+  An existing sending/uncertain notification is never reset or automatically resent.
+  Intake precedes the owner-outbox readiness/pause probe and all model/filing work.
 
 ## Crash and access recovery
 
@@ -72,12 +84,16 @@ unchanged. Neither this migration nor a pass advances the legacy reviewed-mail b
 
 ## Still-required activation gates
 
+The actual Orin parsed `Mon..Fri *-*-* 06..17:00:00 America/Los_Angeles` successfully,
+with next eligibility Monday2026-12-21 at06:00PST. This read-only validation did not install a timer.
+
 1. Current-head platform CI, secret scans and genuine Codex review; reviewed main before install.
+   Reconcile any previous disabled export journal against its actual controller outcome first;
+   an exported journal is not a filing receipt and must not be blindly replayed.
 2. Reusable Trello machine upload credential provisioned privately on Orin, exact board/action
    grants and forced-key enrollment, then authenticated read and verified upload/readback.
-3. Complete same-run Windows export -> canonical Orin receipt -> finite filing -> existing owner
-   report route, including authoritative run finalization and local pending-journal retirement.
-   Callback/component tests are not that installed route.
+3. Install and enroll the supported same-run route on both nodes. Synthetic PostgreSQL integration
+   passes the actual code chain and lost finish acknowledgment, but is not native installation.
 4. Scheduled-equivalent supervised run, process restart, PC-offline catch-up and same-window
    Trello-auth failure/recovery; one concise owner report verified separately from API acceptance.
 5. Only then install/enable the approved calendar. Keep website downloads and Tower posting
@@ -85,3 +101,32 @@ unchanged. Neither this migration nor a pass advances the legacy reviewed-mail b
 
 No attachment source bytes, live auth, private ledger rows or operational report contents
 belong in public source, fixtures, CI or issue evidence. All candidate tests are synthetic.
+
+## Operator sequence (private settings only)
+
+1. Preserve/back up the existing index, ledger and runtime configuration using the established
+   recovery procedure. Install only reviewed main on both nodes, with all schedules disabled.
+2. Prepare exact source/profile/exporter pins, company scope and excluded aliases, existing-index
+   and ledger bindings, fresh-worker rules/executable pins, fixed board/card grants and separate
+   enrolled forced-SSH identities for controller, Trello and owner notifications.
+3. Explicitly initialize namespaced retry tables on Windows using the reviewed interpreter and
+   `-m pao.hourly_cycle --settings PRIVATE_SETTINGS --init-candidates`. Missing/incorrect index,
+   unknown schema or PAO-source paths fail closed; this does not create another ledger/outbox.
+4. Configure Orin `cycle_finish_enabled` and its private notification-settings reference. Enable
+   only the supervised fixed worker/collection grants, not the timer. Request the owner controller's
+   `run-now` intent, then invoke `-m pao.hourly_cycle --settings PRIVATE_SETTINGS` in the enrolled
+   logged-in Windows user session. The existing Windows availability gate may defer while locked.
+5. Verify canonical archive, candidate/ledger/mirror state, actual remote attachment readback,
+   exact controller finish receipt and existing owner outbox/send result separately. Confirm phone
+   receipt independently. Test access loss/restart/recovery before enabling the approved timer.
+
+Within the original total job budget, a lost/expired lease reacquires a fresh fence without
+re-exporting or extending that total budget. Every guarded action confirms current ownership.
+Exact finish receipts can replay after later intake advances, still enforcing current grants and
+owner binding. Exceeding the original total deadline requires operator resolution of the retained
+pending record; it never authorizes an uncertain exporter/upload replay. Offline PCs before claim
+simply leave the Orin intent waiting and coalesced, with no execution deadline yet.
+
+Attachment API download routing follows the [official authorization announcement](https://community.developer.atlassian.com/t/update-authenticated-access-to-s3/43681):
+website metadata download paths are mapped only to the exact official API card/attachment route;
+OAuth is never sent to website/CDN hosts, and authenticated browser state is not used.

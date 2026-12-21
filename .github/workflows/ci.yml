@@ -38,6 +38,7 @@ jobs:
           uv run --frozen --extra dev pytest -q
           tests/test_filebot_candidates.py tests/test_filebot_cycle.py
           tests/test_filebot_cycle_worker.py
+          tests/test_filebot_notify_wire.py tests/test_hourly_cycle.py
           tests/test_filebot_planner.py tests/test_filebot_verified_commit.py
           tests/test_trello_client.py tests/test_trello_wire.py
       - name: Parse adapter without opening Outlook

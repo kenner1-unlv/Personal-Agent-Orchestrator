@@ -5,6 +5,7 @@ The established verified-success ledger/outbox remain separate existing owner st
 """
 
 import hashlib
+import json
 import os
 import sqlite3
 import stat
@@ -125,13 +126,15 @@ class CandidateQueue:
                     c.execute(statement)
             c.execute("INSERT INTO pao_candidate_migrations VALUES(1,?)", (CHECKSUM,))
 
-    def discover(self, inventory):
+    def discover(self, inventory, *, message_ids=None):
         """Use an intake-verified scan; rehash actual bytes again before any upload."""
         stamp = now()
         added = 0
         with self.connect() as c:
             reviewed = {r[0] for r in c.execute("SELECT id FROM messages")}
             for item in inventory.files:
+                if message_ids is not None and item.message_id not in message_ids:
+                    continue
                 if not item.name.startswith("attachment-") or item.message_id in reviewed:
                     continue
                 identifier = fingerprint([self.scope, item.sha256])
@@ -146,6 +149,28 @@ class CandidateQueue:
                     (identifier, item.message_id, source),
                 )
         return added
+
+    def snapshot_digest(self):
+        digest = hashlib.sha256()
+        with self.connect() as c:
+            for row in c.execute(
+                "SELECT id,source_sha,status,proposed_card,remote_id,remote_sha FROM pao_candidates WHERE scope=? ORDER BY id",
+                (self.scope,),
+            ):
+                digest.update(json.dumps(tuple(row), separators=(",", ":")).encode())
+        return digest.hexdigest()
+
+    def references(self, *, limit=25):
+        if type(limit) is not int or not 1 <= limit <= 25:
+            raise WorkflowError("candidate_batch_bound")
+        with self.connect() as c:
+            return tuple(
+                r[0]
+                for r in c.execute(
+                    "SELECT source_sha FROM pao_candidates WHERE scope=? ORDER BY id LIMIT ?",
+                    (self.scope, limit),
+                )
+            )
 
     def access(self, available):
         """One stable transition notification key; caller uses existing outbox idempotency."""
@@ -203,16 +228,18 @@ class CandidateQueue:
             rows = [
                 dict(r)
                 for r in c.execute(
-                    "SELECT * FROM pao_candidates WHERE scope=? AND status IN ('discovered','classified','waiting_trello','upload_uncertain') ORDER BY last_scan_at,created_at,id LIMIT ?",
+                    "SELECT * FROM pao_candidates WHERE scope=? AND status IN ('discovered','classified','waiting_trello','upload_uncertain') ORDER BY coalesce(last_scan_at,created_at),created_at,id LIMIT ?",
                     (self.scope, limit),
                 )
             ]
-            for row in rows:
-                c.execute(
-                    "UPDATE pao_candidates SET last_scan_at=? WHERE id=? AND scope=?",
-                    (now(), row["id"], self.scope),
-                )
             return rows
+
+    def visit(self, identifier):
+        with self.connect() as c:
+            c.execute(
+                "UPDATE pao_candidates SET last_scan_at=? WHERE id=? AND scope=?",
+                (now(), identifier, self.scope),
+            )
 
     def begin_upload(self, identifier):
         attempt = str(uuid4())

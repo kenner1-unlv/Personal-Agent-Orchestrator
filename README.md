@@ -33,6 +33,10 @@ without owner review. Private data, credentials, browser profiles and runtime st
 The [finite filing candidate and recovery boundary](docs/filebot-finite-filing.md) documents
 existing-ledger deduplication, private credentialed uploads and waiting-for-Trello recovery.
 Its component tests do not establish an installed end-to-end runner or enable scheduling.
+The supported finite `pao.hourly_cycle` route now connects export, archive, filing and the existing
+owner outbox/controller receipt in synthetic PostgreSQL integration. Native installation, reusable
+upload credentials and supervised same-window recovery remain required; financial comparisons,
+website exports and Tower posting are not silently enabled.
 
 [Hourly automation candidate](docs/hourly-filebot-automation.md) adds Orin-owned offline waiting,
 weekday Pacific-time slots, a fixed worker-admission protocol and optional owner-only /filebot_run.

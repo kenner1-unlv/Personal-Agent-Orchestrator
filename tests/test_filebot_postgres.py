@@ -17,6 +17,47 @@ from pao.filebot_wire import dispatch
 pytestmark = pytest.mark.integration
 
 
+def test_bounded_collection_recovery_fences_old_worker_and_reconciles_lost_ack(store):
+    p = policy()
+    run = store.enqueue(p, "recovery-synthetic")
+    fence = store.claim(run, p.digest)
+    with store.connection() as c:
+        start = c.execute(
+            "SELECT collection_started_at FROM pao_filebot.runs WHERE id=%s", (run,)
+        ).fetchone()[0]
+        c.execute(
+            "UPDATE pao_filebot.runs SET lease_until=now()-interval '1 second' WHERE id=%s", (run,)
+        )
+    request = uuid4()
+    recovered = store.recover_collection(run, fence, p.digest, request)
+    assert recovered == fence + 1
+    assert store.recover_collection(run, fence, p.digest, request) == recovered
+    with store.connection() as c:
+        c.execute(
+            "UPDATE pao_filebot.runs SET lease_until=now()-interval '1 second' WHERE id=%s", (run,)
+        )
+    prior = recovered
+    recovered = store.recover_collection(run, fence, p.digest, request)
+    assert recovered == prior + 1  # Lost recovery ack after another sleep gets a LIVE new fence.
+    assert store.recover_collection(run, fence, p.digest, request) == recovered
+    with pytest.raises(WorkflowError, match="lease_invalid"):
+        store.heartbeat(run, fence)
+    store.heartbeat(run, recovered)
+    with store.connection() as c:
+        assert (
+            c.execute(
+                "SELECT collection_started_at FROM pao_filebot.runs WHERE id=%s", (run,)
+            ).fetchone()[0]
+            == start
+        )
+        c.execute(
+            "UPDATE pao_filebot.runs SET collection_started_at=now()-interval '5 hours' WHERE id=%s",
+            (run,),
+        )
+    with pytest.raises(WorkflowError, match="recovery_not_admitted"):
+        store.recover_collection(run, recovered, p.digest, uuid4())
+
+
 @pytest.mark.parametrize("deadline", [False, True])
 def test_operator_expiration_fences_worker_preserves_sources_without_replay(store, deadline):
     p = policy()

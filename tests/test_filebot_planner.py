@@ -67,6 +67,15 @@ def test_complete_synthetic_attachment_has_exact_proposal():
     assert packet["complete_text"] == DATA.decode()
     assert packet["catalog"][0]["board_id"] == "board1"
     assert "credentials" not in packet
+    assert result.financial_comparison_required
+
+
+def test_excluded_company_policy_stops_before_any_model_call():
+    result = plan(
+        runner=lambda prompt: pytest.fail("excluded source cannot enter model context"),
+        excluded_company_terms=("Example Company",),
+    )
+    assert result.decision == "held_review" and result.classification == "unrelated"
 
 
 @pytest.mark.parametrize(

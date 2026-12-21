@@ -260,6 +260,54 @@ class FilebotStore:
                 (run_id,),
             )
 
+    def recover_collection(self, run_id, fence, policy_sha, request_id):
+        """Reacquire a fixed unfinished job, never replay its exporter or reset total budget.
+
+        The same nonce reconciles a lost acknowledgment. Old fences cannot authorize
+        later actions. Only the trusted enrolled controller exposes this operation.
+        """
+        from uuid import UUID
+
+        if type(fence) is not int or fence < 1 or not isinstance(request_id, UUID):
+            raise WorkflowError("filebot_recovery_invalid")
+        with self.connection() as c:
+            row = c.execute(
+                "SELECT policy_sha,state,lease_fence,lease_until>clock_timestamp(),"
+                "collection_started_at+make_interval(secs=>(policy->>'total_timeout_seconds')::int)>clock_timestamp(),events "
+                "FROM pao_filebot.runs WHERE id=%s FOR UPDATE",
+                (run_id,),
+            ).fetchone()
+            if not row or row[0] != policy_sha or row[1] != "collecting" or row[4] is not True:
+                raise WorkflowError("filebot_recovery_not_admitted")
+            prior = None
+            for event in reversed(row[5]):
+                if (
+                    isinstance(event, dict)
+                    and event.get("type") == "collection_recovered"
+                    and event.get("request_id") == str(request_id)
+                ):
+                    if event["from_fence"] != fence or event["fence"] != row[2]:
+                        raise WorkflowError("filebot_recovery_stale")
+                    if row[3] is True:
+                        return row[2]
+                    prior = event
+                    break
+            if prior is None and row[2] != fence:
+                raise WorkflowError("filebot_recovery_stale")
+            current = row[2] if row[3] is True else row[2] + 1
+            event = {
+                "type": "collection_recovered",
+                "request_id": str(request_id),
+                "from_fence": fence,
+                "fence": current,
+            }
+            c.execute(
+                "UPDATE pao_filebot.runs SET lease_fence=%s,lease_until=now()+interval '120 seconds',"
+                "updated_at=now(),events=events||%s::jsonb WHERE id=%s",
+                (current, json.dumps([event]), run_id),
+            )
+            return current
+
     def source_outcome(self, run_id, fence, source_id, status):
         if status not in {
             "archive_verified",

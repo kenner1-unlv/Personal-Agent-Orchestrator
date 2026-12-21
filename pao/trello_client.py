@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from threading import Lock
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
@@ -405,6 +405,22 @@ class TrelloClient:
             ):
                 raise _Stop(TrelloState.INCOMPLETE, "unsafe_download_destination")
             authenticated = parsed.hostname == "api.trello.com"
+            if parsed.hostname == "trello.com":
+                # Metadata may use the website URL. The documented programmatic route
+                # is the SAME exact card/attachment path on api.trello.com. Never send
+                # OAuth to a website/CDN or rely on copied browser cookies.
+                if not parsed.path.startswith(prefix) or parsed.query:
+                    raise _Stop(TrelloState.INCOMPLETE, "unsafe_download_destination")
+                filename = unquote(parsed.path[len(prefix) :])
+                if (
+                    not filename
+                    or filename in {".", ".."}
+                    or any(c in "/\\" or ord(c) < 32 for c in filename)
+                ):
+                    raise _Stop(TrelloState.INCOMPLETE, "unsafe_download_destination")
+                url = "https://api.trello.com" + prefix + quote(filename, safe="")
+                parsed = urlsplit(url)
+                authenticated = True
             if authenticated:
                 if not parsed.path.startswith(prefix) or parsed.query:
                     raise _Stop(TrelloState.INCOMPLETE, "unsafe_download_destination")

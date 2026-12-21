@@ -75,4 +75,8 @@ forced-SSH broker with current private grants. Fresh no-tools workers propose bo
 deterministic code owns authority, uncertainty fencing and commit evidence. Existing legacy
 metadata is preserved during mirror repair. Safe intake precedes access probing; same-transition
 reports must use the existing owner outbox. No historical script replay or review-boundary advance.
-Component mocks and coordinator tests do not satisfy complete installed route/recovery acceptance.
+The supported hourly_cycle entry point and separate forced-SSH owner-report bridge now pass
+actual disposable-PostgreSQL same-run and lost-finish-ack integration. Current leases/source
+eligibility and original filename provenance are checked before actions. Routine financial
+material remains held until trusted prior-document comparison exists. Synthetic integration
+does not satisfy native installed route/recovery acceptance; all schedules remain disabled.
