@@ -73,6 +73,12 @@
 - [ ] W030 Reviewed install, reusable machine upload credential/grant enrollment, actual remote
   upload/readback, same-window outage/restart recovery and one verified owner summary. Scheduling
   remains disabled; component tests cannot mark W015/W016/W017 complete.
+  - [x] Reviewed main staged on both nodes; private audit backup and additive candidate-state setup.
+  - [x] Restricted SSH enrollment, native owner-notification readiness and approved Trello read.
+  - [x] Native unavailable-Trello export/intake/wait/report/finish path; owner phone confirmation.
+  - [x] Approved access restored and native read-only recovery verified.
+  - [ ] Preserve/canonicalize legacy connector ARIs at REST boundary; current strict check stops safely.
+  - [ ] Actual clear upload/readback, restart/duplicate acceptance, then scheduler activation.
 - [x] W024 Implement deterministic current-receipt ingestion reports using existing owner Telegram
   queue, with duplicate/uncertain-write fencing and explicit incomplete/no-change distinctions.
   Candidate tests only; [issue74](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/74).
