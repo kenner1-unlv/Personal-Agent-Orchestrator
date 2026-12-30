@@ -36,6 +36,7 @@ class ChatStore:
         self._dsn, self.owner = dsn, owner
         self.history_turns = history_turns
         self.filebot_commands = filebot_commands
+        self.document_lookup_enabled = False
 
     def connect(self):
         return psycopg.connect(
@@ -113,7 +114,13 @@ class ChatStore:
                     return False
                 command = text.strip()
                 kind, state, reply = "chat", "queued", None
-                if command.startswith("/") and command.casefold() not in {"/source", "/sources"}:
+                if (
+                    command.startswith("/")
+                    and command.casefold() not in {"/source", "/sources"}
+                    and not (
+                        self.document_lookup_enabled and command.casefold().startswith("/file ")
+                    )
+                ):
                     kind, state = "control", "ready"
                     if command == "/filebot_run":
                         if self.filebot_commands is None:
