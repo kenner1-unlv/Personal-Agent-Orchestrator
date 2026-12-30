@@ -414,6 +414,21 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch,
         "trello_client": remote,
         "runner_factory": runner_factory,
     }
+    if financial:
+        # A different copy of this invoice may already have posted from another scope.
+        other = CandidateQueue(h.queue.path, "second-scope")
+        other.discover(h.inventory)
+        other.access(True)
+        prior = other.pending()[0]
+        other.classify(prior["id"], "invoice", "card1")
+        with other.connect() as db:
+            db.execute("UPDATE pao_candidates SET source_sha=? WHERE id=?", ("b" * 64, prior["id"]))
+        attempt = other.begin_upload(prior["id"])
+        blocked = worker.run_worker(h.config, **options)
+        assert blocked["verified"] == remote.posts == 0
+        assert other.counts() == {"upload_uncertain": 1}
+        assert h.queue.pending()[0]["attempt_id"] is None
+        other.verified(prior["id"], "confirmed", "b" * 64, "card1", attempt=attempt)
     with pytest.raises(ConnectionError):
         worker.run_worker(h.config, **options)
     assert remote.posts == 1 and len(attempts) == 1

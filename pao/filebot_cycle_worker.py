@@ -455,16 +455,19 @@ def run_worker(
             if legacy.existing_identity(sha) is not None:
                 yield False
                 return
-            if sha in identities:
-                with queue.connect() as connection:
-                    unresolved = connection.execute(
-                        "SELECT 1 FROM pao_candidates WHERE scope=? AND proposed_card=? "
-                        "AND status='upload_uncertain' LIMIT 1",
-                        (settings.scope, card),
-                    ).fetchone()
-                if unresolved or not new_reference(path, identities[sha], card, sha):
-                    yield False
-                    return
+            # The ledger, index and remote cards are shared across worker scopes.
+            # A lost response can leave no ledger entry; a revision can change the SHA.
+            with queue.connect() as connection:
+                unresolved = connection.execute(
+                    "SELECT 1 FROM pao_candidates WHERE status='upload_uncertain' "
+                    "AND (source_sha=? OR proposed_card=?) LIMIT 1",
+                    (sha, card if sha in identities else None),
+                ).fetchone()
+            if unresolved or (
+                sha in identities and not new_reference(path, identities[sha], card, sha)
+            ):
+                yield False
+                return
             yield True
 
     def commit(candidate, proposal, proof, origins):
