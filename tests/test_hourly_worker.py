@@ -424,7 +424,15 @@ def test_outlook_missing_rot_uses_one_existing_process_not_a_second_launch():
     . ([scriptblock]::Create($src))
     function Get-AuthenticodeSignature { [pscustomobject]@{Status='Valid';SignerCertificate=@{Subject='O=Microsoft Corporation'}} }
     function Get-SyntheticRot { throw 'no_rot' }
-    function Get-PaoOutlookProcess { if ($script:running) { [pscustomobject]@{Id=$script:pidStub;MainWindowHandle=1} } }
+    $validator=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-PaoOutlookRegistration'},$true)
+    . ([scriptblock]::Create($validator.Extent.Text))
+    $env:PAO_HOURLY_OUTLOOK='C:\Synthetic Office\OUTLOOK.EXE'
+    if (-not (Test-PaoOutlookRegistration '"C:\Synthetic Office\OUTLOOK.EXE" /automation')) {throw 'quoted'}
+    if (-not (Test-PaoOutlookRegistration 'C:\Synthetic Office\OUTLOOK.EXE')) {throw 'plain'}
+    if (Test-PaoOutlookRegistration 'C:\Synthetic Office\OUTLOOK.EXE /other') {throw 'switch'}
+    if (Test-PaoOutlookRegistration 'C:\Synthetic Office\OUTLOOK.EXE' 'C:\Other.exe') {throw 'override'}
+    function Start-Sleep {}
+    function Get-PaoOutlookProcess { if ($script:running) { [pscustomobject]@{Id=$script:pidStub;MainWindowHandle=0} } }
     function Start-Process { $script:launches++; $script:running=$true }
     function Open-PaoOutlookCom { $script:opens++; if ($script:changed) { $script:pidStub++ }; return 'synthetic' }
     function Release-Com {}

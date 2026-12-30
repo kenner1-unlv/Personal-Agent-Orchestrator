@@ -48,7 +48,9 @@ function Connect-PaoOutlook {
         $client = Get-PaoOutlookProcess
         if ($null -ne $client) {
             try { return [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch {}
-            if ($client.MainWindowHandle -ne 0) {
+            # Hidden clients have no main-window handle. Give a starting client
+            # a short grace period, then attach once by the verified class.
+            if ($i -ge 2) {
                 $app = Open-PaoOutlookCom
                 if ($null -eq $app -or (Get-PaoOutlookProcess).Id -ne $client.Id) {
                     Release-Com $app
@@ -61,13 +63,20 @@ function Connect-PaoOutlook {
     }
     throw 'outlook_start_unavailable'
 }
+function Test-PaoOutlookRegistration([string]$command, [string]$executable) {
+    $path = [regex]::Escape($env:PAO_HOURLY_OUTLOOK)
+    if (-not $path) { return $false }
+    if ($executable -and $executable -ine $env:PAO_HOURLY_OUTLOOK) { return $false }
+    # Exact quoted or unquoted executable. No arbitrary trailing switches.
+    return $command -imatch ('\A(?:"' + $path + '"|' + $path + ')(?:[ \t]+/automation)?\z')
+}
 function Open-PaoOutlookCom {
     $clsid = '{0006F03A-0000-0000-C000-000000000046}'
     $key = "CLSID\$clsid"
     if (Test-Path -LiteralPath "HKCU:\Software\Classes\$key") { throw 'outlook_signature_invalid' }
     $server = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$key\LocalServer32")
     try {
-        if ($null -eq $server -or $server.GetValue('').Trim('"') -ine $env:PAO_HOURLY_OUTLOOK) {
+        if ($null -eq $server -or -not (Test-PaoOutlookRegistration ($server.GetValue('')) ($server.GetValue('ServerExecutable')))) {
             throw 'outlook_signature_invalid'
         }
     } finally { if ($null -ne $server) { $server.Dispose() } }
