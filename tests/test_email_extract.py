@@ -47,6 +47,7 @@ class Mail:
         body="Synthetic quoted text.",
         subject="Synthetic subject",
         metadata=None,
+        attachments=None,
     ):
         mid = sha(label.encode())
         marker = {
@@ -58,7 +59,12 @@ class Mail:
             "attachments": [],
         }
         marker.update(metadata or {})
+        for filename, data in (attachments or {}).items():
+            marker["attachments"].append(
+                {"file": "attachment-" + filename, "originalName": filename, "sha256": sha(data)}
+            )
         values = {
+            **{"attachment-" + k: v for k, v in (attachments or {}).items()},
             "body.txt": body.encode(),
             "complete.json": json.dumps(marker).encode(),
             "message.msg": b"synthetic container " + label.encode(),

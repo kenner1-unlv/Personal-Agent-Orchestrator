@@ -272,3 +272,12 @@ def test_history_fetches_configured_turns_without_rewriting_originals(store):
 def test_invalid_history_fetch_bound_is_rejected(store, turns):
     with pytest.raises(ValueError, match="history_turn_limit"):
         ChatStore(store._dsn, store.owner, history_turns=turns)
+
+
+def test_file_command_requires_enabled_lookup_and_paired_owner(store):
+    store.receive(update(1, "/file Example"))
+    assert row(store, 1)["kind"] == "control"
+    store.document_lookup_enabled = True
+    assert not store.receive(update(2, "/file Example", user=999))
+    store.receive(update(3, "/file Example"))
+    assert store.claim()["update_id"] == 3

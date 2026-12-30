@@ -35,6 +35,14 @@
 
 ## Later slices
 
+- [ ] T038 Locate original business documents from owner chat; see [document lookup](../../docs/document-lookup.md).
+  - [x] Local material vocabulary, ranked bottle/glass matches, supplier-scoped units
+    and original-marker rechecks. No packaging-state inference.
+  - [x] Local-only archive lookup and original verification, with no board or filing dependency.
+  - [x] Bounded content index, local OCR and page/sheet/row locators with synthetic tests.
+  - [ ] Reviewed Orin installation, private archive backfill, coverage and owner acceptance.
+  - [ ] Refresh after accepted intake, independently of filing; verify original before delivery.
+  - [ ] Expand related email passages within existing budgets. No model training here.
 - [ ] T037 Reviewed weekly Filebot workflow with Orin authority and supported existing-session bridge.
   - [Issue65](https://github.com/kenner1-unlv/Personal-Agent-Orchestrator/issues/65) /
     [feature014](../014-weekly-filebot/tasks.md). Bridge candidate is not weekly acceptance;

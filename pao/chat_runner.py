@@ -143,6 +143,7 @@ def main():
         else:
             provider = BoltProvider(config.base_url, config.model, context=config.context)
             provider = connect_retrieval(config, provider, runtime_owner=owner)
+            store.document_lookup_enabled = getattr(provider, "documents", None) is not None
             telegram = TelegramTransport(config.token)
             serve(store, provider, telegram)
     except (OSError, ValueError, KeyError, TypeError, psycopg.Error, BoundaryError):

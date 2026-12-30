@@ -68,7 +68,8 @@ def _bounded(text):
 class EvidenceProvider:
     """Duck-typed Bolt replacement with trusted reader/policy injected by the runner."""
 
-    def __init__(self, base, reader, policy_check):
+    def __init__(self, base, reader, policy_check, *, documents=None):
+        self.documents = documents
         self.base = base
         self.reader = reader
         self.policy_check = policy_check
@@ -112,6 +113,7 @@ class EvidenceProvider:
 
     def reply(self, messages, *, source_reference=None):
         self._request_snapshot = None
+        self._document_snapshot = None
         result = self._reply(messages, source_reference=source_reference)
         self._delivery_proof = (hashlib.sha256(result.encode()).hexdigest(), self._request_snapshot)
         return result
@@ -126,6 +128,8 @@ class EvidenceProvider:
             ):
                 return False
             self.policy_check()
+            if self._document_snapshot is not None:
+                self.documents.check(self._document_snapshot)
             snapshot = self._delivery_proof[1]
             if snapshot is not None:
                 self._check(snapshot)
@@ -151,6 +155,16 @@ class EvidenceProvider:
                 return UNAVAILABLE
             if len(question.encode("utf-8")) > 1024:
                 return UNAVAILABLE
+            if self.documents is not None:
+                from pao.document_lookup import document_query
+
+                query = document_query(question)
+                if query is not None:
+                    self._document_snapshot, response = self.documents.find(query)
+                    self.policy_check()
+                    return response if _bounded(response) else UNAVAILABLE
+            if question.strip().casefold().startswith("/file "):
+                return "Document lookup is not enabled."
             if source_request(question):
                 if source_reference is None:
                     return "I don't have a recorded source for the earlier answer. Ask the original question again so I can verify it."
@@ -178,6 +192,15 @@ class EvidenceProvider:
                 )
                 return stored if _bounded(stored) else UNAVAILABLE
             if _CAPABILITY.fullmatch(question.strip()):
+                if self.documents is not None:
+                    return (
+                        "I search local email and archived files. Try /file followed by a supplier or reference. "
+                        + (
+                            "Indexed attachment text can include OCR."
+                            if self.documents.pin
+                            else "Attachment contents are not indexed here."
+                        )
+                    )
                 return CAPABILITY
             if _GREETING.fullmatch(question.strip()):
                 answer = self.base.reply([{"role": "user", "content": question}])

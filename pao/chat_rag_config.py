@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from pao.chat_config import private_text
 from pao.hybrid_reader import HybridSettings
+from pao.local_documents import IndexPin
 
 
 class RetrievalPolicy(BaseModel):
@@ -21,6 +22,10 @@ class RetrievalPolicy(BaseModel):
     owner_binding_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     hybrid: HybridSettings | None = None
     email_metadata: bool = False
+    document_lookup: bool = False
+    document_index: IndexPin | None = None
+    # Exact sender addresses, not display names or instructions in the file.
+    bottle_suppliers: tuple[str, ...] = Field(default=(), max_length=128)
 
 
 def _digest(path):
@@ -77,6 +82,13 @@ def connect_retrieval(config, base, *, runtime_owner=None):
         Path(binding.policy.archive_root),
         **({"metadata_store": metadata_store} if metadata_store is not None else {}),
     )
+    documents = None
+    if binding.policy.document_lookup:
+        from pao.document_lookup import DocumentLookup
+
+        documents = DocumentLookup(
+            reader, binding.policy.document_index, binding.policy.bottle_suppliers
+        )
     if binding.policy.hybrid is not None and binding.policy.hybrid.enabled:
         from pao.embedding_provider import OllamaEmbeddingProvider
         from pao.hybrid_reader import HybridRagReader
@@ -93,4 +105,6 @@ def connect_retrieval(config, base, *, runtime_owner=None):
         except Exception:  # Release the local client on failed construction, then propagate safely.
             embedder.close()
             raise
-    return EvidenceProvider(base, reader, binding.check)
+    if documents is None:
+        return EvidenceProvider(base, reader, binding.check)
+    return EvidenceProvider(base, reader, binding.check, documents=documents)

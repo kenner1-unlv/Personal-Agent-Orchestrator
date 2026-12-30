@@ -1,4 +1,22 @@
-# Implementation status — 2026-12-29
+# Implementation status — 2026-12-30
+
+## Document lookup — local candidate, not deployed
+
+Material lookup now ranks glass/bottle aliases and subject matches, retaining size and
+reference filters. Bare units require an explicitly configured bottle supplier; inferred
+results are labeled and cannot establish packing or labeling. No live policy change.
+
+The production email reader searches body passages plus message metadata. It does not
+present attachment text to the answer model. A live diagnostic found relevant terms spread
+across more messages than the final packet represented, but did not establish that the
+requested decision was ever recorded. A missing answer is not evidence of a parser failure.
+
+[Document lookup](document-lookup.md) uses only the authorized local email repository.
+No board queries, filing ledger, card URLs or model calls in this route. Synthetic tests
+verified content-only matches, duplicate handling, original verification and revocation.
+The isolated parser passed local PNG, JPEG, mixed text/scanned PDF, DOCX and XLSX tests.
+No live index build, chat deployment, attachment delivery, new permissions, training or
+automatic refresh. This locates files, not verified financial answers from their contents.
 
 ## Outlook startup follow-up
 
