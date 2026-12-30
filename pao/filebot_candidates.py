@@ -363,11 +363,16 @@ class CandidateQueue:
             )
 
     def counts(self):
+        # Other filing clients may mark a row complete without PAO's remote identity
+        # and byte proof. Surface those as review work, never as permission to POST.
         with self.connect() as c:
             return {
                 r[0]: r[1]
                 for r in c.execute(
-                    "SELECT status,count(*) FROM pao_candidates WHERE scope=? GROUP BY status",
+                    "SELECT CASE WHEN status IN ('uploaded_verified','duplicate_verified') "
+                    "AND (remote_sha IS NOT source_sha OR coalesce(trim(remote_id),'')='' "
+                    "OR coalesce(trim(proposed_card),'')='') THEN 'held_review' ELSE status END, "
+                    "count(*) FROM pao_candidates WHERE scope=? GROUP BY 1",
                     (self.scope,),
                 )
             }

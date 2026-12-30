@@ -12,6 +12,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,8 +28,9 @@ from pao.export_store import private_root
 from pao.filebot_candidates import CandidateQueue
 from pao.filebot_contracts import WorkflowError, fingerprint
 from pao.filebot_cycle import CycleIntake, run_cycle
+from pao.filebot_financial import SupplierRoute, identify, new_reference
 from pao.filebot_planner import CodexPlannerRunner, CodexPlannerSettings, plan_attachment
-from pao.filebot_verified_commit import VerifiedCommit, VerifiedSuccess
+from pao.filebot_verified_commit import VerifiedCommit, VerifiedSuccess, _lock
 from pao.intake_models import FolderNotice, FolderSettings
 from pao.intake_worker import IntakeClient, _read_private, intake_once
 from pao.processes import background_options
@@ -276,6 +278,7 @@ class TrelloSSHClient:
 
 
 class CycleWorkerSettings(ExportContract):
+    financial_routes: tuple[SupplierRoute, ...] = Field(default=(), max_length=256)
     enabled: bool = False
     upload_enabled: bool = False
     intake_settings_file: str
@@ -378,6 +381,7 @@ def run_worker(
         raise WorkflowError("filebot_rules_changed")
     binding = fingerprint(
         {
+            "filing_gate": "supplier-reference-v1",
             "scope": settings.scope,
             "company_scope": settings.company_scope,
             "excluded_company_terms": settings.excluded_company_terms,
@@ -385,6 +389,11 @@ def run_worker(
             "planner": settings.planner.model_dump(mode="json"),
             "intake": folder.configuration_sha256(),
             "boards": sorted(settings.allowed_board_ids),
+            **(
+                {"financial_routes": [r.model_dump(mode="json") for r in settings.financial_routes]}
+                if settings.financial_routes
+                else {}
+            ),
         }
     )
     queue = CandidateQueue(Path(settings.existing_index), settings.scope)
@@ -422,6 +431,45 @@ def run_worker(
             excluded_company_terms=settings.excluded_company_terms,
         )
 
+    identities = {}
+
+    def compare(candidate, proposal, data, name):
+        sha, card = candidate["source_sha"], proposal.target_card_id
+        try:
+            identity = identify(
+                settings.financial_routes, card, proposal.classification, data, name, sha
+            )
+            if identity is None or not new_reference(legacy.ledger_path, identity, card, sha):
+                return False
+            identities[sha] = identity
+            return True
+        except Exception:  # noqa: BLE001 -- damaged input or missing history cannot grant filing.
+            return False
+
+    @contextmanager
+    def upload_guard(candidate, proposal):
+        # Serialize with the established ledger writer, not just this worker's run lock.
+        sha, card = candidate["source_sha"], proposal.target_card_id
+        path = legacy.ledger_path
+        with _lock(path.with_name(path.name + ".pao-verified.lock")):
+            if legacy.existing_identity(sha) is not None:
+                yield False
+                return
+            # The ledger, index and remote cards are shared across worker scopes.
+            # A lost response can leave no ledger entry; a revision can change the SHA.
+            with queue.connect() as connection:
+                unresolved = connection.execute(
+                    "SELECT 1 FROM pao_candidates WHERE status='upload_uncertain' "
+                    "AND (source_sha=? OR proposed_card=?) LIMIT 1",
+                    (sha, card if sha in identities else None),
+                ).fetchone()
+            if unresolved or (
+                sha in identities and not new_reference(path, identities[sha], card, sha)
+            ):
+                yield False
+                return
+            yield True
+
     def commit(candidate, proposal, proof, origins):
         sha, card = candidate["source_sha"], candidate["proposed_card"]
         if legacy.existing_card(sha) is not None:
@@ -451,6 +499,21 @@ def run_worker(
             (proof.attachment_name, proof.attachment_filename, proof.card_url, proof.mime_type)
         ):
             return False
+        identity = identities.get(sha)
+        if identity is None and candidate.get("attempt_id") and candidate.get("proposal_json"):
+            # A restarted readback must not invent metadata from a model-generated filename.
+            from pao.filebot_cycle import _material
+
+            name, original = _material(queue, candidate, received.inventory, eligible_message_ids)
+            if name:
+                identity = identify(
+                    settings.financial_routes,
+                    card,
+                    candidate["classification"],
+                    original,
+                    name,
+                    sha,
+                )
         evidence = VerifiedSuccess(
             sha256=sha,
             card_id=card,
@@ -458,8 +521,8 @@ def run_worker(
             name=proof.attachment_name,
             source_path=str(root / material.relative),
             source_message_ids=tuple(sorted({origin["message_id"] for origin in origins})),
-            supplier="unknown",
-            reference="unknown",
+            supplier=identity.supplier if identity else "unknown",
+            reference=identity.reference if identity else "unknown",
             card_url=proof.card_url,
             attachment_url=f"https://api.trello.com/1/cards/{card}/attachments/{proof.attachment_id}/download/{quote(proof.attachment_filename, safe='')}",
             mime_type=proof.mime_type,
@@ -478,6 +541,8 @@ def run_worker(
         planner=planner,
         commit=commit,
         existing_identity=legacy.existing_identity,
+        financial_comparison=compare,
+        upload_guard=upload_guard,
         planning_binding=binding,
         notify=notify,
         allowed_board_ids=frozenset(settings.allowed_board_ids),

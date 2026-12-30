@@ -51,6 +51,10 @@
 - [ ] W013 Official controls: four Park Street and two DISTILL x5 reports.
 - [ ] W014 Private Orin browser/auth storage; authentication_required/incomplete stop behavior.
 - [ ] W015 Bounded approved Filebot/Trello filing, existing-ledger dedup and deterministic permissions.
+  - [x] Local opt-in financial reference comparison, late ledger check and synthetic
+    lost-response recovery. Externally marked successes without byte proof are review only.
+  - [ ] Enroll supplier/card routes privately after review and verify the installed worker
+    against an eligible document without independent writers or prior uncertain outcomes.
   - Owner clarified routine existing Trello sorting/descriptive attachment filing is intended;
     implement exact standing board/directory/action scope before enabling it. Existing AHP bridge
     remains triage-only until that grant exists. External replies, inventory uploads and ambiguous

@@ -37,6 +37,16 @@ def inventory(tmp_path):
     )
 
 
+def test_external_status_without_remote_proof_is_neither_success_nor_retry(queue, tmp_path):
+    queue.discover(inventory(tmp_path))
+    with queue.connect() as c:
+        c.execute("UPDATE pao_candidates SET status='uploaded_verified'")
+    assert queue.counts() == {"held_review": 1}
+    assert queue.pending() == []
+    with queue.connect() as c:
+        assert c.execute("SELECT status FROM pao_candidates").fetchone()[0] == "uploaded_verified"
+
+
 def test_existing_index_preserved_waiting_survives_restart_and_no_alert_storm(queue, tmp_path):
     q = queue
     assert q.discover(inventory(tmp_path)) == 1

@@ -1,4 +1,22 @@
-# Implementation status — 2026-12-09
+# Implementation status — 2026-12-29
+
+## Automation-only candidate — 2026-12-29
+
+The existing worker lacked a financial comparison adapter. The [filing changes](filebot-finite-filing.md)
+add opt-in supplier/card routing and original-reference checks, guard ledger races before
+POST, and separate externally marked rows without PAO proof from verified outcomes.
+Synthetic tests include lost upload response and restart without a repeat POST.
+
+Read-only installation checks passed for the Windows desktop and export pins, reviewer
+version/login/features, current Trello catalog, notification probe and idle Orin controller.
+Some external historical filings passed exact readback; others were outside the permitted
+open catalog. Do not retry those or count them as PAO filings. A disabled task definition
+was staged against the existing reviewed compatibility fix. This candidate is not deployed.
+No new supervised export, upload, Telegram delivery or scheduler activation is claimed.
+The installed Windows worker received an idle response from the enrolled controller.
+Local Linux disposable PostgreSQL/vector/recovery: 1,686 passed, two Windows-only skips.
+Focused Windows checks: 130 passed, including both platform cases. Ruff, formatting,
+diff checks and Gitleaks directory scan passed. Hosted review and CI remain outstanding.
 
 ## Native finite-cycle rollout — 2026-12-21
 

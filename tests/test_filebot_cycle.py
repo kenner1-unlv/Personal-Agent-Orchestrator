@@ -148,7 +148,7 @@ def harness(tmp_path):
         "commit": lambda *args: True,
         "existing_identity": lambda sha: None,
         "planning_binding": "c" * 64,
-        "financial_comparison": lambda candidate, proposal: True,
+        "financial_comparison": lambda candidate, proposal, data, name: True,
         "notify": notify,
         "allowed_board_ids": frozenset({"board1"}),
         "upload_enabled": True,
@@ -212,6 +212,17 @@ def test_untrusted_proposal_cannot_override_holds(harness, field):
     h.kwargs["planner"] = lambda *a: h.proposal.model_copy(update={field: True})
     assert not run_cycle(**h.kwargs)["all_caught_up"]
     assert h.q.counts() == {"held_review": 1} and h.remote.posts == 0
+
+
+def test_concurrent_filing_blocks_post_without_claiming_a_receipt(harness):
+    from contextlib import nullcontext
+
+    h = harness
+    h.remote.available = True
+    result = run_cycle(**h.kwargs, upload_guard=lambda *args: nullcontext(False))
+    assert not result["all_caught_up"] and h.remote.posts == 0
+    assert h.q.counts() == {"classified": 1}
+    assert h.q.pending()[0]["attempt_id"] is None
 
 
 def test_no_upload_without_explicit_enabled_policy(harness):

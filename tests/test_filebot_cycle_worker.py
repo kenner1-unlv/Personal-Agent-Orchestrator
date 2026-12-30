@@ -140,7 +140,11 @@ def private(path, value):
 
 
 @pytest.fixture
-def runtime(tmp_path):
+def runtime(tmp_path, request):
+    return make_runtime(tmp_path, getattr(request, "param", DATA))
+
+
+def make_runtime(tmp_path, attachment=DATA):
     source = tmp_path / "source"
     control = tmp_path / "control"
     source.mkdir(mode=0o700)
@@ -149,7 +153,7 @@ def runtime(tmp_path):
     message.mkdir(mode=0o700)
     files = []
     for name, data in [
-        ("attachment-1.txt", DATA),
+        ("attachment-1.txt", attachment),
         ("body.txt", b"Synthetic body"),
         ("message.msg", b"Synthetic original"),
         (
@@ -161,7 +165,7 @@ def runtime(tmp_path):
                     "attachments": [
                         {
                             "file": "attachment-1.txt",
-                            "sha256": SHA,
+                            "sha256": hashlib.sha256(attachment).hexdigest(),
                             "originalName": "Synthetic drawing DRW17.txt",
                         }
                     ],
@@ -305,8 +309,22 @@ def test_disabled_and_notifier_gates_precede_any_private_runtime_reads(runtime, 
     )
 
 
-def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch):
+@pytest.mark.parametrize(
+    "runtime,financial",
+    [(DATA, False), (b"Synthetic Supplier\r\nInvoice # INV-1701\r\nExample Company", True)],
+    indirect=["runtime"],
+)
+def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch, financial):
     h = runtime
+    digest = next(item.sha256 for item in h.inventory.files if item.name.startswith("attachment-"))
+    if financial:
+        h.config = h.config.model_copy(
+            update={
+                "financial_routes": (
+                    worker.SupplierRoute(card_id="card1", supplier="Synthetic Supplier"),
+                )
+            }
+        )
     monkeypatch.setattr(worker, "intake_once", lambda settings, client: h.receipt)
     client = SimpleNamespace(
         call=lambda data: (
@@ -325,10 +343,10 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
             return json.dumps(
                 {
                     "decision": "attach",
-                    "source_sha256": SHA,
+                    "source_sha256": digest,
                     "target_card_id": "card1",
                     "filename": "Example Company Invoice INV-17.txt",
-                    "classification": "business_document",
+                    "classification": "invoice" if financial else "business_document",
                     "reason": "Synthetic unambiguous match",
                     "financial_revision": False,
                     "approval_required": False,
@@ -396,6 +414,21 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
         "trello_client": remote,
         "runner_factory": runner_factory,
     }
+    if financial:
+        # A different copy of this invoice may already have posted from another scope.
+        other = CandidateQueue(h.queue.path, "second-scope")
+        other.discover(h.inventory)
+        other.access(True)
+        prior = other.pending()[0]
+        other.classify(prior["id"], "invoice", "card1")
+        with other.connect() as db:
+            db.execute("UPDATE pao_candidates SET source_sha=? WHERE id=?", ("b" * 64, prior["id"]))
+        attempt = other.begin_upload(prior["id"])
+        blocked = worker.run_worker(h.config, **options)
+        assert blocked["verified"] == remote.posts == 0
+        assert other.counts() == {"upload_uncertain": 1}
+        assert h.queue.pending()[0]["attempt_id"] is None
+        other.verified(prior["id"], "confirmed", "b" * 64, "card1", attempt=attempt)
     with pytest.raises(ConnectionError):
         worker.run_worker(h.config, **options)
     assert remote.posts == 1 and len(attempts) == 1
@@ -403,8 +436,11 @@ def test_concrete_worker_upload_and_lost_response_recovery(runtime, monkeypatch)
     result = worker.run_worker(h.config, **options)
     assert result["verified"] == 1 and result["all_caught_up"]
     assert remote.posts == 1 and len(attempts) == 1
-    record = json.loads(h.ledger.read_text())["bySha256"][SHA]
-    assert record["supplier"] == record["reference"] == "unknown"
+    record = json.loads(h.ledger.read_text())["bySha256"][digest]
+    if financial:
+        assert (record["supplier"], record["reference"]) == ("Synthetic Supplier", "INV-1701")
+    else:
+        assert record["supplier"] == record["reference"] == "unknown"
     assert record["name"] == "Remote confirmed drawing.txt"
     assert record["cardUrl"] == "https://trello.com/c/AbCd1234"
     assert record["attachmentUrl"].endswith("/download/stored%20drawing.txt")
