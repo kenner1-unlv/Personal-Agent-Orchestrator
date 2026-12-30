@@ -60,6 +60,9 @@
     remains triage-only until that grant exists. External replies, inventory uploads and ambiguous
     business changes still require owner review; do not replace the existing ledger/outbox.
 - [ ] W016 Reviewed install, supervised export/transfer/handoff/summary and restart acceptance.
+  - [x] Reproduce missing Outlook active-object registration and test guarded attachment
+    without launching a second instance. First supervised attempt stopped before export.
+  - [ ] Verify the new adapter pin and actual end-to-end result before activation.
 - [ ] W017 Owner weekday/time, DST/catch-up design and explicit reviewed weekly activation.
   - Owner clarified hourly weekdays06:00 through17:00 America/Los_Angeles (18:00 exclusive).
     New private policy selects start_hour6; legacy5am policy serialization stays unchanged.
