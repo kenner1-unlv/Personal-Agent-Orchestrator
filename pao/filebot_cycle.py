@@ -8,6 +8,7 @@ remote bytes only, including across restart. Runtime reports use the existing ou
 import hashlib
 import json
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -136,6 +137,7 @@ def run_cycle(
     existing_identity,
     planning_binding,
     financial_comparison=None,
+    upload_guard=None,
     before_action=lambda: None,
     eligible_message_ids=None,
     notify,
@@ -309,7 +311,7 @@ def run_cycle(
                         )
                         and (
                             financial_comparison is None
-                            or financial_comparison(candidate, proposal) is not True
+                            or financial_comparison(candidate, proposal, data, name) is not True
                         )
                     )
                 )
@@ -339,12 +341,21 @@ def run_cycle(
                     if time.monotonic() >= deadline:
                         break
                     before_action()
-                    candidate["attempt_id"] = queue.begin_upload(candidate["id"])
-                    # Intent was committed BEFORE POST; even a thrown exception stays uncertain.
-                    candidate["status"] = "upload_uncertain"
-                    proof = trello.upload(
-                        proposal.target_card_id, proposal.filename, data, candidate["source_sha"]
-                    )
+                    guard = upload_guard(candidate, proposal) if upload_guard else nullcontext(True)
+                    with guard as permitted:
+                        if permitted is not True:
+                            continue  # Another writer changed the ledger; reconcile on next scan.
+                        if time.monotonic() >= deadline:
+                            break
+                        candidate["attempt_id"] = queue.begin_upload(candidate["id"])
+                        # Intent was committed BEFORE POST; even a thrown exception stays uncertain.
+                        candidate["status"] = "upload_uncertain"
+                        proof = trello.upload(
+                            proposal.target_card_id,
+                            proposal.filename,
+                            data,
+                            candidate["source_sha"],
+                        )
             if proof.state in {TrelloState.AUTH_REQUIRED, TrelloState.DENIED}:
                 transition = queue.access(False)
                 waiting_key = _report(queue, transition, notify)

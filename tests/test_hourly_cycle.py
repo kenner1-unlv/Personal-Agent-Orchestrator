@@ -11,7 +11,7 @@ from pao.filebot_contracts import WorkflowError, fingerprint
 from pao.filebot_notify_wire import NotificationSSHSettings
 from pao.hourly_worker import run_once
 from pao.intake_models import inventory_sha
-from tests.test_filebot_cycle_worker import private, runtime
+from tests.test_filebot_cycle_worker import make_runtime, private
 from tests.test_hourly_worker import Client, executor, settings
 
 
@@ -22,7 +22,7 @@ def h(tmp_path):
     hourly = settings(export_base)
     worker_base = tmp_path / "worker-settings"
     worker_base.mkdir(mode=0o700)
-    w = runtime.__wrapped__(worker_base)
+    w = make_runtime(worker_base)
     # These unit tests replace filing; production run_worker validates the actual receipt.
     folder = w.folder.model_copy(update={"export_source": str(hourly.export_root)})
     private(Path(w.config.intake_settings_file), folder.model_dump(mode="json"))

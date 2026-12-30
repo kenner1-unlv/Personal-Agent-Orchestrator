@@ -70,6 +70,18 @@ def test_complete_synthetic_attachment_has_exact_proposal():
     assert result.financial_comparison_required
 
 
+@pytest.mark.parametrize("raw", [b"PO # 1357", b"INV_0123", b"P.O. 17", b"INV123"])
+def test_abbreviated_reference_cannot_be_downgraded_by_planner(raw):
+    digest = hashlib.sha256(raw).hexdigest()
+    result = plan(
+        lambda _: proposal(source_sha256=digest, classification="business_document"),
+        filename="example.txt",
+        data=raw,
+        source_sha256=digest,
+    )
+    assert result.financial_comparison_required
+
+
 def test_excluded_company_policy_stops_before_any_model_call():
     result = plan(
         runner=lambda prompt: pytest.fail("excluded source cannot enter model context"),

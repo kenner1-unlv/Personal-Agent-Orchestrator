@@ -193,10 +193,12 @@ def plan_attachment(
         return _hold(actual, "attachment_excluded_company").model_copy(
             update={"classification": "unrelated"}
         )
+    # A terse PO/INV reference is still financial even if the model says "business_document".
     financial_comparison = bool(
         re.search(
-            r"\b(invoice|purchase order|statement|receipt|payment|unit price|total amount)\b",
-            risk_evidence,
+            r"\b(?:invoice|purchase\s+order|statement|receipt|payment|unit price|total amount)\b"
+            r"|\b(?:inv|p\.?o)(?=\b|\d)",
+            risk_evidence.replace("_", " "),
             re.IGNORECASE,
         )
     )

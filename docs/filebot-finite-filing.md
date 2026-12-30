@@ -47,8 +47,42 @@ Trello tool is not evidence of upload support. Browser cookies/state must not be
   The hash-verified completion metadata supplies the original filename, not the export basename;
   missing/conflicting names or changed cached-plan provenance require review. Private excluded
   company aliases stop matching material before model invocation. Financial material remains
-  held until a trusted prior-document comparison is available; no comparison is invented here.
-  The existing common credential-assignment guard also blocks marked attachment/rule text before
+  held by default. Explicit private supplier routing can admit a first, unambiguous reference
+  under the rules below. This is filing, not payment, approval or inventory posting.
+
+### Routine financial documents (default off)
+
+An operator may enroll exact supplier names and existing card IDs in the private filing
+settings, for example `"financial_routes":[{"supplier":"Example Glass","card_id":"card1"}]`.
+Use only the intended company's existing open cards on the granted board. The proposal must
+still pass the company, approval, revision and ambiguity checks. The worker independently
+checks the hash-verified original for a single configured supplier and a single explicit
+invoice, PO, receipt or statement number line matching the classification. Missing,
+conflicting, revised, unsupported or unparseable evidence stays for review. This is not
+OCR, a monetary reconciliation, or an assertion that an invoice is correct or current.
+
+Compare normalized references against the existing ledger before admission and recheck
+under its writer lock immediately before upload. Similar references may conservatively
+hold. Other writers must use that same lock or stop during the run. Unresolved uploads
+on the card block new financial posts. Recovery rechecks remote bytes and reconstructs
+supplier/reference from the original; never use a model filename as a financial reference.
+External completed rows missing PAO remote proof count as review, not verified success or
+permission to retry. Existing held items are not reset. Changes to route policy invalidate
+previous plans; finish pending jobs before changing the worker configuration.
+
+### Scheduling acceptance
+
+Use the exact reviewed release directory as the Windows task working directory. Validate
+the command, interactive owner principal, IgnoreNew and disabled state before registration.
+The Orin timer owns weekday Pacific business slots; the Windows poll only checks for work.
+Prove the installed route with one manual intent, an exact current attachment readback,
+ledger/index match, restart without duplicate upload, and an owner-confirmed summary.
+Keep both triggers disabled if any of these gates remain open. Never use a second poller
+or enable a second scheduled exporter to work around an unresolved journal.
+
+### Transport safeguards
+
+- The existing common credential-assignment guard also blocks marked attachment/rule text before
   inference. This is not a comprehensive DLP classifier; credential files are never inputs.
 - [Official Trello adapter](../pao/trello_client.py) verifies actual card board membership and
   downloaded attachment SHA before considering a duplicate or upload verified. Whole-operation

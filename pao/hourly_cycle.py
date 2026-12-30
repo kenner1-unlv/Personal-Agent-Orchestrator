@@ -185,7 +185,11 @@ def run(settings, *, client=None, notifications=None, exporter=run_once, filing=
             raise WorkflowError("hourly_cycle_export_scope_mismatch")
         configuration = fingerprint(
             {
-                "worker": worker.model_dump(mode="json"),
+                # Preserve already-exported journal bindings for the original no-route policy.
+                "worker": worker.model_dump(
+                    mode="json",
+                    exclude={"financial_routes"} if not worker.financial_routes else set(),
+                ),
                 "notification": settings.notification.model_dump(mode="json"),
                 "hourly": hourly.binding_digest,
             }
