@@ -68,8 +68,6 @@ _ALIASES = {
     "specification": "spec",
     "specifications": "spec",
     "specs": "spec",
-    "excel": "xlsx",
-    "word": "docx",
     "units": "unit",
     "labels": "label",
     "closures": "closure",
@@ -105,7 +103,7 @@ def document_query(text):
         text,
     ) and (
         re.search(
-            r"\b(?:files?|documents?|attachments?|invoices?|purchase orders?|po|receipts?|quotes?|specs?|packing list|bill of lading|pdf|excel|word|xlsx?|docx?)\b",
+            r"\b(?:files?|documents?|attachments?|invoices?|purchase orders?|po|receipts?|quotes?|specs?|packing list|bill of lading|pdf|excel|word|xlsx?|docx?|csv|tsv|txt|png|jpe?g)\b",
             text,
         )
         or _concepts(_terms(text))
@@ -176,7 +174,10 @@ def _matches(rows, records, query, metadata=None, bottle_suppliers=(), *, deadli
     if not wanted or len(wanted) > 20:
         return []
     materials = _concepts(wanted)
-    qualifiers = wanted - materials
+    # Application names select both generations of file formats. Explicit extensions
+    # stay exact and cannot be satisfied by a reference in another file's body.
+    formats = wanted & {ext[1:] for ext in FORMATS | IMAGES}
+    qualifiers = wanted - materials - formats - {"excel", "word"}
     if materials & _GLASS:
         qualifiers.discard("raw")
     suppliers = {s.strip().casefold() for s in bottle_suppliers if s.strip()} - {"unknown"}
@@ -189,6 +190,13 @@ def _matches(rows, records, query, metadata=None, bottle_suppliers=(), *, deadli
             not isinstance(name, str)
             or len(name) > 256
             or Path(name).suffix.casefold() not in FORMATS | IMAGES
+        ):
+            continue
+        suffix = Path(name).suffix.casefold()[1:]
+        if (
+            (formats and suffix not in formats)
+            or ("excel" in wanted and suffix not in {"xls", "xlsx"})
+            or ("word" in wanted and suffix not in {"doc", "docx"})
         ):
             continue
         if digest not in content:

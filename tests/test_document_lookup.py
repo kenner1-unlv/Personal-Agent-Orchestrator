@@ -35,6 +35,25 @@ def test_routing_words_do_not_mask_real_filters(question):
     assert [r[2] for r in _matches(rows, {}, query)] == [SHA]
 
 
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        ("Find the Acme Excel file", ["xls", "xlsx"]),
+        ("Find the Acme Word document", ["doc", "docx"]),
+        ("Find the Acme XLS file", ["xls"]),
+        ("Find Acme CSV", ["csv"]),
+    ],
+)
+def test_application_aliases_and_exact_extensions(query, expected):
+    rows = [
+        ("p", 1, str(i), "Acme." + ext)
+        for i, ext in enumerate(("xls", "xlsx", "doc", "docx", "csv", "pdf"))
+    ]
+    assert [r[3] for r in _matches(rows, {}, document_query(query))] == [
+        "Acme." + ext for ext in expected
+    ]
+
+
 def test_file_routing_and_distinct_revisions():
     assert document_query("What was the invoice amount?") is None
     assert document_query("Find an email about an invoice") is None
