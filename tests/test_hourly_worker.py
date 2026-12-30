@@ -401,3 +401,49 @@ def test_pinned_completion_summary_accepts_suffix_but_not_missing_duplicate_or_f
         **background_options(),
     )
     assert json.loads(result.stdout) == [True] * 11
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows PowerShell host only")
+def test_outlook_missing_rot_uses_one_existing_process_not_a_second_launch():
+    import os
+    import subprocess
+
+    from pao.processes import background_options
+
+    source = Path(__file__).parents[1] / "pao/outlook_hourly.ps1"
+    literal = "'" + str(source).replace("'", "''") + "'"
+    command = (
+        "$ErrorActionPreference='Stop';$e=$null;$t=$null;$ast=[System.Management.Automation.Language.Parser]::ParseFile("
+        + literal
+        + ",[ref]$t,[ref]$e);"
+        + r"""
+    if($e.Count){throw 'parse_failed'}
+    $node=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Connect-PaoOutlook'},$true)
+    $src=$node.Extent.Text.Replace("[Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application')","(Get-SyntheticRot)")
+    if ($src.Contains('Marshal')) {throw 'mock_not_bound'}
+    . ([scriptblock]::Create($src))
+    function Get-AuthenticodeSignature { [pscustomobject]@{Status='Valid';SignerCertificate=@{Subject='O=Microsoft Corporation'}} }
+    function Get-SyntheticRot { throw 'no_rot' }
+    function Get-PaoOutlookProcess { if ($script:running) { [pscustomobject]@{Id=$script:pidStub;MainWindowHandle=1} } }
+    function Start-Process { $script:launches++; $script:running=$true }
+    function Open-PaoOutlookCom { $script:opens++; if ($script:changed) { $script:pidStub++ }; return 'synthetic' }
+    function Release-Com {}
+    $env:PAO_HOURLY_PROFILE='synthetic'
+    $script:pidStub=101; $script:running=$false; $script:launches=0; $script:opens=0
+    if ((Connect-PaoOutlook) -ne 'synthetic' -or (Connect-PaoOutlook) -ne 'synthetic') {throw 'attach'}
+    if ($script:launches -ne 1 -or $script:opens -ne 2) {throw 'duplicate'}
+    $script:changed=$true
+    try { Connect-PaoOutlook; throw 'accepted_changed_process' }
+    catch { if ($_.Exception.Message -ne 'outlook_start_unavailable') {throw} }
+    'passed'
+    """
+    )
+    executable = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run(
+        [str(executable), "-NoProfile", "-NonInteractive", "-Command", command],
+        capture_output=True,
+        timeout=25,
+        check=True,
+        **background_options(),
+    )
+    assert result.stdout.strip() == b"passed"

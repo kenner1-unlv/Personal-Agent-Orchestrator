@@ -26,6 +26,53 @@ function Get-PaoExportFailureCount([object[]]$messages) {
     if ($counts.Count -ne 1) { throw 'export_completion_unverified' }
     return $counts[0]
 }
+function Get-PaoOutlookProcess {
+    $sid = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $clients = @(Get-Process -Name OUTLOOK -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sid })
+    if ($clients.Count -gt 1 -or ($clients.Count -eq 1 -and $clients[0].Path -ine $env:PAO_HOURLY_OUTLOOK)) {
+        throw 'outlook_start_unavailable'
+    }
+    if ($clients.Count -eq 1) { return $clients[0] }
+}
+function Connect-PaoOutlook {
+    $signature = Get-AuthenticodeSignature -LiteralPath $env:PAO_HOURLY_OUTLOOK
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'outlook_signature_invalid' }
+    $profile = $env:PAO_HOURLY_PROFILE
+    if ($profile.Contains('"')) { throw 'profile_invalid' }
+    if ($null -eq (Get-PaoOutlookProcess)) {
+        Start-Process -FilePath $env:PAO_HOURLY_OUTLOOK -ArgumentList @('/profile',('"'+$profile+'"')) -WindowStyle Hidden
+    }
+    # A hidden Outlook window need not have registered in the Running Object Table.
+    # Do not start a second copy or manipulate focus to make it register.
+    for ($i = 0; $i -lt 30; $i++) {
+        $client = Get-PaoOutlookProcess
+        if ($null -ne $client) {
+            try { return [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch {}
+            if ($client.MainWindowHandle -ne 0) {
+                $app = Open-PaoOutlookCom
+                if ($null -eq $app -or (Get-PaoOutlookProcess).Id -ne $client.Id) {
+                    Release-Com $app
+                    throw 'outlook_start_unavailable'
+                }
+                return $app
+            }
+        }
+        Start-Sleep -Seconds 1
+    }
+    throw 'outlook_start_unavailable'
+}
+function Open-PaoOutlookCom {
+    $clsid = '{0006F03A-0000-0000-C000-000000000046}'
+    $key = "CLSID\$clsid"
+    if (Test-Path -LiteralPath "HKCU:\Software\Classes\$key") { throw 'outlook_signature_invalid' }
+    $server = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey("$key\LocalServer32")
+    try {
+        if ($null -eq $server -or $server.GetValue('').Trim('"') -ine $env:PAO_HOURLY_OUTLOOK) {
+            throw 'outlook_signature_invalid'
+        }
+    } finally { if ($null -ne $server) { $server.Dispose() } }
+    return [Activator]::CreateInstance([type]::GetTypeFromCLSID([guid]$clsid))
+}
 try {
     if (-not [Environment]::UserInteractive) { throw 'user_session_required' }
     # Reject a locked/input-unavailable desktop, never bypass it or manipulate focus.
@@ -40,19 +87,7 @@ public static class PaoHourlyDesktop {
     $desktop = [PaoHourlyDesktop]::OpenInputDesktop(0,$false,0x0100)
     if ($desktop -eq [IntPtr]::Zero) { throw 'user_session_required' }
     [void][PaoHourlyDesktop]::CloseDesktop($desktop)
-    try { $outlook = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') }
-    catch {
-        $signature = Get-AuthenticodeSignature -LiteralPath $env:PAO_HOURLY_OUTLOOK
-        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'outlook_signature_invalid' }
-        $profile = $env:PAO_HOURLY_PROFILE
-        if ($profile.Contains('"')) { throw 'profile_invalid' }
-        Start-Process -FilePath $env:PAO_HOURLY_OUTLOOK -ArgumentList @('/profile',('"'+$profile+'"')) -WindowStyle Hidden
-        while ($null -eq $outlook -and $clock.Elapsed.TotalSeconds -lt 30) {
-            Start-Sleep -Seconds 1
-            try { $outlook = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch {}
-        }
-        if ($null -eq $outlook) { throw 'outlook_start_unavailable' }
-    }
+    $outlook = Connect-PaoOutlook
     $stage = 'profile'
     $session = $outlook.GetNamespace('MAPI')
     if ($session.CurrentProfileName -cne $env:PAO_HOURLY_PROFILE -or $session.Offline) { throw 'profile_or_connection_mismatch' }

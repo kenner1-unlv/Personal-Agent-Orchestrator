@@ -1,5 +1,14 @@
 # Implementation status — 2026-12-29
 
+## Outlook startup follow-up
+
+PR83 merged and the reviewed release was staged. A supervised Windows job opened classic
+Outlook but stopped before export: the active-object lookup was unavailable despite an
+online matching profile/store via ordinary COM activation. No ready marker or export proof.
+The new adapter requires a single matching process in the current session, validates the
+registered local server before fallback and checks process continuity. Synthetic Windows
+startup, reuse and changed-process checks passed. No unattended activation is claimed.
+
 ## Automation-only candidate — 2026-12-29
 
 The existing worker lacked a financial comparison adapter. The [filing changes](filebot-finite-filing.md)
