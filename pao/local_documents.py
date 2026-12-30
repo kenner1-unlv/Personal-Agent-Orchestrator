@@ -87,6 +87,7 @@ def extract(data, suffix, image):
         "run",
         "--rm",
         "--pull=never",
+        "--log-driver=none",
         "--network=none",
         "--read-only",
         "--user=65534:65534",

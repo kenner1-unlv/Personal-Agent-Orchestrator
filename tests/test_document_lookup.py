@@ -17,6 +17,24 @@ DATA = b"synthetic invoice bytes"
 SHA = hashlib.sha256(DATA).hexdigest()
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Do we have the Acme invoice 101?",
+        "Find the Acme invoice 101 attachment",
+        "Can you show me attachments for Acme invoice 101?",
+    ],
+)
+def test_routing_words_do_not_mask_real_filters(question):
+    query = document_query(question)
+    assert query
+    rows = [
+        ("parent", 1, SHA, "Acme Invoice 101.pdf"),
+        ("other", 2, "b" * 64, "Acme Invoice 102.pdf"),
+    ]
+    assert [r[2] for r in _matches(rows, {}, query)] == [SHA]
+
+
 def test_file_routing_and_distinct_revisions():
     assert document_query("What was the invoice amount?") is None
     assert document_query("Find an email about an invoice") is None
